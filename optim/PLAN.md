@@ -1,0 +1,196 @@
+# PLAN — Qwen4-35B-A3B en Radeon 880M (desde 2026-12-05)
+
+Mismo portátil y mismas reglas que `../optim` (Inkling 2 Mini). Arnés copiado de allí (`bench_llama.py`, `perf_bs.py`).
+
+## Objetivos y restricciones
+- Métricas: decode c1 corto, prefill y decode a 16K y 48K, TTFT, arranque, memoria.
+- Contexto estable: 64K (igual que Inkling, para comparar).
+- Calidad: solo sin pérdida, salvo trade etiquetado.
+- Entorno de medida: `throughput-performance` + EC 3 (root con `env-medida.sh`), RAM a 55 °C al empezar, Brave cerrado.
+
+## Pines
+- Pesos: `unsloth/Qwen4-35B-A3B-GGUF` rev `85a51187d937d87d799be9a10fa30732ee31432c`, UD-Q4_K_XL (2 shards; el 2.º es la tabla engram IQ4_NL).
+- Motor: llama.cpp `a274a39` (upstream HEAD 2026-12-04, trae `model: qwen4 (#33626)`), `../llama.cpp-head/build`, Vulkan Release, sin parches.
+
+## Registro
+
+### 05-dic 11:15 — descarga
+- `hf download` con Xet se paró a los 0,9 GB (0 B/s, sin escrituras). Relanzado con `HF_HUB_DISABLE_XET=1`: 50 MB/s.
+
+### 05-dic 11:30 — techo y prueba de humo
+- Techo (THEORY.md): 3,09 GB/token de pesos → decode c1 ≈25 tok/s, casi plano con el contexto. Inkling: 19,4.
+- Humo en `balanced` (no vale como medida): arranca en ~16 s con caché caliente; `reasoning_effort` none/low funcionan;
+  decode corto 20,9 tok/s (256 tok); pp 3,4K 400 tok/s; agujas 3/3.
+- Memoria: 36 GiB. GTT 24,4 GiB (modelo + KV + compute) + 11,4 GiB anónimos: `-ot per_layer_token_embd=CPU`
+  COPIA la tabla engram a RAM, no la deja en mmap. Con lo demás abierto, MemAvailable baja a 5 GiB.
+  Palanca anotada: tabla en mmap (página de disco, desalojable). Añadido `mem-guard.sh` (para el servidor con < 1,5 GiB).
+
+### 05-dic 11:44–12:04 — BASE (queue-base.sh, logs/queue-base.out)
+Entorno: throughput-performance + EC 3, RAM 55 °C al empezar (la 1.ª run empezó a 45 °C), Brave cerrado. ABA con Inkling.
+
+| | dec corto | pp16K | dec16K | pp48K | dec48K | TTFT | arranque | memoria |
+|---|---|---|---|---|---|---|---|---|
+| q4-base run 1 | 20,91 | 415,2 | 20,08 | 345,6 | 18,86 | 436 ms | 11,5 s | 37,9 GiB |
+| ink-best (control) | 17,97 | 327,9 | 15,22 | 284,8 | 12,58 | 680 ms | 8,0 s | 25,4 GiB |
+| q4-base run 2 | 21,23 | 415,7 | 20,16 | 344,7 | 18,93 | 407 ms | 12,6 s | 37,9 GiB |
+
+- Agujas 3/3 en todo. Sin flags. Reuso de prefijo correcto (19 tokens reprocesados en el 2.º turno).
+- Ojo al comparar prefill: el mismo documento son 13.892 tokens en Qwen4 y 16.468 en Inkling (tokenizador más compacto).
+  Por texto, el prefill de Qwen4 rinde ~1,5× el de Inkling.
+- Decode a 48K: 89 % del corto (Inkling 70 %). La atención dispersa (top-k 2048) aplana el coste del contexto.
+- % del techo (25,2 / 24,8 / 24,3): corto 84 %, 16K 81 %, 48K 78 %.
+
+### Perfil de decode (q4-perf, GGML_VK_PERF_LOGGER, logs/q4-perf-summary.txt)
+- 52 ms/token de GPU con el logger (47 ms reales a 21,2 tok/s). Matmuls ≈ 37,7 ms ≈ 3,0 GB → 80 GB/s: en el techo.
+- Top: `attn_qkv_gate` DeltaNet Q8_0 9,45 ms (18 %, 85 GB/s); LM head Q6_K 5,0 ms (83 GB/s); `ssm_out` 4,2 ms;
+  expertos 8,6 ms (75–76 GB/s); hyper-connections Q8_0 (m=260 k=8192 a 68 GB/s, m=8192 k=256 a 78 GB/s).
+- Fuera de matmuls ≈ 9 ms/token reales (CPY 64/token, GATED_DELTA_NET 1,8 ms ≈ 69 GB/s de estado, SCALE 238/token,
+  HC_PRE/POST, norms): el hueco al techo está aquí y en no tener especulativa.
+
+### Palancas ordenadas (siguiente)
+1. **MTP** (`--spec-type draft-mtp`, la capa nextn ya está en el GGUF y hoy se ignora). Verificar 2 tokens cuesta
+   ≈ 2,4 GB densos + 2 × 0,67 de expertos ≈ 3,9 GB, más el borrador (LM head 0,42 GB). Con aceptación 0,7: techo ~30 tok/s.
+2. Ops pequeñas (≈9 ms/token): contar dispatches, mirar CPY y SCALE. Aquí sí puede haber fusión útil.
+3. Tabla engram en mmap: −11,4 GiB, no velocidad.
+4. Densos Q8_0 → menos bits: con pérdida, etiquetado, solo con KLD medido.
+
+### 05-dic 12:19–13:04 — MTP, barrido de --spec-draft-n-max (queue-mtp.sh, logs/queue-mtp.out)
+Orden: base, mtp2, mtp1, base, mtp3, mtp2, base. Muestreo del servidor (temp 1,0, top-k 20), semilla fija.
+
+| | dec corto | acept. | pp16K | dec16K (acept.) | pp48K | dec48K (acept.) | memoria |
+|---|---|---|---|---|---|---|---|
+| base (×3) | 21,23 / 21,25 / 21,26 | — | 414,7 / 414,7 / 412,0 | 20,0–20,1 | 344,7–345,5 | 18,9–19,0 | 37,9 |
+| **mtp1** | **26,47** | 0,72 | 369,7 | 27,28 (1,00) | 307,7 | 26,05 (1,00) | 39,2 |
+| mtp2 (×2) | 24,13 / 24,18 | 0,51 | 369,1 / 367,8 | 30,4–30,7 (0,84) | 309 | 27,6–27,7 (0,78) | 39,3 |
+| mtp3 | 20,66 | 0,34 | 369,5 | 27,36 (0,62) | 309,0 | 22,70 (0,54) | 39,3 |
+
+- **mtp1 ACEPTADO con trade etiquetado.** Decode corto +25 %, 16K +36 %, 48K +38 % frente a los 3 controles.
+  Prefill −11 % (16K 415 → 370, 48K 345 → 308) y +1,3 GiB. Agujas 3/3 en todo.
+- El mejor n-max depende del texto: prosa/código (dec corto) gana n-max 1; respuestas muy predecibles (listar los códigos,
+  dec16K/48K) gana n-max 2. n-max 3 pierde frente a la base en prosa. Unsloth (greedy, sin thinking) recomienda 2.
+- Balance en un turno de agente de 16K + 500 tokens: base 33,5 + 24,9 = 58 s; mtp1 37,6 + 18,3 = 56 s. Con caché de
+  prefijo (turnos siguientes) domina el decode y gana mtp1.
+- Sin verificar: equivalencia greedy (la especulativa con muestreo conserva la distribución, pero no lo he comprobado).
+- Siguiente palanca: el −11 % de prefill. Sospecha: el contexto MTP pasa todo el prompt por la capa nextn (y quizá por
+  su LM head de 248K). Si solo necesita el estado oculto, sobra cómputo. Mirar `common/speculative.cpp` (carryover
+  h_p, l. 1947) y `src/models/qwen4exp.cpp` (graph_mtp, l. 590).
+
+### 05-dic 13:46–14:00 — prefill con MTP: perfil por op (prof_prefill.py, 8K, logs/ppprof-*.txt)
+- Base 434 tok/s (15,9 s GPU); mtp1 384 tok/s (17,9 s GPU, 30 grafos). Diferencia 2,05 s.
+- **Causa principal: `eh_proj` de la capa MTP, 1.019 ms.** Su entrada es 3D `[2*n_embd, hc, n_tokens]`, con ne1 = hc = 4.
+  Vulkan la ejecuta como `MUL_MAT_VEC` en lote: relee los 5,8 MB de pesos por cada token (64 ms por ubatch).
+- Arreglo: aplanar a 2D `[2*n_embd, hc*n_tokens]` antes del matmul. Misma cuenta. `eh_proj` baja a 119 ms.
+  Prefill 8K mtp1: 384 → 405 tok/s. El hueco con la base baja de 11,5 % a 6,7 %.
+- Upstream ya lo tiene: PR #33702 (a105b19), idéntico. También #33778 (0a06981): la norma `hnorm` de la MTP iba por
+  flujo hc y debe ir sobre todo el ancho hc*n_embd. Corrige el borrador; el autor mide mejor aceptación encadenada.
+- Resto del hueco (~1.050 ms en 8K), estructural: grafo MTP ≈ 45 ms por ubatch de 512 (una capa de atención + MoE),
+  última capa del objetivo sin recorte ≈ 40 ms por ubatch, CONT +288 ms. Palanca pequeña anotada: en el catch-up la
+  FFN de la capa MTP solo hace falta para la última fila (≈1 %, cambio delicado).
+
+### 05-dic 13:48–14:13 — A/B parche eh_proj 2D (queue-ehfix.sh, logs/queue-ehfix.out)
+| | dec corto | pp16K | dec16K | pp48K | dec48K | memoria |
+|---|---|---|---|---|---|---|
+| q4-base | 21,21 / 21,27 | 410,7 / 411,3 | 20,15 / 20,16 | 344,1 / 344,1 | 18,83 / 18,96 | 37,9 |
+| **q4-mtp1-eh** | **26,60 / 26,62** (acept. 0,725) | **388,1 / 385,6** | 27,45 / 27,63 | **320,7 / 321,1** | 26,29 / 26,02 | 39,2 |
+| q4-mtp1 (sin parche, 12:19–13:04) | 26,47 | 369,7 | 27,28 | 307,7 | 26,05 | 39,2 |
+
+- **ACEPTADO.** Pérdida de prefill frente a la base: 16K 10,9 % → 5,8 %; 48K 10,8 % → 6,7 %. Decode y aceptación iguales.
+  Agujas 3/3. Ahora es `best-config.json`.
+- Siguiente: subir el motor a `origin/master` (4066b9d). Trae #33702, #33778 (norma MTP) y c3e91d6 (FA de Vulkan para
+  RDNA3 con ubatch grande). Worktree aparte `../llama.cpp-head2`, para comparar motores con la misma cola.
+
+### 05-dic 14:15–15:16 — motor origin/master 4066b9d frente a a274a39 + parche (queue-engine.sh, logs/queue-engine.out)
+Orden: q4-base, m-base, q4-mtp1-eh, m-mtp1, m-mtp2, m-mtp3, m-mtp2, m-mtp1, q4-mtp1-eh.
+
+| | dec corto (acept.) | pp16K | dec16K (acept.) | pp48K | dec48K (acept.) |
+|---|---|---|---|---|---|
+| q4-base / m-base | 21,21 / 21,27 | 413,6 / 413,2 | 20,0 / 20,2 | 345,3 / 345,1 | 18,8 / 19,0 |
+| q4-mtp1-eh (×2) | 26,55 / 26,58 (0,725) | 385,6 / 386,1 | 27,6 / 27,7 | 321,5 / 322,5 | 26,2 / 26,2 |
+| m-mtp1 (×2) | 25,34 / 25,26 (0,683) | 385,5 / 385,2 | 27,6 / 27,6 | 320,3 / 321,4 | 26,0 / 26,2 |
+| m-mtp2 (×2) | 24,38 / 24,63 (0,507) | 385,9 / 387,5 | 29,5 / 32,7 (0,85 / 0,97) | 322,0 / 321,7 | 29,7 / 31,5 |
+| m-mtp3 | 21,12 (0,368) | 386,4 | 29,4 (0,69) | 322,6 | 29,1 (0,75) |
+
+- **RECHAZADO el cambio de motor.** Sin MTP, los dos motores dan lo mismo: c3e91d6 (FA Vulkan RDNA3) no mueve el prefill aquí.
+- Con mtp1, #33778 (norma `hnorm` global, como vLLM/SGLang) BAJA la aceptación en prosa: 0,725 → 0,683 (dec corto −4,7 %).
+  Con mtp3 sube un poco (0,34 → 0,37); con mtp2, igual. La aceptación del dec corto es determinista (semilla fija) y se
+  repite exacta en las dos runs. Muestra pequeña (6 prompts × 256 tokens): el signo es fiable, la magnitud general no.
+- La especulativa verifica cada token con el objetivo: la variante de `hnorm` no cambia la salida, solo la velocidad.
+  Me quedo con a274a39 + parche eh_proj (= #33702). Al subir el pin en el futuro, revisar este punto.
+- mtp2 sigue ganando en texto muy predecible (dec16K/48K 29,5–32,7 frente a 27,6) y perdiendo en prosa (24,5 frente a 26,6).
+
+### 05-dic 16:59–17:04 — perfil por grafo del decode con MTP (prof_decode.py, logs/decprof-*.txt)
+Paso de mtp1 (300 tokens, 181 pasos, 1,66 tokens/paso), GPU con logger:
+| parte | ms/paso | nota |
+|---|---|---|
+| verificar n=2 | 58,4 | base n=1: 48,0. Expertos ×2 (16 distintos): 17,0 frente a 8,85 ms, ancho de banda correcto |
+| borrador MTP n=1 | 6,2 | **LM head 248K: 5,0 ms** |
+| catch-up MTP n=2 | 1,5 | sin LM head |
+| fuera de GPU | ~5 | |
+- Palanca: recorte del vocabulario del borrador (d2t). Upstream lo trae solo para qwen35 (04b24aa) y lee los tensores del GGUF.
+  Aquí: parche en qwen4exp.cpp (d2t y `blk.40.nextn.shared_head_head` opcionales, scatter a vocab completo con -inf)
+  y GGUF extra cargado con `--shard` (make_d2t.py: filas Q6_K de output.weight copiadas tal cual). Los shards no se tocan.
+- Selección: tokens frecuentes de un corpus local (código llama.cpp, docs en inglés, .md en castellano) + especiales (id ≥ 247900)
+  + ids bajos. Cobertura fuera de muestra: 32K → código 96,3 %, inglés 96,6 %, castellano 90,6 %; 64K → 99,3 / 99,1 / 95,8 %.
+- Humo d2t 32K: borrador 6,17 → 1,97 ms/paso; aceptación 118/181 (sin recorte 117/181).
+- Parches del motor juntos: `patches-qwen4-mtp.diff` (eh_proj 2D + d2t).
+
+### 05-dic 17:04–18:09 — A/B d2t (queue-d2t.sh, queue-es.sh)
+| | dec corto (acept.) | dec16K | dec48K | pp16K / pp48K | castellano sin thinking (acept.) |
+|---|---|---|---|---|---|
+| q4-mtp1-eh (×3; es ×2) | 26,54 / 26,55 / 26,56 (0,725) | 27,7 / 27,1 / 27,3 | 26,0 / 25,6 / 26,4 | 384–387 / 321–322 | 26,08 (0,730) |
+| q4-mtp1-d2t32 (×2) | 26,28 / 26,64 (0,635) | 29,1 / 27,4 | 27,8 / 27,8 | 383–385 / 320 | 27,23 (0,691) |
+| **q4-mtp1-d2t64 (×2)** | **27,18 / 27,12** (0,696) | **29,1 / 29,0** | **27,6 / 27,7** | 384–386 / 320–321 | **27,18** (0,704) |
+
+- **d2t 64K ACEPTADO.** Prosa con thinking +2,3 %, contexto largo +5–7 %, castellano +4,2 %. Prefill igual. +0,08 GiB.
+  Agujas 3/3. Salida sin cambios (el objetivo verifica cada token). Ahora es `best-config.json`.
+- 32K: en la prosa del bench la aceptación cae de 0,725 a 0,635 y se come la ganancia. En castellano empata con 64K.
+- La aceptación cae más que la cobertura del corpus: los tokens que faltan son justo los difíciles de acertar.
+- Error de medida evitado: la 1.ª prueba en castellano (sin enfriar, runs seguidas) dio 15–17 tok/s para d2t y bajó
+  también el prefill. Repetida con RAM a 55 °C y ABAB: d2t gana. La RAM caliente recorta el ancho de banda (gotcha conocido).
+- Techo con mtp1 y d2t 64K (A ≈ 0,70): verificar 3,7 GB + borrador ≈ 0,16 GB → ≈ 47 ms/paso → ≈ 36 tok/s. Medido 27,2 (75 %).
+  Lo que falta: ~9 ms/paso de ops pequeñas en la verificación (igual que sin MTP) y ~5 ms/paso fuera de la GPU.
+
+### 05-dic 18:30–23:08 — ops pequeñas: dos fusiones (queue-fuse-ab.sh, logs/queue-fuse-ab.out)
+Perfil del decode sin MTP: 48,0 ms/token de GPU, 8,3 ms fuera de matmuls, 1.571 despachos no-matmul por token (~2,5 µs cada uno).
+1. **GDN + CPY del estado.** Vulkan copiaba el estado de DeltaNet (2 MB/capa) a la caché tras el kernel: 30 CPY × 55 µs = 1,65 ms/token.
+   CUDA y Metal ya lo fusionan; Vulkan no (PR #27973 en borrador; base de la rama de ravel7524). Portado a nuestro shader
+   (replay/keep incluidos, solo K = 1 y kernel escalar): variante `GDN_CACHE` con binding 11, detección como en CUDA,
+   protección en `graph_optimize` y permiso de solape exacto (el estado de entrada son las mismas filas de caché).
+2. **HC_POST_GATE.** La fusión existía, pero no se activaba con el GGUF de Unsloth: `hc_*_down_inject` une down e inject,
+   y el 1/hc se aplicaba al tensor combinado. Ahora `inject` se escala en `hc_combine`, junto a su sigmoid: −160 despachos/token.
+
+| | dec corto | pp16K | dec16K | pp48K | dec48K |
+|---|---|---|---|---|---|
+| ref mtp1-d2t64 (×2) | 27,12 / 27,14 | 388,4 / 386,6 | 29,05 / 28,97 | 321,6 / 321,8 | 27,91 / 27,66 |
+| **fusiones mtp1-d2t64 (×2)** | **27,89 / 27,88** | 386,9 / 388,0 | **29,93 / 29,83** | 322,6 / 322,5 | 28,11 / 28,08 |
+| ref base sin MTP | 21,27 | 415,8 | 20,20 | 344,3 | 18,90 |
+| fusiones base sin MTP | 22,15 | 413,3 | 20,68 | 345,7 | 19,25 |
+
+- **ACEPTADO.** MTP: +2,8 % corto, +3 % 16K, +0,9 % 48K. Sin MTP: +4,1 % corto. Prefill igual. Memoria igual. Agujas 3/3.
+- **Equivalencia greedy idéntica** a la referencia (a274a39 + eh_proj + d2t, `../llama.cpp-ref`), 4 prompts × 256 tokens,
+  con y sin MTP. También idéntica a la build que solo tenía HC_POST_GATE: la fusión GDN es bit a bit.
+- Sin MTP: 22,15 tok/s = 88 % del techo (25,2). Antes 84 %.
+- Quedan ~6 ms/token en ops pequeñas, repartidas: SCALE 153, ADD 100, SILU 82, GLU 80, RMS_NORM_MUL 84, CONCAT 41 (6,8 µs),
+  SIGMOID 71. Cada fusión más da ~0,5 %.
+- Parche del motor: `patches-qwen4-fuse.diff` (incluye eh_proj y d2t). Referencia sin fusiones: worktree `../llama.cpp-ref`.
+
+### 05-dic 23:20 — mudanza a proyecto propio (`~/Documentos/qwen4`)
+- Problema: hasta ahora parcheaba y recompilaba `inkling/llama.cpp-head`, que es la base limpia de Inkling (`hd-bs`, `hd-q8`).
+  Las colas también escribían en `inkling/optim/logs/telemetry.csv`.
+- Ahora: `optim-qwen4` → `qwen4/optim`. Motor propio en el worktree `qwen4/llama.cpp` (rama `qwen4-opt`, a274a39 +
+  `patches-qwen4-fuse.diff`). `llama.cpp-ref` y `llama.cpp-head2` (→ `llama.cpp-master`) movidos aquí. Rutas de configs y
+  scripts reescritas. Telemetría propia en `optim/logs/telemetry.csv` (`telemetry.sh` copiado).
+- `inkling/llama.cpp-head` vuelve a a274a39 limpio y se recompila.
+- La telemetría de Qwen4 del 05-dic (11:44–23:08) quedó mezclada con la de Inkling, en `inkling/optim/logs/telemetry.csv`
+  (sin fecha, solo hora). Las medias que importan ya están en `ledger.jsonl`.
+- Las rutas antiguas (`optim-qwen4`, `llama.cpp-head`) en las entradas anteriores de este registro y en `ledger.jsonl` son historia.
+
+### 05-dic 23:55 — traspaso
+- Motor: rama `qwen4-opt` (4 commits sobre a274a39: eh_proj 2D, d2t, fusión GDN+CPY, escala de hc_inject). HEAD = `patches-qwen4-fuse.diff`.
+- Mejor: `configs/q4-mtp1-fuse.json` (27,9 tok/s prosa, 29,9 a 16K, 28,1 a 48K; prefill 387/322).
+- Entorno: sigue en modo medida (throughput-performance + EC 3). Restaurar con root:
+  `~/.claude/skills/root-con-pkexec/root-run optim/env-restaura.sh`; volver a medida con `optim/env-medida.sh`.
+- Siguiente: más fusiones de ops pequeñas en el decode (~6 ms/token, ~1.400 despachos). Candidatas por coste/token:
+  SCALE 153 (80 son el 1/hc de `lo` antes de SILU), ADD 100, SILU 82, GLU 80, RMS_NORM_MUL 84, CONCAT 41 (6,8 µs cada una),
+  SIGMOID 71. Perfil base: `python3 prof_decode.py configs/q4-base-fuse.json 300`. Validar cada fusión con
+  `equiv_q4.py` frente a `llama.cpp-ref` (greedy idéntico) y A/B ref/nuevo como en `queue-fuse-ab.sh`.

@@ -1,0 +1,73 @@
+qwen4exp.attention.head_count = 16
+qwen4exp.attention.head_count_kv = 2
+qwen4exp.attention.indexer.head_count = 4
+qwen4exp.attention.indexer.key_length = 128
+qwen4exp.attention.indexer.top_k = 2048
+qwen4exp.attention.key_length = 256
+qwen4exp.attention.layer_norm_rms_epsilon = 9.999999974752427e-07
+qwen4exp.attention.value_length = 256
+qwen4exp.block_count = 41
+qwen4exp.context_length = 1048576
+qwen4exp.embedding_length = 2048
+qwen4exp.embedding_length_per_layer_input = 128
+qwen4exp.expert_count = 256
+qwen4exp.expert_feed_forward_length = 512
+qwen4exp.expert_shared_feed_forward_length = 512
+qwen4exp.expert_used_count = 8
+qwen4exp.nextn_predict_layers = 1
+qwen4exp.ssm.conv_kernel = 4
+qwen4exp.ssm.group_count = 16
+qwen4exp.ssm.inner_size = 4096
+qwen4exp.ssm.state_size = 128
+qwen4exp.ssm.time_step_rank = 32
+
+blk.N.ffn_down_exps.weight                              x 82   16.844 GB  Q5_K,Q6_K
+blk.N.ffn_gate_exps.weight                              x 82   13.522 GB  Q4_K,Q5_K
+blk.N.ffn_up_exps.weight                                x 82   13.522 GB  Q4_K,Q5_K
+per_layer_token_embd.weight                             x  1   11.520 GB  IQ4_NL
+blk.N.attn_qkv_gate.weight                              x 60    1.604 GB  Q8_0
+output.weight                                           x  2    0.834 GB  Q6_K
+token_embd.weight                                       x  2    0.572 GB  IQ4_NL
+blk.N.ssm_out.weight                                    x 60    0.535 GB  Q8_0
+blk.N.attn_q.weight                                     x 22    0.380 GB  Q5_K,Q8_0
+blk.N.attn_output.weight                                x 22    0.190 GB  Q5_K,Q8_0
+blk.N.hc_attn_down_inject.weight                        x 82    0.184 GB  Q5_K,Q8_0
+blk.N.hc_ffn_down_inject.weight                         x 82    0.184 GB  Q5_K,Q8_0
+blk.N.hc_attn_up.weight                                 x 82    0.181 GB  Q5_K,Q8_0
+blk.N.hc_ffn_up.weight                                  x 82    0.181 GB  Q5_K,Q8_0
+blk.N.ffn_gate_inp.weight                               x 82    0.172 GB  F32
+blk.N.ffn_down_shexp.weight                             x 82    0.091 GB  Q5_K,Q8_0
+blk.N.ffn_gate_shexp.weight                             x 82    0.091 GB  Q5_K,Q8_0
+blk.N.ffn_up_shexp.weight                               x 82    0.091 GB  Q5_K,Q8_0
+blk.N.ple_key.weight                                    x  2    0.067 GB  BF16
+blk.N.indexer.q_proj.weight                             x 22    0.046 GB  BF16
+blk.N.attn_k.weight                                     x 22    0.024 GB  Q5_K,Q8_0
+blk.N.attn_v.weight                                     x 22    0.024 GB  Q5_K,Q8_0
+blk.N.ple_value.weight                                  x  2    0.017 GB  BF16
+blk.N.indexer.k_proj.weight                             x 22    0.012 GB  BF16
+blk.N.nextn.eh_proj.weight                              x  2    0.012 GB  Q5_K
+blk.N.ssm_beta_alpha.weight                             x 60    0.008 GB  Q8_0
+blk.N.ssm_conv1d.weight                                 x 60    0.008 GB  F32
+output_hc_down.weight                                   x  2    0.004 GB  Q8_0
+output_hc_up.weight                                     x  2    0.004 GB  Q8_0
+blk.N.nextn.hc_head_down.weight                         x  2    0.003 GB  Q5_K
+blk.N.nextn.hc_head_up.weight                           x  2    0.003 GB  Q5_K
+blk.N.hc_attn_norm.weight                               x 82    0.003 GB  F32
+blk.N.hc_ffn_norm.weight                                x 82    0.003 GB  F32
+blk.N.ffn_gate_inp_shexp.weight                         x 82    0.001 GB  F32
+blk.N.ple_conv1d.weight                                 x  2    0.000 GB  F16
+blk.N.ple_norm_conv.weight                              x  2    0.000 GB  F32
+blk.N.ple_norm_key.weight                               x  2    0.000 GB  F32
+blk.N.ple_norm_query.weight                             x  2    0.000 GB  F32
+output_hc_norm.weight                                   x  2    0.000 GB  F32
+blk.N.nextn.hc_head_norm.weight                         x  2    0.000 GB  F32
+blk.N.nextn.hnorm.weight                                x  2    0.000 GB  F32
+blk.N.ssm_norm.weight                                   x 60    0.000 GB  F32
+blk.N.attn_k_norm.weight                                x 22    0.000 GB  F32
+blk.N.attn_q_norm.weight                                x 22    0.000 GB  F32
+blk.N.nextn.enorm.weight                                x  2    0.000 GB  F32
+blk.N.indexer.k_norm.weight                             x 22    0.000 GB  F32
+blk.N.indexer.q_norm.weight                             x 22    0.000 GB  F32
+blk.N.ssm_a                                             x 60    0.000 GB  F32
+blk.N.ssm_dt.bias                                       x 60    0.000 GB  F32
+TOTAL 60.94 GB

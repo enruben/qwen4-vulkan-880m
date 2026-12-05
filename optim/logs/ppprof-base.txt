@@ -1,0 +1,31 @@
+q4-base-ppprof: prompt_n 6985 prompt_ms 16078 (434.4 tok/s) | GPU 15897 ms en 15 grafos
+   1798.4 ms  11.3%  x   420  MUL_MAT q8_0 m=12288 k=2048
+   1554.1 ms   9.8%  x   720  MUL_MAT_ID q4_K m=512 k=2048 n_expert=256
+   1196.0 ms   7.5%  x   450  MUL_MAT_ID q5_K m=512 k=2048 n_expert=256
+   1072.0 ms   6.7%  x   345  MUL_MAT_ID q6_K m=2048 k=512 n_expert=256
+    864.5 ms   5.4%  x   560  MUL_MAT q8_0 m=2048 k=4096
+    815.2 ms   5.1%  x   150  FLASH_ATTN_EXT
+    796.1 ms   5.0%  x  1106  MUL_MAT q8_0 m=260 k=8192
+    674.0 ms   4.2%  x  1106  MUL_MAT q8_0 m=8192 k=256
+    663.4 ms   4.2%  x  1230  MUL
+    652.3 ms   4.1%  x   450  GATED_DELTA_NET
+    638.7 ms   4.0%  x   240  MUL_MAT_ID q5_K m=2048 k=512 n_expert=256
+    514.4 ms   3.2%  x  1172  DSV4_HC_POST
+    501.1 ms   3.2%  x  1186  DSV4_HC_PRE
+    469.1 ms   3.0%  x  1066  RMS_NORM_MUL RMS_NORM(2048,4,512,1)
+    428.9 ms   2.7%  x   140  MUL_MAT q8_0 m=8192 k=2048
+    395.4 ms   2.5%  x  1372  MUL_MAT q8_0 m=512 k=2048
+    322.9 ms   2.0%  x   450  SSM_CONV_SILU SSM_CONV
+    258.7 ms   1.6%  x   602  MULTI_ADD ADD
+    251.2 ms   1.6%  x   615  CONCAT
+    195.0 ms   1.2%  x  1172  GLU
+    150.4 ms   0.9%  x   150  LIGHTNING_INDEXER
+    145.0 ms   0.9%  x   546  MUL_MAT q8_0 m=2048 k=512
+    132.5 ms   0.8%  x    15  IM2COL
+    125.0 ms   0.8%  x   546  MUL_MAT f32 m=256 k=2048
+    124.4 ms   0.8%  x  2237  SIGMOID
+    114.7 ms   0.7%  x  3425  SCALE
+     97.3 ms   0.6%  x   780  RMS_NORM(128,16,512,1)
+     90.1 ms   0.6%  x  1486  ADD
+     86.3 ms   0.5%  x   390  RMS_NORM_MUL RMS_NORM(128,32,512,1)
+     84.3 ms   0.5%  x   140  MUL_MAT bf16 m=512 k=2048

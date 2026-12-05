@@ -1,0 +1,19 @@
+{
+  "name": "m-mtp3",
+  "port": 8090,
+  "env": {
+    "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp-master/build/bin",
+    "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
+    "LLAMA_SERVER": "~/Documentos/qwen4/llama.cpp-master/build/bin/llama-server"
+  },
+  "args": [
+    "-ot",
+    "per_layer_token_embd=CPU",
+    "--spec-type",
+    "draft-mtp",
+    "--spec-draft-n-max",
+    "3"
+  ],
+  "commit": "llama.cpp 4066b9d (origin/master 2026-12-05, sin parches, Vulkan Release, ../llama.cpp-master); GGUF unsloth@85a5118 UD-Q4_K_XL",
+  "change": "motor 4066b9d, MTP n-max 3"
+}

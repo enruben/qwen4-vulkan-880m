@@ -1,0 +1,23 @@
+bloque: 98 tokens, 51.96 ms/token de GPU (19.2 tok/s solo GPU)
+ 18.2%    9450.8 us/tok  x  29.1/tok  MUL_MAT_VEC q8_0 m=12288 n=1 k=2048
+  9.6%    5010.6 us/tok  x   1.0/tok  MUL_MAT_VEC q6_K m=248320 n=1 k=2048
+  8.1%    4214.3 us/tok  x  38.8/tok  MUL_MAT_VEC q8_0 m=2048 n=1 k=4096
+  5.6%    2909.7 us/tok  x  46.5/tok  MUL_MAT_ID_VEC q4_K m=512 n=8 k=2048 n_expert=256
+  4.9%    2566.6 us/tok  x  77.6/tok  MUL_MAT_VEC q8_0 m=260 n=1 k=8192
+  4.6%    2370.2 us/tok  x  31.1/tok  MUL_MAT_ID_VEC q5_K m=512 n=8 k=2048 n_expert=256
+  4.3%    2254.0 us/tok  x  78.6/tok  MUL_MAT_VEC q8_0 m=8192 n=1 k=256
+  4.0%    2100.0 us/tok  x  23.3/tok  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q6_K m=2048 n=8 k=512 n_expert=256
+  4.0%    2099.8 us/tok  x   9.7/tok  MUL_MAT_VEC q8_0 m=8192 n=1 k=2048
+  3.6%    1858.7 us/tok  x  64.1/tok  CPY
+  3.5%    1818.9 us/tok  x  30.6/tok  GATED_DELTA_NET
+  2.9%    1488.4 us/tok  x  97.0/tok  MUL_MAT_VEC q8_0 m=512 n=1 k=2048
+  2.3%    1194.5 us/tok  x  15.5/tok  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q5_K m=2048 n=8 k=512 n_expert=256
+  2.0%    1058.7 us/tok  x  38.8/tok  MUL_MAT_VEC f32 m=256 n=1 k=2048
+  1.2%     607.0 us/tok  x  38.8/tok  MUL_MAT_VEC q8_0 m=2048 n=1 k=512
+  1.1%     596.7 us/tok  x 237.7/tok  SCALE
+  0.9%     456.6 us/tok  x   0.5/tok  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=30
+  0.9%     447.2 us/tok  x  81.5/tok  RMS_NORM_MUL RMS_NORM(2048,4,1,1)
+  0.8%     413.0 us/tok  x   1.0/tok  MUL_MAT_VEC bf16 m=8192 n=1 k=2048
+  0.7%     351.0 us/tok  x   0.3/tok  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=30
+  0.6%     324.3 us/tok  x   0.2/tok  MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=30
+  0.6%     311.1 us/tok  x   0.5/tok  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=13

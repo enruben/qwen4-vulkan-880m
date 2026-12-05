@@ -1,0 +1,84 @@
+14:15:32 inicio: profile=performance ec=3 brave=0
+14:15:32 bench q4-base --long 49152
+14:17:28 RAM a 55.0 °C tras 115 s de espera
+14:17:38 healthy after 10.0 s
+14:18:53 dec_short 21.21 [21.28, 21.24, 21.22, 21.2, 21.15, 21.18] accept None
+14:19:29 pp_16384 413.6 tok/s over 13892 | dec 19.99 | needles 3/3
+14:19:30 reuse_16384 {'processed': 19, 'ms': 347, 'cached': 13948}
+14:21:32 pp_49152 345.3 tok/s over 41441 | dec 18.75 | needles 3/3
+14:21:33 reuse_49152 {'processed': 19, 'ms': 380, 'cached': 41495}
+14:21:34 bench m-base --long 49152
+14:24:19 RAM a 54.8 °C tras 165 s de espera
+14:24:29 healthy after 10.0 s
+14:25:45 dec_short 21.27 [21.28, 21.26, 21.2, 21.27, 20.92, 21.35] accept None
+14:26:21 pp_16384 413.2 tok/s over 13892 | dec 20.15 | needles 3/3
+14:26:22 reuse_16384 {'processed': 19, 'ms': 348, 'cached': 13948}
+14:28:24 pp_49152 345.1 tok/s over 41441 | dec 18.95 | needles 3/3
+14:28:25 reuse_49152 {'processed': 19, 'ms': 383, 'cached': 41495}
+14:28:25 bench q4-mtp1-eh --long 49152
+14:31:11 RAM a 55.0 °C tras 165 s de espera
+14:31:21 healthy after 10.5 s
+14:32:24 dec_short 26.55 [24.73, 26.96, 24.22, 26.33, 27.48, 26.78] accept 0.725
+14:33:01 pp_16384 385.6 tok/s over 13892 | dec 27.61 | needles 3/3
+14:33:02 reuse_16384 {'processed': 18, 'ms': 374, 'cached': 13949}
+14:35:13 pp_49152 321.5 tok/s over 41441 | dec 26.16 | needles 3/3
+14:35:14 reuse_49152 {'processed': 18, 'ms': 398, 'cached': 41496}
+14:35:14 bench m-mtp1 --long 49152
+14:37:55 RAM a 55.0 °C tras 160 s de espera
+14:38:06 healthy after 11.0 s
+14:39:10 dec_short 25.34 [24.78, 26.25, 25.13, 24.13, 26.92, 25.54] accept 0.683
+14:39:48 pp_16384 385.5 tok/s over 13892 | dec 27.57 | needles 3/3
+14:39:48 reuse_16384 {'processed': 18, 'ms': 363, 'cached': 13949}
+14:41:59 pp_49152 320.3 tok/s over 41441 | dec 25.98 | needles 3/3
+14:42:00 reuse_49152 {'processed': 18, 'ms': 399, 'cached': 41496}
+14:42:01 bench m-mtp2 --long 49152
+14:44:41 RAM a 55.0 °C tras 160 s de espera
+14:44:51 healthy after 10.5 s
+14:45:58 dec_short 24.38 [22.7, 26.61, 22.82, 24.52, 24.23, 25.43] accept 0.507
+14:46:35 pp_16384 385.9 tok/s over 13892 | dec 29.49 | needles 3/3
+14:46:36 reuse_16384 {'processed': 18, 'ms': 362, 'cached': 13940}
+14:48:47 pp_49152 322.0 tok/s over 41441 | dec 29.66 | needles 3/3
+14:48:47 reuse_49152 {'processed': 19, 'ms': 411, 'cached': 41495}
+14:48:48 bench m-mtp3 --long 49152
+14:51:33 RAM a 55.0 °C tras 165 s de espera
+14:51:44 healthy after 10.5 s
+14:52:59 dec_short 21.12 [23.87, 21.84, 20.89, 21.09, 21.16, 19.64] accept 0.368
+14:53:37 pp_16384 386.4 tok/s over 13892 | dec 29.36 | needles 3/3
+14:53:38 reuse_16384 {'processed': 19, 'ms': 375, 'cached': 13948}
+14:55:49 pp_49152 322.6 tok/s over 41441 | dec 29.11 | needles 3/3
+14:55:49 reuse_49152 {'processed': 18, 'ms': 405, 'cached': 41522}
+14:55:50 bench m-mtp2 --long 49152
+14:58:40 RAM a 55.0 °C tras 170 s de espera
+14:58:51 healthy after 10.5 s
+14:59:58 dec_short 24.63 [22.8, 26.51, 22.88, 25.05, 24.22, 25.45] accept 0.507
+15:00:35 pp_16384 387.5 tok/s over 13892 | dec 32.74 | needles 3/3
+15:00:35 reuse_16384 {'processed': 18, 'ms': 366, 'cached': 13949}
+15:02:46 pp_49152 321.7 tok/s over 41441 | dec 31.46 | needles 3/3
+15:02:47 reuse_49152 {'processed': 19, 'ms': 414, 'cached': 41509}
+15:02:48 bench m-mtp1 --long 49152
+15:05:38 RAM a 55.0 °C tras 170 s de espera
+15:05:48 healthy after 10.5 s
+15:06:53 dec_short 25.26 [24.86, 26.21, 25.04, 24.08, 27.02, 25.48] accept 0.683
+15:07:30 pp_16384 385.2 tok/s over 13892 | dec 27.56 | needles 3/3
+15:07:31 reuse_16384 {'processed': 18, 'ms': 360, 'cached': 13949}
+15:09:42 pp_49152 321.4 tok/s over 41441 | dec 26.17 | needles 3/3
+15:09:43 reuse_49152 {'processed': 18, 'ms': 404, 'cached': 41496}
+15:09:43 bench q4-mtp1-eh --long 49152
+15:12:29 RAM a 55.0 °C tras 165 s de espera
+15:12:40 healthy after 11.0 s
+15:13:42 dec_short 26.58 [24.81, 27.05, 24.35, 26.4, 27.5, 26.76] accept 0.725
+15:14:20 pp_16384 386.1 tok/s over 13892 | dec 27.67 | needles 3/3
+15:14:20 reuse_16384 {'processed': 18, 'ms': 357, 'cached': 13949}
+15:16:31 pp_49152 322.5 tok/s over 41441 | dec 26.22 | needles 3/3
+15:16:31 reuse_49152 {'processed': 18, 'ms': 399, 'cached': 41496}
+q4-base dec 21.21 acc None pp16K 413.6 dec16K 19.99 None pp48K 345.3 dec48K 18.75 None mem 37.89 needles 3/3 3/3 []
+m-base dec 21.27 acc None pp16K 413.2 dec16K 20.15 None pp48K 345.1 dec48K 18.95 None mem 37.89 needles 3/3 3/3 []
+q4-mtp1-eh dec 26.55 acc 0.725 pp16K 385.6 dec16K 27.61 1.0 pp48K 321.5 dec48K 26.16 1.0 mem 39.21 needles 3/3 3/3 []
+m-mtp1 dec 25.34 acc 0.683 pp16K 385.5 dec16K 27.57 1.0 pp48K 320.3 dec48K 25.98 1.0 mem 39.21 needles 3/3 3/3 []
+m-mtp2 dec 24.38 acc 0.507 pp16K 385.9 dec16K 29.49 0.846 pp48K 322.0 dec48K 29.66 0.867 mem 39.27 needles 3/3 3/3 []
+m-mtp3 dec 21.12 acc 0.368 pp16K 386.4 dec16K 29.36 0.69 pp48K 322.6 dec48K 29.11 0.746 mem 39.29 needles 3/3 3/3 []
+m-mtp2 dec 24.63 acc 0.507 pp16K 387.5 dec16K 32.74 0.967 pp48K 321.7 dec48K 31.46 0.947 mem 39.27 needles 3/3 3/3 []
+m-mtp1 dec 25.26 acc 0.683 pp16K 385.2 dec16K 27.56 1.0 pp48K 321.4 dec48K 26.17 1.0 mem 39.21 needles 3/3 3/3 []
+q4-mtp1-eh dec 26.58 acc 0.725 pp16K 386.1 dec16K 27.67 1.0 pp48K 322.5 dec48K 26.22 1.0 mem 39.21 needles 3/3 3/3 []
+15:16:32 QUEUE_DONE engine
+15:16:32 telemetría parada, power-profile-auto arrancado

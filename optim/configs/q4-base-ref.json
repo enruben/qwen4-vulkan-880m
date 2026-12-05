@@ -1,0 +1,15 @@
+{
+  "name": "q4-base-ref",
+  "port": 8090,
+  "env": {
+    "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp-ref/build/bin",
+    "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
+    "LLAMA_SERVER": "~/Documentos/qwen4/llama.cpp-ref/build/bin/llama-server"
+  },
+  "args": [
+    "-ot",
+    "per_layer_token_embd=CPU"
+  ],
+  "commit": "llama.cpp a274a39 + patches-qwen4-mtp.diff (eh_proj 2D, d2t), ../llama.cpp-ref",
+  "change": "base: comando recomendado por Unsloth (-ngl 999 -fa on --jinja, tabla engram en CPU), ctx 64K, np 1"
+}

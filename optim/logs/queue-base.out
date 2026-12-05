@@ -1,0 +1,32 @@
+11:44:35 inicio: profile=performance ec=3 brave=0
+11:44:36 bench q4-base --long 49152
+11:44:36 RAM a 45.2 °C tras 0 s de espera
+11:44:47 healthy after 11.5 s
+11:46:06 dec_short 20.91 [19.42, 20.61, 20.7, 21.19, 21.12, 21.11]
+11:46:41 pp_16384 415.2 tok/s over 13892 | dec 20.08 | needles 3/3
+11:46:42 reuse_16384 {'processed': 19, 'ms': 344, 'cached': 13948}
+11:48:45 pp_49152 345.6 tok/s over 41441 | dec 18.86 | needles 3/3
+11:48:45 reuse_49152 {'processed': 19, 'ms': 385, 'cached': 41495}
+11:48:46 bench ink-best --long 49152
+11:51:01 RAM a 55.0 °C tras 135 s de espera
+11:51:09 healthy after 8.0 s
+11:52:40 dec_short 17.97 [17.98, 18.0, 17.99, 17.95, 17.96, 17.96]
+11:53:39 pp_16384 327.9 tok/s over 16468 | dec 15.22 | needles 3/3
+11:53:41 reuse_16384 {'processed': 20, 'ms': 829, 'cached': 16474}
+11:56:44 pp_49152 284.8 tok/s over 49258 | dec 12.58 | needles 3/3
+11:56:47 reuse_49152 {'processed': 20, 'ms': 952, 'cached': 49264}
+11:56:47 bench q4-base --long 49152
+11:59:27 RAM a 55.0 °C tras 160 s de espera
+11:59:40 healthy after 12.6 s
+12:00:55 dec_short 21.23 [21.27, 21.32, 21.13, 21.21, 21.26, 21.21]
+12:01:31 pp_16384 415.7 tok/s over 13892 | dec 20.16 | needles 3/3
+12:01:32 reuse_16384 {'processed': 19, 'ms': 346, 'cached': 13948}
+12:03:34 pp_49152 344.7 tok/s over 41441 | dec 18.93 | needles 3/3
+12:03:35 reuse_49152 {'processed': 19, 'ms': 382, 'cached': 41495}
+12:03:36 perf q4
+dec 19.943390120191275
+q4-base mem_gib 37.91 startup 11.5 ttft 435.7 dec 20.91 pp16K 415.2 dec16K 20.08 pp48K 345.6 dec48K 18.86 needles 3/3 3/3 flags []
+ink-best mem_gib 25.41 startup 8.0 ttft 679.5 dec 17.97 pp16K 327.9 dec16K 15.22 pp48K 284.8 dec48K 12.58 needles 3/3 3/3 flags []
+q4-base mem_gib 37.89 startup 12.6 ttft 406.7 dec 21.23 pp16K 415.7 dec16K 20.16 pp48K 344.7 dec48K 18.93 needles 3/3 3/3 flags []
+12:04:03 QUEUE_DONE base
+12:04:03 telemetría parada, power-profile-auto arrancado

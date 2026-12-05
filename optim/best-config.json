@@ -1,0 +1,111 @@
+{
+ "name": "q4-mtp1-fuse",
+ "launcher": "optim/serve-qwen4.sh + configs/q4-mtp1-fuse.json",
+ "engine": "llama.cpp a274a39 + patches-qwen4-fuse.diff (eh_proj 2D = #33702; d2t MTP; fusión Vulkan GDN+CPY del estado; escala de hc_inject junto a su sigmoid para HC_POST_GATE), Vulkan Release (../llama.cpp/build (rama qwen4-opt))",
+ "weights": "unsloth/Qwen4-35B-A3B-GGUF@85a51187d937d87d799be9a10fa30732ee31432c UD-Q4_K_XL + d2t/d2t-64k.gguf (make_d2t.py, --shard)",
+ "args": "-c 65536 -ngl 999 -np 1 -fa on --jinja -ot per_layer_token_embd=CPU --spec-type draft-mtp --spec-draft-n-max 1 --shard optim/d2t/d2t-64k.gguf",
+ "measured_2026-12-05": {
+  "dec_short": [
+   27.89,
+   27.88
+  ],
+  "accept": 0.696,
+  "pp_16384": [
+   386.9,
+   388.0
+  ],
+  "dec_16384": [
+   29.93,
+   29.83
+  ],
+  "pp_49152": [
+   322.6,
+   322.5
+  ],
+  "dec_49152": [
+   28.11,
+   28.08
+  ],
+  "mem_gib": 39.29,
+  "needles": "3/3",
+  "greedy": "idéntico a la referencia sin fusiones (4 prompts × 256 tokens, con y sin MTP)"
+ },
+ "controls_ref": {
+  "dec_short": [
+   27.12,
+   27.14
+  ],
+  "dec_16384": [
+   29.05,
+   28.97
+  ],
+  "dec_49152": [
+   27.91,
+   27.66
+  ],
+  "pp_16384": [
+   388.4,
+   386.6
+  ],
+  "pp_49152": [
+   321.6,
+   321.8
+  ]
+ },
+ "trade": "frente a la base sin MTP: prefill -6/-7 % y +1,4 GiB a cambio de decode +28-46 %",
+ "previous": {
+  "name": "q4-mtp1-d2t64",
+  "launcher": "optim/serve-qwen4.sh + configs/q4-mtp1-d2t64.json",
+  "engine": "llama.cpp a274a39 + patches-qwen4-mtp.diff (eh_proj 2D = upstream #33702; d2t opcional para el borrador MTP), Vulkan Release (../llama.cpp/build (rama qwen4-opt))",
+  "weights": "unsloth/Qwen4-35B-A3B-GGUF@85a51187d937d87d799be9a10fa30732ee31432c UD-Q4_K_XL + d2t/d2t-64k.gguf (make_d2t.py, --shard)",
+  "args": "-c 65536 -ngl 999 -np 1 -fa on --jinja -ot per_layer_token_embd=CPU --spec-type draft-mtp --spec-draft-n-max 1 --shard optim/d2t/d2t-64k.gguf",
+  "measured_2026-12-05": {
+   "dec_short": [
+    27.18,
+    27.12
+   ],
+   "accept": 0.696,
+   "pp_16384": [
+    386.0,
+    384.0
+   ],
+   "dec_16384": [
+    29.1,
+    28.99
+   ],
+   "pp_49152": [
+    320.8,
+    320.1
+   ],
+   "dec_49152": [
+    27.6,
+    27.71
+   ],
+   "mem_gib": 39.29,
+   "needles": "3/3",
+   "castellano_sin_thinking": {
+    "tok_s_medio": 27.18,
+    "accept": 0.704
+   }
+  },
+  "controls_q4-mtp1-eh": {
+   "dec_short": [
+    26.54,
+    26.55,
+    26.56
+   ],
+   "dec_16384": [
+    27.72,
+    27.12,
+    27.29
+   ],
+   "dec_49152": [
+    25.96,
+    25.56,
+    26.43
+   ],
+   "castellano_tok_s_medio": 26.08
+  },
+  "trade": "frente a la base sin MTP: prefill -6/-7 % y +1,4 GiB a cambio de decode +28-46 %"
+ }
+}

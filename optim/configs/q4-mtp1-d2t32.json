@@ -1,0 +1,20 @@
+{
+  "name": "q4-mtp1-d2t32",
+  "port": 8090,
+  "env": {
+    "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+    "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296"
+  },
+  "args": [
+    "-ot",
+    "per_layer_token_embd=CPU",
+    "--spec-type",
+    "draft-mtp",
+    "--spec-draft-n-max",
+    "1",
+    "--shard",
+    "~/Documentos/qwen4/optim/d2t/d2t-32k.gguf"
+  ],
+  "commit": "llama.cpp a274a39 + parches eh_proj 2D y d2t MTP (qwen4exp.cpp); GGUF unsloth@85a5118 UD-Q4_K_XL + d2t extra",
+  "change": "recorte de vocabulario del borrador MTP a 32K tokens (make_d2t.py)"
+}

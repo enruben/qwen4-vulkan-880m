@@ -1,0 +1,33 @@
+q4-base-decprof: 300 tokens en 15111 ms (19.79 tok/s con logger) | draft_n None aceptados None | GPU 14492 ms (48.31 ms/token)
+== objetivo n=1: 300 grafos, 14152 ms, 47.17 ms/grafo, 47.17 ms/token
+     9.690 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=1 k=2048
+     4.993 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=1 k=2048
+     4.319 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=1 k=4096
+     2.987 ms/grafo  MUL_MAT_ID_VEC q4_K m=512 n=8 k=2048 n_expert=256
+     2.417 ms/grafo  MUL_MAT_ID_VEC q5_K m=512 n=8 k=2048 n_expert=256
+     2.407 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=1 k=8192
+     2.325 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=256
+     2.157 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=2048
+     2.145 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q6_K m=2048 n=8 k=512 n_expert=256
+     1.749 ms/grafo  GATED_DELTA_NET
+     1.749 ms/grafo  CPY
+     1.520 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=1 k=2048
+     1.222 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q5_K m=2048 n=8 k=512 n_expert=256
+     1.090 ms/grafo  MUL_MAT_VEC f32 m=256 n=1 k=2048
+     0.617 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=1 k=512
+== objetivo n=?: 2 grafos, 340 ms, 170.22 ms/grafo, 1.13 ms/token
+    22.403 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=30
+    17.236 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=30
+    15.822 ms/grafo  MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=30
+    14.818 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=13
+     9.878 ms/grafo  MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=30
+     9.185 ms/grafo  MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=13
+     9.026 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=13
+     6.370 ms/grafo  MUL_MAT q8_0 m=12288 n=30 k=2048
+     6.308 ms/grafo  MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=13
+     6.174 ms/grafo  MUL_MAT q8_0 m=12288 n=13 k=2048
+     3.120 ms/grafo  MUL_MAT q8_0 m=2048 n=13 k=4096
+     3.000 ms/grafo  MUL_MAT q8_0 m=260 n=30 k=8192
+     2.900 ms/grafo  GATED_DELTA_NET
+     2.861 ms/grafo  MUL_MAT q8_0 m=2048 n=30 k=4096
+     2.837 ms/grafo  CPY

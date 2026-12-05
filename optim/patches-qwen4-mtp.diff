@@ -1,0 +1,53 @@
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index e88a12e..2e86de1 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -331,6 +331,15 @@ void llama_model_qwen4exp::load_arch_tensors(llama_model_loader & ml) {
+         nextn.hc_head_norm = create_tensor(tn(LLM_TENSOR_NEXTN_HC_HEAD_NORM, "weight", il), { n_embd, hc }, mtp_flags | TENSOR_ALLOW_RESHAPE);
+         nextn.hc_head_down = create_tensor(tn(LLM_TENSOR_NEXTN_HC_HEAD_DOWN, "weight", il), { hc_dim, hc_lr }, mtp_flags);
+         nextn.hc_head_up   = create_tensor(tn(LLM_TENSOR_NEXTN_HC_HEAD_UP,   "weight", il), { hc_lr, hc_dim }, mtp_flags);
++
++        // optional draft vocab trim (e.g. from an extra --shard): a small LM head for the draft and the d2t map to the full vocab
++        const ggml_tensor * d2t_meta = ml.get_tensor_meta("d2t");
++        if (d2t_meta) {
++            const int64_t n_vocab_draft = d2t_meta->ne[0];
++            nextn.shared_head_head = create_tensor(tn(LLM_TENSOR_NEXTN_SHARED_HEAD_HEAD, "weight", il), { n_embd, n_vocab_draft }, mtp_flags);
++            d2t = create_tensor(tn(LLM_TENSOR_D2T), { n_vocab_draft }, mtp_flags);
++            LLAMA_LOG_INFO("%s: MTP draft vocab trim, %" PRId64 " tokens\n", __func__, n_vocab_draft);
++        }
+     }
+ }
+ 
+@@ -646,7 +655,9 @@ llama_model_qwen4exp::graph_mtp::graph_mtp(const llm_graph_params & params) :
+     e_norm = ggml_repeat_4d(ctx0, ggml_reshape_3d(ctx0, e_norm, n_embd, 1, n_tokens), n_embd, hc, n_tokens, 1);
+     cb(e_norm, "mtp_enorm", il);
+ 
+-    ggml_tensor * res_hc = build_lora_mm(layer.nextn.eh_proj, ggml_concat(ctx0, e_norm, h_norm, 0)); // [n_embd, hc, n_tokens]
++    // flatten to 2D: with a 3D src1 (ne1 = hc) the backends pick a batched GEMV that re-reads eh_proj once per token
++    ggml_tensor * eh_in  = ggml_reshape_2d(ctx0, ggml_concat(ctx0, e_norm, h_norm, 0), 2*n_embd, hc*n_tokens);
++    ggml_tensor * res_hc = ggml_reshape_3d(ctx0, build_lora_mm(layer.nextn.eh_proj, eh_in), n_embd, hc, n_tokens); // [n_embd, hc, n_tokens]
+     cb(res_hc, "mtp_eh_proj", il);
+ 
+     hc_mix attn_mix = build_hc_mix(res_hc, layer.hc_attn_norm, layer.hc_attn_down, layer.hc_attn_up, layer.hc_attn_inject, layer.hc_attn_down_inject, il);
+@@ -673,7 +684,20 @@ llama_model_qwen4exp::graph_mtp::graph_mtp(const llm_graph_params & params) :
+     cb(cur, "result_norm", -1);
+     res->t_embd = cur;
+ 
+-    cur = build_lora_mm(model.output, cur);
++    if (layer.nextn.shared_head_head && model.d2t) {
++        // draft logits over the trimmed vocab, then scattered into a full-vocab row filled with -inf
++        cur = build_lora_mm(layer.nextn.shared_head_head, cur);
++        const int64_t n_vocab_draft = cur->ne[0];
++        const int64_t n_outputs     = cur->ne[1];
++        const int64_t n_vocab_full  = model.output->ne[1];
++        ggml_tensor * logits = ggml_fill(ctx0, ggml_new_tensor_3d(ctx0, GGML_TYPE_F32, 1, n_vocab_full, n_outputs), -INFINITY);
++        cur = ggml_set_rows(ctx0, logits,
++                ggml_reshape_3d(ctx0, cur, 1, n_vocab_draft, n_outputs),
++                ggml_reshape_3d(ctx0, model.d2t, n_vocab_draft, 1, 1));
++        cur = ggml_reshape_2d(ctx0, cur, n_vocab_full, n_outputs);
++    } else {
++        cur = build_lora_mm(model.output, cur);
++    }
+     cb(cur, "result_output", -1);
+     res->t_logits = cur;
+ }

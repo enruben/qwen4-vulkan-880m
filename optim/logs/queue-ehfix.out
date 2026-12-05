@@ -1,0 +1,48 @@
+13:48:24 inicio: profile=performance ec=3 brave=0
+q4-mtp1-eh-ppprof: prompt_n 6985 prompt_ms 17245 (405.0 tok/s) | GPU 16947 ms en 30 grafos
+   1811.9 ms  10.7%  x   420  MUL_MAT q8_0 m=12288 k=2048
+   1553.0 ms   9.2%  x   720  MUL_MAT_ID q4_K m=512 k=2048 n_expert=256
+   1312.7 ms   7.7%  x   510  MUL_MAT_ID q5_K m=512 k=2048 n_expert=256
+   1117.0 ms   6.6%  x   360  MUL_MAT_ID q6_K m=2048 k=512 n_expert=256
+    943.8 ms   5.6%  x   165  FLASH_ATTN_EXT
+    856.4 ms   5.1%  x   560  MUL_MAT q8_0 m=2048 k=4096
+    807.2 ms   4.8%  x  1120  MUL_MAT q8_0 m=260 k=8192
+    288.2 ms   1.7%  x   811  CONT
+13:48:56 bench q4-base --long 49152
+13:49:01 RAM a 54.8 °C tras 5 s de espera
+13:49:10 healthy after 9.5 s
+13:50:26 dec_short 21.21 [21.22, 21.23, 21.21, 21.18, 21.22, 21.11] accept None
+13:51:02 pp_16384 410.7 tok/s over 13892 | dec 20.15 | needles 3/3
+13:51:03 reuse_16384 {'processed': 19, 'ms': 345, 'cached': 13948}
+13:53:06 pp_49152 344.1 tok/s over 41441 | dec 18.83 | needles 3/3
+13:53:07 reuse_49152 {'processed': 19, 'ms': 380, 'cached': 41495}
+13:53:07 bench q4-mtp1-eh --long 49152
+13:55:22 RAM a 55.0 °C tras 135 s de espera
+13:55:39 healthy after 17.1 s
+13:56:42 dec_short 26.6 [24.77, 26.91, 24.3, 26.34, 27.52, 26.86] accept 0.725
+13:57:19 pp_16384 388.1 tok/s over 13892 | dec 27.45 | needles 3/3
+13:57:20 reuse_16384 {'processed': 19, 'ms': 385, 'cached': 13936}
+13:59:31 pp_49152 320.7 tok/s over 41441 | dec 26.29 | needles 3/3
+13:59:32 reuse_49152 {'processed': 18, 'ms': 409, 'cached': 41496}
+13:59:32 bench q4-base --long 49152
+14:02:03 RAM a 55.0 °C tras 150 s de espera
+14:02:14 healthy after 11.6 s
+14:03:30 dec_short 21.27 [21.28, 21.3, 21.28, 21.23, 21.22, 21.26] accept None
+14:04:06 pp_16384 411.3 tok/s over 13892 | dec 20.16 | needles 3/3
+14:04:06 reuse_16384 {'processed': 19, 'ms': 349, 'cached': 13948}
+14:06:09 pp_49152 344.1 tok/s over 41441 | dec 18.96 | needles 3/3
+14:06:10 reuse_49152 {'processed': 19, 'ms': 375, 'cached': 41495}
+14:06:11 bench q4-mtp1-eh --long 49152
+14:08:46 RAM a 55.0 °C tras 155 s de espera
+14:08:58 healthy after 12.0 s
+14:10:00 dec_short 26.62 [24.78, 26.89, 24.31, 26.44, 27.55, 26.8] accept 0.725
+14:10:38 pp_16384 385.6 tok/s over 13892 | dec 27.63 | needles 3/3
+14:10:39 reuse_16384 {'processed': 18, 'ms': 356, 'cached': 13949}
+14:12:50 pp_49152 321.1 tok/s over 41441 | dec 26.02 | needles 3/3
+14:12:50 reuse_49152 {'processed': 18, 'ms': 404, 'cached': 41496}
+q4-base dec 21.21 acc None pp16K 410.7 dec16K 20.15 None pp48K 344.1 dec48K 18.83 None mem 37.89 needles 3/3 3/3 []
+q4-mtp1-eh dec 26.6 acc 0.725 pp16K 388.1 dec16K 27.45 0.938 pp48K 320.7 dec48K 26.29 1.0 mem 39.21 needles 3/3 3/3 []
+q4-base dec 21.27 acc None pp16K 411.3 dec16K 20.16 None pp48K 344.1 dec48K 18.96 None mem 37.89 needles 3/3 3/3 []
+q4-mtp1-eh dec 26.62 acc 0.725 pp16K 385.6 dec16K 27.63 1.0 pp48K 321.1 dec48K 26.02 1.0 mem 39.21 needles 3/3 3/3 []
+14:12:51 QUEUE_DONE ehfix
+14:12:51 telemetría parada, power-profile-auto arrancado

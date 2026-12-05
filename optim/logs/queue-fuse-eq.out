@@ -1,0 +1,35 @@
+22:10:45 inicio
+  Skipping
+2/2 backends passed
+[1;32mOK[0m
+hecho logs/eq-base-nofuse.json
+prompt 0: DIFIERE en el carácter 131 de 1007/987
+   ref: 'Used) Cache Implementation.\n\nProvides a cache with O(1) time complexity for both'
+   new: 'Used) Cache Implementation.\n\nProvides a fixed-capacity cache that evicts the lea'
+prompt 1: DIFIERE en el carácter 24 de 1073/1010
+   ref: '# TCP Congestion Control: Step by Step\n\n## The Big Picture\n\nTCP '
+   new: '# TCP Congestion Control — Step by Step\n\n## The Big Picture\n\nTCP'
+prompt 2: DIFIERE en el carácter 108 de 1062/1119
+   ref: 's had long since lost their names on Harlow Head. It sat among the kelp and shin'
+   new: 's had long since lost their names on Harrow Light. It sat among the rocks below '
+prompt 3: DIFIERE en el carácter 160 de 862/881
+   ref: 'te** es una arquitectura de aprendizaje profundo diseñada para procesar **secuen'
+   new: 'te** es una arquitectura de aprendizaje automático diseñada para procesar secuen'
+hecho logs/eq-base-fuse.json
+hecho logs/eq-mtp-nofuse.json
+prompt 0: DIFIERE en el carácter 26 de 936/1000
+   ref: '# LRU Cache Implementation\n\n```python\n"""\nLRU (Least Recently Used'
+   new: '# LRU Cache Implementation in Python\n\n## Implementation\n\n```python'
+prompt 1: DIFIERE en el carácter 24 de 968/945
+   ref: '# TCP Congestion Control: Step by Step\n\n## The Big Picture\n\nTCP '
+   new: '# TCP Congestion Control — Step by Step\n\nTCP congestion control '
+prompt 2: DIFIERE en el carácter 119 de 1147/1130
+   ref: 'since lost their names on Harrow Light. She spotted it wedged between two barnac'
+   new: 'since lost their names on Harrow Light. It sat among the rocks below the tide li'
+prompt 3: DIFIERE en el carácter 192 de 881/832
+   ref: 'ndizaje profundo diseñada para procesar **secuencias** (texto, series temporales'
+   new: 'ndizaje profundo diseñada para procesar secuencias. Su característica fundamenta'
+hecho logs/eq-mtp-fuse.json
+q4-base-decprof: 300 tokens en 15111 ms (19.79 tok/s con logger) | draft_n None aceptados None | GPU 14492 ms (48.31 ms/token)
+q4-mtp1-d2t64-decprof: 300 tokens en 13316 ms (22.45 tok/s con logger) | draft_n 189 aceptados 110 | GPU 12219 ms (40.73 ms/token)
+22:15:24 QUEUE_DONE fuse-eq
