@@ -462,3 +462,30 @@ La PLE (`per_layer_token_embd`, 10,7 GiB, `-ot ...=CPU`) está copiada en memori
 `mmap_support = !is_integrated_gpu`, así que en la 880M el modo auto carga sin mmap. Cada token solo lee una fila de 46 KB.
 - Prueba: `--load-mode mmap` (queue-mmap.sh). Importar los pesos GPU desde el mmap (`buffer_from_host_ptr`) no ahorra en
   marcha en una iGPU y en AMD está vetado (amdgpu revalida las páginas importadas en cada envío). Upstream: issue #31538.
+
+### 06-dic 15:49–16:30 — memoria: PLE en mmap y cabeza CodeMTP en Q5_K (queue-mmap.sh, queue-mem2.sh)
+| | dec corto | dec16K | GiB |
+|---|---|---|---|
+| pf50 (control del bloque 1) | 29,27 | 37,4 | 38,41 |
+| pf50 `-lm mmap` (lectura perezosa auto: PLE > 4 GiB) ×2 | 28,79 / 28,88 | 36,1 / 36,7 | **27,4** |
+| pf35 best (control del bloque 2) ×2 | 29,76 / 29,80 | 37,2 / 37,2 | 38,38 |
+| pf35 `-lm mmap --lazy-mode off` ×2 | 28,19 / 28,16 | 36,2 / 34,8 | 27,3 |
+| pf35 cabeza Q5_K ×2 | 27,35 / 28,05 (acept. 0,541) | 37,0 / 36,0 | — |
+
+- mmap con lectura perezosa: **−11 GiB** a cambio de −1,5 % en prosa. Sin lectura perezosa (fallos de página) es peor: −5,4 %,
+  también con la caché caliente (2.ª pasada igual). Causa sin aislar. Alternativa de poca memoria, no best.
+- Cabeza Q5_K (ggml_quantize_chunk sin imatrix): aceptación n3 2,317 frente a 2,395 (Q8_0) y −6 % de velocidad.
+  **RECHAZADO**: la Q8_0 solo cuesta +0,3 GiB.
+- Receta sybil-solutions para la Arc B390 (28,6 tok/s, n_max 1): usa mmap + lazy para la PLE, KV del borrador q8_0,
+  cabeza de borrador 96K Q3_K y `QWEN4_MTP_FUSE_SYNC` (MTP sync + draft en un lote). Portado FUSE_SYNC (queue-fsync.sh).
+
+### 06-dic 16:30–16:50 — FUSE_SYNC portado (queue-fsync.sh)
+Solo el trozo de `common/speculative.cpp` del parche b390 (aplica limpio). Aceptación n3 2,399 (sin fusionar: 2,395): correcto.
+
+| | dec corto | dec16K |
+|---|---|---|
+| pf35 best ×2 | 29,80 / 29,77 | 37,2 / 37,0 |
+| pf35 + `QWEN4_MTP_FUSE_SYNC=1` ×2 | 29,19 / 29,75 | 37,1 / 37,2 |
+
+- **RECHAZADO** (neutro o −1 %). En la 880M el paso del MTP no está limitado por lanzamientos: juntar sync y draft no ahorra.
+  Parche revertido; el motor vuelve a ser `patches-qwen4-cmtp.diff`.

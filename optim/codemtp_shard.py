@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shard GGUF que sustituye la cabeza MTP (blk.40.*) del modelo principal por la de CodeMTP (beanscrack).
 
-  python -I codemtp_shard.py OUT.gguf [--qtype Q8_0|keep]
+  python -I codemtp_shard.py OUT.gguf [--qtype Q8_0|Q5_K|keep]
 
 - Toma los tensores blk.40.* BF16/F32 de CodeMTP y los escribe con los nombres y formas del GGUF principal:
   hc_{attn,ffn}_down + hc_{attn,ffn}_inject se fusionan en hc_*_down_inject (filas de down y después las de inject).
@@ -10,7 +10,7 @@
   así que el borrador sigue usando la LM head del principal y el d2t de 64K.
 - El shard lleva shard.override_tensors = true; el cargador (rama qwen4-opt) solo permite sustituir con esa clave.
 """
-import argparse, glob, sys
+import argparse, ctypes, glob, sys
 sys.path.insert(0, "~/Documentos/qwen4/llama.cpp/gguf-py")
 import numpy as np
 import gguf
@@ -19,6 +19,26 @@ from gguf import quants
 MAIN = sorted(glob.glob("~/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/*00001-of-*.gguf"))[0]
 CODE = "~/.lmstudio/models/qwen4-drafts/Qwen4-35B-A3B-MTP-coding-BF16.gguf"
 T = gguf.GGMLQuantizationType
+LIBGGML = "~/Documentos/qwen4/llama.cpp/build/bin/libggml-base.so"
+
+
+def quantize(x, qt):
+    """gguf-py para los tipos que sabe cuantizar; ggml_quantize_chunk de libggml (sin imatrix) para el resto (K-quants)."""
+    try:
+        return quants.quantize(x, qt)
+    except NotImplementedError:
+        pass
+    lib = ctypes.CDLL(LIBGGML)
+    lib.ggml_quantize_chunk.restype = ctypes.c_size_t
+    lib.ggml_quantize_chunk.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int64,
+                                        ctypes.c_int64, ctypes.c_int64, ctypes.c_void_p]
+    n_per_row = x.shape[-1]
+    rows = np.ascontiguousarray(x.reshape(-1, n_per_row), dtype=np.float32)
+    bs, ts = gguf.GGML_QUANT_SIZES[qt]
+    out = np.zeros((rows.shape[0], n_per_row // bs * ts), dtype=np.uint8)
+    n = lib.ggml_quantize_chunk(int(qt), rows.ctypes.data, out.ctypes.data, 0, rows.shape[0], n_per_row, None)
+    assert n == out.nbytes, (n, out.nbytes)
+    return out.reshape(*x.shape[:-1], n_per_row // bs * ts)
 
 
 def as_f32(t):
@@ -58,7 +78,7 @@ def main():
             b = (x.astype(np.float32).view(np.uint32) >> 16).astype(np.uint16)   # exact: values come from BF16
             w.add_tensor(name, b, raw_shape=b.shape, raw_dtype=T.BF16)
         else:
-            q = quants.quantize(x, qt)
+            q = quantize(x, qt)
             w.add_tensor(name, q, raw_shape=q.shape, raw_dtype=qt)
         print(f"{name:45s} {str(shape):22s} {tm.tensor_type.name:5s} -> {qt.name}", flush=True)
 
