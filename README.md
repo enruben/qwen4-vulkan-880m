@@ -19,6 +19,7 @@ Prefill y decode en tok/s, de la base a `best-config.json` (media de las corrida
 | **Best**: cabeza MTP CodeMTP injertada, 2.º token si p ≥ 0,35 | **406** | **29,8** | **37,5** | **35,9** |
 | Total vs base | −2 % | +40 % | +87 % | +90 % |
 | Perfil de poca memoria: best + `--lazy-mode on` (−10,7 GiB) | 404 | 29,6 | 36,9 | 35,6 |
+| **Best actual**: poca memoria + sin dedup de 3 tokens en expertos down (dd3k) | 403 | 29,9 | 37,0 | — |
 
 - La celda «—» indica que ese paso no tiene medida a 48K.
 - Con τ 0,35 la respuesta corta a 48K acepta el 2.º token casi siempre (con τ 0,5: 29,4).
@@ -27,6 +28,8 @@ Prefill y decode en tok/s, de la base a `best-config.json` (media de las corrida
 - Las corridas A/B a 16K varían ±0,4 tok/s.
 - El MTP baja el prefill un 11 %. Las fusiones recuperan casi todo.
 - El best usa 1,8 GiB más de memoria que la base.
+
+- Prioridad desde el 06-dic: velocidad para programación agéntica (contexto largo). Plan y techos en `optim/PLAN.md` (STATUS 21:30).
 
 ## Estructura
 - `optim/`: registro y arnés.

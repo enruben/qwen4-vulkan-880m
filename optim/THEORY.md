@@ -36,3 +36,12 @@ Los densos pesan más que los expertos: Q8_0 en DeltaNet y en las hyper-connecti
 - Prefill: ≈3,4 B parámetros activos (contando LM head) → ≈6,8 GFLOP/token lineales, más atención. Estimación gruesa.
 - Frente a Inkling (4,12 GB/token, techo 19,4): techo de decode +30 %, no el doble que estimé antes de ver los tensores.
 - MTP (1 capa, en el GGUF): techo con aceptación media A ≈ 25,2 × (1+A) / (1 + coste del borrador). Sin medir.
+
+## Corrección 06-dic 21:30
+- La columna "prefill práctico" (50 % del pico medido) era pesimista: el best da 403 (16K) y 334 (48K), por encima.
+  Techo duro: ~7,2 GFLOP/token a 4,9 TFLOPS (mejor GEMM medido) ≈ 680 tok/s a 16K, ~620 a 48K. Realista, con los expertos a
+  2,5 TFLOPS (MoE GEMM medido) y el resto a 4,9: ≈ 560 tok/s.
+- Decode con MTP: techo = tok/paso ÷ (GB/paso ÷ 82 GB/s). Paso de 3 tokens ≈ densos 2,42 GB + expertos únicos ~1,2–1,3 GB +
+  borrador ~0,26 GB + estado/KV ~0,17 GB ≈ 4,05–4,25 GB → 49–52 ms. Prosa (~1,9 tok/paso) ≈ 39 tok/s; 16K/48K (~2,9) ≈ 55–57.
+- A 48K, FA lee todo el contexto con máscara: el término de KV real es mayor que el de la tabla (top-k 2048) hasta arreglarlo.
+

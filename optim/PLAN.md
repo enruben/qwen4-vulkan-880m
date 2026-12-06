@@ -516,3 +516,126 @@ Solo el trozo de `common/speculative.cpp` del parche b390 (aplica limpio). Acept
 - **Calificado.** Perfil de poca memoria: −10,7 GiB, −0,6 % en prosa, −0,8 % a 48K.
 - Primera calificación 48K del best con τ 0,35 (la anterior fue con τ 0,5): dec48K 35,9 frente a 29,2–29,6.
   A 48K la respuesta es corta y predecible (aceptación 1,0 frente a 0,708): con τ 0,35 se propone el 2.º token más a menudo.
+
+### 06-dic — decisión: el perfil de poca memoria pasa a best
+- El usuario elige `q4-cmtp2-pf35-lazy` (`--lazy-mode on`) como best: 28,9 GiB frente a 39,7 GiB, −0,5 % en prosa.
+  `best-config.json` actualizado; `q4-cmtp2-pf35` queda en `previous`. Las próximas A/B usan el perfil lazy como control.
+- Siguiente palanca: ajuste de los kernels mat-vec de la verificación para RDNA3.5 (filas por workgroup `rm_kq`/`rm_stdq`
+  y tamaño de workgroup DMMV). Hoy la 880M usa los valores genéricos (solo GCN e Intel tienen ajuste propio) y nunca se probó.
+  Hueco: matmul de la verificación 46,6 ms frente a ~44 ideal a 82 GB/s (expertos a 75 GB/s, HC Q8_0 m=260 k=8192 a 68 GB/s).
+
+### 06-dic 19:30–20:29 — barrido de kernels mat-vec (queue-mmvtune.sh, mmvtune_report.py, logs/mmvtune/)
+Conmutadores nuevos en el motor (por entorno; sin variables, igual que antes): `GGML_VK_MMV_RM_{STDQ,KQ,STDQ_INT,KQ_INT,ID}`,
+`GGML_VK_MMV_SG`, `GGML_VK_MMV_WG` (large/auto). Casos `QWEN4_MMV_PERF=1` en test-backend-ops perf: las 13 formas reales
+(9 densas + 4 de expertos) con n = 1, 2, 3. 16 variantes × 2 rondas, control cada 4. Total ponderado por forma (ms/token de matmul):
+
+| | base | mejor variante | peor |
+|---|---|---|---|
+| n=1 | 36,09 | 36,00 (wgauto) | 38,92 (wglarge) |
+| n=2 | 44,92 | 44,83 (wgauto) | 50,71 (wglarge) |
+| n=3 | 56,23 | 55,74 (rmkq1, −0,9 %) | 70,63 (wglarge) |
+
+- **RECHAZADO.** Las densas grandes (`attn_qkv_gate`, LM head) ya van a 83 GB/s. Ninguna variante gana más de 0,5 ms en total.
+  sg32 (−16 % en q5_K down n=3) y RM_ID=1 (−10 %) empeoran otras formas. Los valores genéricos ya son casi óptimos en la 880M.
+- Ojo: las formas pequeñas (1–2 MB) caben en la L2 en el microbench; sus µs son optimistas frente al modelo real.
+- Anomalía vista: q5_K down (m=2048, k=512) con n=3 tarda 338 µs frente a ~222 lineal.
+
+### 06-dic 20:29–20:40 — dedup de expertos con solape controlado (queue-dedupov.sh, logs/dedupov/)
+`test_mul_mat_id_ov` (QWEN4_MMV_OV=1): los tokens 1..n-1 comparten 0/4/8 de 8 expertos con el token 0. Dedup frente a
+`GGML_VK_DISABLE_MMV_ID_DEDUP` (un despacho por token), 3 + 2 pasadas.
+
+| µs (dedup / por token) | ov 0 | ov 4 | ov 8 |
+|---|---|---|---|
+| q4_K gate/up n=3 | 181 / 173 | **124 / 168** | 75 / 160 |
+| q5_K gate/up n=3 | 228 / 211 | **160 / 207** | 93 / 199 |
+| q5_K down n=2 | 153 / 144 | **125 / 145** | 91 / 142 |
+| **q5_K down n=3** | 340 / 216 | **252 / 214** | 172 / 209 |
+| q6_K down (sin dedup) | igual | igual | igual |
+
+- Causa: con dedup cada workgroup activo calcula las 3 columnas. En down (k=512, 2048 filas) hay muchos workgroups con poco
+  trabajo cada uno: el cálculo y las reducciones extra pesan más que los pesos compartidos. En gate/up (k=2048) domina la lectura.
+- Con el solape real (~3,5 de 8) la dedup de 3 tokens pierde en q5_K down: ~38 µs × 17 capas ≈ 0,65 ms por paso de 3 tokens.
+- Cambio: `GGML_VK_MMV_ID_DEDUP_N3_MIN_K` (con 3-4 tokens, dedup solo si k ≥ N3_MIN_K). Sin pérdida: el camino por token calcula
+  cada columna igual. Candidato `q4-cmtp2-pf35-lazy-dd3k` (N3_MIN_K=1024). A/B en queue-dd3k.sh.
+
+### 06-dic 20:40–21:01 — A/B dd3k (queue-dd3k.sh, logs/queue-dd3k.out)
+| | dec corto | dec16K | pp16K |
+|---|---|---|---|
+| lazy (control ×3) | 29,59 / 29,66 / 29,56 | 36,72 / 36,80 / 36,81 | 404,4 / 403,9 / 402,3 |
+| **lazy + N3_MIN_K=1024** (×2) | **29,98 / 29,91** | 36,91 / 37,10 | 402,7 / 403,9 |
+
+- **ACEPTADO: +1,2 % en prosa** (gana a los dos vecinos y en los 6 prompts), +0,6 % a 16K. Greedy idéntico 4/4.
+  `best-config.json` = `q4-cmtp2-pf35-lazy-dd3k`. Falta la calificación 48K (va con el siguiente lote).
+- Siguiente (petición del usuario: atacar el resto del decode a lo grande). Hueco del paso de 3 tokens (perfil 17:25, con logger):
+  ~70 ms frente a ~49 ideal. Expertos ~6,5 ms de exceso (q6_K relee expertos compartidos, dedup ineficiente), ops pequeñas
+  + GDN ~7,5 ms, borrador ×2 + catch-up ~5 ms. Tres bloques con conmutador propio: expertos compactados, fusión por capa, borrador.
+
+### 06-dic 21:01–21:05 — perfil por op del best (lazy) en prosa, 16K y 48K (queue-decprof2.sh, logs/decprof2-*.txt)
+`prof_decode.py` admite ahora un 3.er argumento CTX (documento de CTX tokens como prompt, como el bench largo).
+Cifras con logger (sincroniza cada grafo; infla ~8 %). Grafo de verificación de 3 tokens:
+
+| | prosa | 16K | 48K |
+|---|---|---|---|
+| verificación n=3 (ms/grafo) | 61,9 | 67,2 | 70,2 |
+| FLASH_ATTN_EXT (10 capas) | 0,31 | 2,21 | 2,42 |
+| GET_ROWS (142 despachos) | 0,40 | 1,19 | 2,58 |
+| LIGHTNING_INDEXER | 0,19 | 0,96 | 2,13 |
+| TOP_K + TOP_K_MASK | 0,06 | — | 0,53 |
+
+- Prosa: 1.961 despachos por grafo, 636 de matmul (55,2 ms) y 1.325 del resto (7,2 ms, casi todos de 2–3 µs: suelo de despacho).
+  Bloque DeltaNet ≈ 4,0 ms (GDN 1,97 + ~20 despachos/capa de conv, normas, puertas, copias de replay); HC ≈ 1,2 ms; glue MoE ≈ 0,6.
+- Expertos a n=3 frente al ideal por bytes (expertos únicos con el solape real): q6_K down +2,2 ms (relee los compartidos, sin dedup),
+  q5_K down +1,3 (ya con dd3k), gate/up +1,0. Total ≈ 4,5 ms.
+- Borrador: 2 pasos MTP de 2,85 ms + catch-up 2,19 ms = 7,9 ms por paso (ideal por bytes ≈ 5).
+- **Atención "dispersa" a 48K:** `FLASH_ATTN_EXT k(256,41728)` con máscara `m(41728,3)`: recorre todo el contexto con la
+  máscara top-k en vez de leer solo las 2.048 claves elegidas (512 pools de 4). Los GET_ROWS y el indexer también crecen con el
+  contexto. En el prefill a 48K, FA es la op más cara: 335 ms de 1.459 por ubatch de 512 (23 %), por encima de cualquier matmul.
+
+## STATUS 06-dic 21:30 — prioridad nueva: velocidad para programación agéntica
+Decisión del usuario: optimizar primero lo que pesa al programar con agentes (contexto largo de 16–64K, prefill incremental de
+resultados de herramientas a gran profundidad, decode de código y llamadas a herramientas). La cifra "prosa" (`dec_short`: prompts
+cortos, respuesta libre, aceptación 0,58) pasa a segundo plano.
+
+Best: `q4-cmtp2-pf35-lazy-dd3k` (28,9 GiB). Distancia al techo en el uso agéntico:
+
+| métrica | ahora | techo | % | cómo |
+|---|---|---|---|---|
+| decode 16K | 36,9 | ~55 | ~67 % | ~2,9 tok/paso, ~4,2 GB/paso a 82 GB/s |
+| decode 48K | 35,6 | ~57 | ~62 % | aceptación 0,9–1,0 |
+| decode prosa | 29,9 | ~39 | ~77 % | ~1,9 tok/paso, ~4,05 GB/paso |
+| prefill 16K | 403 | ~680 duro / ~560 realista | 59 % / 72 % | 7,2 GFLOP/token a 4,9 TFLOPS; expertos a 2,5 TFLOPS |
+| prefill 48K | 334 | ~620 duro | ~54 % | |
+
+Los techos de decode con MTP son estimaciones (tok/paso deducido de la aceptación, no medido por posición en esta config).
+
+### Plan (en este orden)
+1. **Bench agéntico** (`bench_llama.py`, modo nuevo): contexto de 32–48K con código real (ficheros de llama.cpp) y definiciones de
+   herramientas; 2.º turno que añade un resultado de herramienta de 2–8K tokens (prefill incremental con prefijo en caché) y pide
+   código. Medir: prefill incremental a esa profundidad, TTFT, decode de código, aceptación por posición, agujas. Sin esto no se mide
+   lo que importa. Repetir el barrido de τ y n_max con ese bench (en código la aceptación es mayor: puede ganar cmtp3).
+2. **Atención dispersa de verdad** (decode y prefill): FA que lea solo los pools elegidos por cada token (índices por fila de
+   consulta, gather dentro del kernel), sin la máscara densa; quitar los GET_ROWS que crecen con el contexto; indexer eficiente
+   (213 µs/capa a 48K para ~16 MFLOP). Estimación: prefill 48K +20–25 %, decode 48K +8–10 %. Sin pérdida (mismas claves y pesos).
+3. **Expertos de la verificación** (+7 % en todos los casos): dedup exacta sin columnas inactivas ni workgroups vacíos (despacho
+   indirecto con lista compacta de expertos únicos por número de tokens), q6_K incluido.
+4. **Bloque DeltaNet en 3 kernels por capa** (pre: conv + normas + puertas + guardado; GDN leyendo las filas pendientes sin copias,
+   con doble búfer; post: norma con puerta + guardado de pendientes): −~17 despachos/capa, ~1,5 ms/paso. Luego glue de HC y MoE.
+5. **Borrador:** catch-up dentro del grafo del borrador y menos coste fijo (~2–3 ms/paso).
+Techo de todo lo anterior: ~90 % del techo actual. Superarlo exige más tokens por paso (árbol de especulación o mejor borrador).
+
+### Método de medida (estándar HF kernels, skill `rocm-kernels` de huggingface/kernels)
+Dos niveles, como en `scripts/benchmark_kernels.py` y `scripts/benchmark_e2e.py` de esa skill:
+- **Microbench por kernel:** corrección frente a la referencia (test-backend-ops en modo test, frente a CPU), latencia con
+  calentamiento y media de iteraciones (test-backend-ops perf), y uso de ancho de banda (GB/s frente a 82). Obligatorio para cada
+  kernel nuevo (atención dispersa, expertos, DeltaNet) antes del A/B extremo a extremo.
+- **Extremo a extremo:** base frente a optimizado con carga real (`bench_llama.py`, control-candidato-control).
+- El bench agéntico se AÑADE como 2.ª carga real. `dec_short`, 16K y 48K siguen como control fijo para no romper la serie histórica.
+- Las dos páginas citadas (huggingface.co/docs/kernels/cli-skills y el índice de kernels) no fijan método; el método está en los
+  ficheros de la skill. No hay referencias a ella en las carpetas de Inkling.
+
+### Estado al cierre de la sesión
+- Motor `llama.cpp/` (rama qwen4-opt, d00febd + `patches-qwen4-cmtp.diff` + conmutadores nuevos, sin commit): `GGML_VK_MMV_*`,
+  `GGML_VK_MMV_ID_DEDUP_N3_MIN_K`, `GGML_VK_MMV_ID_DEDUP_MAX_N` en ggml-vulkan.cpp; casos temporales `QWEN4_MMV_PERF`,
+  `QWEN4_MMV_OV` y `test_mul_mat_id_ov` en tests/test-backend-ops.cpp. Hay que regenerar el diff de parches antes de publicar.
+- Falta la calificación 48K de dd3k (va con el primer lote de la sesión siguiente).
+- Colas terminadas; sin servidores en marcha. Entorno de medida activo (throughput-performance + EC 3).

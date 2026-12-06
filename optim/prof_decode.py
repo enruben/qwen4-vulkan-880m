@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Perfil por grafo del decode con MTP: lanza la config con GGML_VK_PERF_LOGGER (cada grafo), pide N tokens y para.
 Clasifica cada grafo (objetivo con GATED_DELTA_NET, MTP con eh_proj) y su n de tokens. Suma GPU por clase y por op.
-Uso: prof_decode.py configs/X.json [N]"""
+Uso: prof_decode.py configs/X.json [N] [CTX] (CTX: documento de CTX tokens como prompt, como el bench largo)"""
 import json, os, re, sys, time, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench_llama as B
 cfg = json.load(open(sys.argv[1])); N = int(sys.argv[2]) if len(sys.argv) > 2 else 300
-cfg["name"] += "-decprof"; cfg["env"] = dict(cfg["env"], GGML_VK_PERF_LOGGER="1", GGML_VK_PERF_LOGGER_FREQUENCY="1")
+CTX = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+cfg["name"] += "-decprof" + (f"-{CTX}" if CTX else ""); cfg["env"] = dict(cfg["env"], GGML_VK_PERF_LOGGER="1", GGML_VK_PERF_LOGGER_FREQUENCY="1")
 p = B.launch(cfg); srv = B.Srv(cfg.get("port", 8090))
 while not srv.healthy():
     time.sleep(1)
 srv.chat([{"role": "user", "content": "Say hello."}], 4, reasoning_effort="none")
 log = os.path.join(B.HERE, "logs", cfg["name"] + ".server.log")
 mark = len(open(log, errors="replace").read())
-r = srv.chat([{"role": "user", "content": B.PROMPTS[2]}], N)
+prompt = B.document(CTX, seed=CTX)[0] if CTX else B.PROMPTS[2]
+r = srv.chat([{"role": "user", "content": prompt}], N, **({"reasoning_effort": "none"} if CTX else {}))
 time.sleep(2); B.stop(p)
 t = r["t"]
 txt = open(log, errors="replace").read()[mark:]
@@ -39,5 +41,5 @@ print(f"{cfg['name']}: {t['predicted_n']} tokens en {t['predicted_ms']:.0f} ms (
       f"draft_n {t.get('draft_n')} aceptados {t.get('draft_n_accepted')} | GPU {gpu/1000:.0f} ms ({gpu/1000/t['predicted_n']:.2f} ms/token)")
 for c, v in cls_ms.most_common():
     print(f"== {c}: {cls_n[c]} grafos, {v/1000:.0f} ms, {v/cls_n[c]/1000:.2f} ms/grafo, {v/1000/t['predicted_n']:.2f} ms/token")
-    for k, w in ops[c].most_common(15):
+    for k, w in ops[c].most_common(40):
         print(f"   {w/cls_n[c]/1000:7.3f} ms/grafo  {k[:110]}")
