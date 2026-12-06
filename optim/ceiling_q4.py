@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bytes por token de decode de Qwen4-35B-A3B, desde las cabeceras GGUF. Uso: ceiling_q4.py shard1.gguf [shard2.gguf]"""
-import sys, re, collections
-sys.path.insert(0, "~/Documentos/qwen4/llama.cpp/gguf-py")
+import os, sys, re, collections
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "llama.cpp", "gguf-py"))
 from gguf import GGUFReader
 groups = collections.defaultdict(lambda: [0, 0, set()])
 meta = {}

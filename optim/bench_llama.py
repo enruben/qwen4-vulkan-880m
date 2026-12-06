@@ -12,10 +12,15 @@ Métricas (ledger.jsonl):
   reuse_<L>: tokens re-procesados y ms en un 2.º turno de agente (historial + nuevo mensaje),
   mem_gib (drm-resident + RssAnon del servidor), flags (LOOP, REQ_FAIL, ENV_CHANGED, SHORT_OUT).
 """
-import json, os, random, signal, statistics, string, subprocess, sys, time, urllib.request
+import json, os, random, re, signal, statistics, string, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVE = os.path.join(HERE, "serve-qwen4.sh")
+
+
+def expand_home(s):
+    """~/ al principio o tras , : = pasa a $HOME/ (las configs no llevan rutas de usuario)."""
+    return re.sub(r"(^|[,:=])~/", lambda m: m.group(1) + os.path.expanduser("~/"), str(s))
 PROMPTS = [
     "Write a Python implementation of an LRU cache with O(1) get and put, with docstrings and tests.",
     "Explain, step by step, how TCP congestion control works, including slow start and fast recovery.",
@@ -132,10 +137,10 @@ def ram_c():
 
 
 def launch(cfg):
-    env = dict(os.environ, PORT=str(cfg.get("port", 8090)), **cfg.get("env", {}))
+    env = dict(os.environ, PORT=str(cfg.get("port", 8090)), **{k: expand_home(v) for k, v in cfg.get("env", {}).items()})
     logf = open(os.path.join(HERE, "logs", cfg["name"] + ".server.log"), "w")
     pin = ["taskset", "-c", cfg["cpus"]] if cfg.get("cpus") else []  # fija el servidor a unos núcleos
-    p = subprocess.Popen([*pin, "bash", cfg.get("serve", SERVE), *cfg.get("args", [])], env=env, stdout=logf, stderr=subprocess.STDOUT,
+    p = subprocess.Popen([*pin, "bash", expand_home(cfg.get("serve", SERVE)), *map(expand_home, cfg.get("args", []))], env=env, stdout=logf, stderr=subprocess.STDOUT,
                          start_new_session=True)
     return p
 

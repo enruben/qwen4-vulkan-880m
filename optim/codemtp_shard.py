@@ -10,16 +10,16 @@
   así que el borrador sigue usando la LM head del principal y el d2t de 64K.
 - El shard lleva shard.override_tensors = true; el cargador (rama qwen4-opt) solo permite sustituir con esa clave.
 """
-import argparse, ctypes, glob, sys
-sys.path.insert(0, "~/Documentos/qwen4/llama.cpp/gguf-py")
+import argparse, ctypes, glob, os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "llama.cpp", "gguf-py"))
 import numpy as np
 import gguf
 from gguf import quants
 
-MAIN = sorted(glob.glob("~/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/*00001-of-*.gguf"))[0]
-CODE = "~/.lmstudio/models/qwen4-drafts/Qwen4-35B-A3B-MTP-coding-BF16.gguf"
+MAIN = sorted(glob.glob(os.path.expanduser("~/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/*00001-of-*.gguf")))[0]
+CODE = os.path.expanduser("~/.lmstudio/models/qwen4-drafts/Qwen4-35B-A3B-MTP-coding-BF16.gguf")
 T = gguf.GGMLQuantizationType
-LIBGGML = "~/Documentos/qwen4/llama.cpp/build/bin/libggml-base.so"
+LIBGGML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "llama.cpp", "build", "bin", "libggml-base.so")
 
 
 def quantize(x, qt):

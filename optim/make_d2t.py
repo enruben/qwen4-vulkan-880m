@@ -2,9 +2,9 @@
 """GGUF extra con recorte de vocabulario del borrador MTP: d2t (I64, ids del objetivo) y blk.40.nextn.shared_head_head
 (filas Q6_K de output.weight copiadas tal cual, sin recuantizar). Selección: tokens más frecuentes del corpus + ids bajos
 + todos los ids >= 247900 (especiales). Uso: make_d2t.py shard1.gguf K out.gguf ids1.txt [ids2.txt ...]"""
-import sys, json, collections
+import os, sys, json, collections
 import numpy as np
-sys.path.insert(0, "~/Documentos/qwen4/llama.cpp/gguf-py")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "llama.cpp", "gguf-py"))
 import gguf
 shard, K, out, idfiles = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4:]
 r = gguf.GGUFReader(shard)
