@@ -1,0 +1,342 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <129730697+enruben@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 01:01:34 +0100
+Subject: [PATCH 06/16] vulkan : fuse HC_POST_GATE with the next RMS_NORM + MUL
+
+One workgroup per hc stream row computes hc_post = x*post + residual, stores it, and normalizes it
+with the gamma, with the same reduction as rms_norm.comp (bitwise identical). 78 fusions per decode
+token: 1160 -> 1082 non-matmul dispatches.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../ggml-vulkan/ggml-vulkan-push-constants.h  |   7 ++
+ ggml/src/ggml-vulkan/ggml-vulkan-types.h      |  13 ++
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          | 111 +++++++++++++++++-
+ .../vulkan-shaders/generic_binary_head.glsl   |   6 +
+ .../ggml-vulkan/vulkan-shaders/rms_norm.comp  |  35 +++++-
+ .../vulkan-shaders/vulkan-shaders-gen.cpp     |   1 +
+ 6 files changed, 168 insertions(+), 5 deletions(-)
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+index 357bcfe67..7b6ef86a5 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+@@ -592,6 +592,13 @@ struct vk_op_rope_push_constants {
+ 
+ static_assert(sizeof(vk_op_rope_push_constants) <= 128, "sizeof(vk_op_rope_push_constants) must be <= 128");
+ 
++struct vk_op_rms_norm_hc_post_push_constants {
++    vk_op_binary_push_constants bin; // src0 = hc residual, src1 = gamma, dst = normalized stream
++    uint32_t hc_nbx1; uint32_t hc_nbp0; uint32_t hc_nbp1;
++    uint32_t hc_x_offset; uint32_t hc_p_offset; uint32_t hc_h_offset;
++    uint32_t hc_gate; float hc_gate_scale_in; float hc_gate_scale_out;
++};
++
+ struct vk_op_rms_norm_mul_rope_push_constants {
+     vk_op_binary_push_constants bin;
+     vk_op_rope_push_constants rope;
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index eed39d1fe..c3246d237 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -617,6 +617,17 @@ static constexpr std::initializer_list<std::array<int, 3>> hc_post_gate_edges {
+     { 3, 2, 2 }, // hc_post->src[2] == scale (post)
+ };
+ 
++// HC_POST_GATE, then the next mixer's grouped norm of its output: RMS_NORM + MUL (gamma)
++static constexpr std::initializer_list<ggml_op> hc_post_gate_rms_norm_mul_pattern { GGML_OP_SCALE, GGML_OP_UNARY, GGML_OP_SCALE, GGML_OP_DSV4_HC_POST,
++                                                                                    GGML_OP_RMS_NORM, GGML_OP_MUL };
++
++static constexpr std::initializer_list<std::array<int, 3>> hc_post_gate_rms_norm_mul_edges {
++    { 1, 0, 0 }, // sigmoid->src[0]  == scale
++    { 2, 0, 1 }, // scale->src[0]    == sigmoid
++    { 3, 2, 2 }, // hc_post->src[2]  == scale (post)
++    { 4, 0, 3 }, // rms_norm->src[0] == hc_post
++};
++
+ static constexpr std::initializer_list<std::array<int, 3>> topk_moe_early_softmax_norm_edges {
+     { 1, 0, 0 }, // reshape->src[0]  == softmax
+     { 2, 0, 0 }, // argsort->src[0]  == softmax
+@@ -695,6 +706,7 @@ enum rms_norm_mode {
+     RMS_NORM_MUL_ROPE_VIEW_SET_ROWS,
+     RMS_NORM_VIEW_SET_ROWS,
+     RMS_NORM_SCALE,
++    RMS_NORM_HC_POST_GATE_MUL,
+     RMS_NORM_COUNT,
+ };
+ 
+@@ -962,6 +974,7 @@ struct vk_device_struct {
+     vk_pipeline pipeline_rms_norm_partials_f32;
+     vk_pipeline pipeline_rms_norm_mul_partials_f32;
+     std::array<vk_pipeline, 3> pipeline_rms_norm_mul_rope_f32_f32;
++    std::array<vk_pipeline, 3> pipeline_rms_norm_hc_post_mul_f32;
+     std::array<vk_pipeline, 3> pipeline_rms_norm_mul_rope_f32_f16;
+     vk_pipeline pipeline_rms_norm_back_f32;
+     vk_pipeline pipeline_l2_norm_f32;
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index c921bd997..8f7723453 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -3916,6 +3916,14 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+     ggml_vk_create_pipeline(device, device->pipeline_rms_norm_partials_f32, "rms_norm_partials_f32", rms_norm_partials_f32_len, rms_norm_partials_f32_data, "main", 4, sizeof(vk_op_binary_push_constants), {1, 1, 1}, {0, 0}, 1, true);
+     ggml_vk_create_pipeline(device, device->pipeline_rms_norm_mul_partials_f32, "rms_norm_mul_partials_f32", rms_norm_partials_f32_len, rms_norm_partials_f32_data, "main", 4, sizeof(vk_op_binary_push_constants), {1, 1, 1}, {0, 1}, 1, true);
+ 
++    if (sizeof(vk_op_rms_norm_hc_post_push_constants) <= device->properties.limits.maxPushConstantsSize) {
++        for (uint32_t i = 0; i < 3; ++i) {
++            const uint32_t block_size = 128u << i;
++            const std::string suffix = "_" + std::to_string(block_size);
++            ggml_vk_create_pipeline2(device, device->pipeline_rms_norm_hc_post_mul_f32[i], "rms_norm_hc_post_mul_f32" + suffix, RMS_SHADER(rms_norm_hc_post_mul_f32), "main", 6, sizeof(vk_op_rms_norm_hc_post_push_constants), {1, 1, 1}, {0, 1, 0, block_size, rms_unroll}, 1, true, rms_subgroups);
++        }
++    }
++
+     if (sizeof(vk_op_rms_norm_mul_rope_push_constants) <= device->properties.limits.maxPushConstantsSize) {
+         for (uint32_t i = 0; i < 3; ++i) {
+             const uint32_t block_size = 128u << i;
+@@ -13107,6 +13115,52 @@ void ggml_vk_rms_norm(ggml_backend_vk_context * ctx, vk_context& subctx, const s
+     ggml_vk_rms_norm_finish(ctx, src0);
+ }
+ 
++// HC_POST_GATE + RMS_NORM + MUL: one workgroup per hc stream row computes hc_post = x*post + residual, stores it,
++// and normalizes it with the gamma exactly as rms_norm.comp would after reading it back
++static void ggml_vk_hc_post_rms_norm_mul(ggml_backend_vk_context * ctx, vk_context& subctx, const struct ggml_cgraph * cgraph, int node_idx) {
++    const ggml_tensor * scale_in = cgraph->nodes[node_idx];
++    const ggml_tensor * scale_out = cgraph->nodes[node_idx + 2];
++    ggml_tensor * hc_post = cgraph->nodes[node_idx + 3];
++    const ggml_tensor * rms = cgraph->nodes[node_idx + 4];
++    ggml_tensor * mul = cgraph->nodes[node_idx + 5];
++
++    const ggml_tensor * x        = hc_post->src[0];
++    const ggml_tensor * residual = hc_post->src[1];
++    const ggml_tensor * p_src    = scale_in->src[0];
++    const ggml_tensor * weight   = mul->src[0] == rms ? mul->src[1] : mul->src[0];
++
++    vk_op_rms_norm_hc_post_push_constants pc {};
++    pc.bin = ggml_vk_rms_norm_push_constants(residual, weight, mul, ggml_get_op_params_f32(rms, 0), 0);
++    pc.bin.misalign_offsets = ((get_misalign_bytes(ctx, residual) / ggml_type_size(residual->type)) << 16) |
++                              ((get_misalign_bytes(ctx, weight)   / ggml_type_size(weight->type))   << 8)  |
++                               (get_misalign_bytes(ctx, mul)      / ggml_type_size(mul->type));
++    pc.hc_nbx1 = ggml_vk_nb_elem(x, 1);
++    pc.hc_nbp0 = ggml_vk_nb_elem(p_src, 0);
++    pc.hc_nbp1 = ggml_vk_nb_elem(p_src, 1);
++    pc.hc_x_offset = get_misalign_bytes(ctx, x)       / ggml_type_size(x->type);
++    pc.hc_p_offset = get_misalign_bytes(ctx, p_src)   / ggml_type_size(p_src->type);
++    pc.hc_h_offset = get_misalign_bytes(ctx, hc_post) / ggml_type_size(hc_post->type);
++    pc.hc_gate = 1;
++    pc.hc_gate_scale_in  = ggml_get_op_params_f32(scale_in, 0);
++    pc.hc_gate_scale_out = ggml_get_op_params_f32(scale_out, 0);
++
++    vk_pipeline pipeline = ggml_vk_rms_norm_pipeline(ctx->device->pipeline_rms_norm_hc_post_mul_f32, residual->ne[0]);
++    ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
++    ggml_vk_dispatch_pipeline(ctx, subctx, pipeline,
++        {
++            ggml_vk_tensor_subbuffer(ctx, residual, true),
++            ggml_vk_tensor_subbuffer(ctx, weight, true),
++            ggml_vk_tensor_subbuffer(ctx, mul, true),
++            ggml_vk_tensor_subbuffer(ctx, x, true),
++            ggml_vk_tensor_subbuffer(ctx, p_src, true),
++            ggml_vk_tensor_subbuffer(ctx, hc_post, true),
++        }, pc, {
++            (uint32_t)residual->ne[1],
++            std::min((uint32_t)residual->ne[2], ctx->device->properties.limits.maxComputeWorkGroupCount[1]),
++            1u,
++        });
++}
++
+ void ggml_vk_rms_norm_back(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {
+     float * op_params = (float *)dst->op_params;
+     ggml_vk_op_f32<vk_op_push_constants>(ctx, subctx, src0, src1, nullptr, nullptr, dst, GGML_OP_RMS_NORM_BACK, { (uint32_t)src0->ne[0], (uint32_t)ggml_nrows(src0), op_params[0], 0.0f, 0.0f, 0.0f });
+@@ -14571,7 +14625,9 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+ 
+         break;
+     case GGML_OP_SCALE:
+-        if (ctx->fused_hc_post_gate) {
++        if (ctx->fused_rms_norm_mode == RMS_NORM_HC_POST_GATE_MUL) {
++            ggml_vk_hc_post_rms_norm_mul(ctx, compute_ctx, cgraph, node_idx);
++        } else if (ctx->fused_hc_post_gate) {
+             ggml_tensor * hc_post = cgraph->nodes[node_idx + ctx->num_additional_fused_ops];
+             ggml_vk_dsv4_hc_post(ctx, compute_ctx, hc_post->src[0], hc_post->src[1], hc_post->src[2], hc_post->src[3], hc_post, node);
+         } else if (ctx->fused_scale_unary) {
+@@ -15812,6 +15868,45 @@ static bool ggml_vk_can_fuse_hc_post_gate(const struct ggml_cgraph * cgraph, int
+            ggml_are_same_shape(scale_in->src[0], scale_out);
+ }
+ 
++// HC_POST_GATE + RMS_NORM + MUL (see ggml_vk_hc_post_rms_norm_mul)
++static bool ggml_vk_can_fuse_hc_post_rms_norm_mul(const ggml_backend_vk_context * ctx, const struct ggml_cgraph * cgraph, int node_idx) {
++    if (!ggml_vk_can_fuse_hc_post_gate(cgraph, node_idx) || ctx->do_add_rms_partials ||
++        ctx->device->pipeline_rms_norm_hc_post_mul_f32[0] == nullptr) {
++        return false;
++    }
++    const ggml_tensor * scale_in = cgraph->nodes[node_idx];
++    const ggml_tensor * hc_post  = cgraph->nodes[node_idx + 3];
++    const ggml_tensor * rms      = cgraph->nodes[node_idx + 4];
++    const ggml_tensor * mul      = cgraph->nodes[node_idx + 5];
++    const ggml_tensor * x        = hc_post->src[0];
++    const ggml_tensor * residual = hc_post->src[1];
++    const ggml_tensor * p_src    = scale_in->src[0];
++    if (mul->src[0] != rms && mul->src[1] != rms) {
++        return false;
++    }
++    const ggml_tensor * weight = mul->src[0] == rms ? mul->src[1] : mul->src[0];
++
++    const int64_t n_embd = hc_post->ne[0];
++    const int64_t hc     = hc_post->ne[1];
++    // the shader has hc = 4 streams, identity comb, one token per channel; rows are read and written contiguously
++    if (hc != 4 || hc_post->src[3] != nullptr || hc_post->ne[3] != 1 ||
++        hc_post->type != GGML_TYPE_F32 || x->type != GGML_TYPE_F32 || residual->type != GGML_TYPE_F32 ||
++        p_src->type != GGML_TYPE_F32 || rms->type != GGML_TYPE_F32 || mul->type != GGML_TYPE_F32 || weight->type != GGML_TYPE_F32) {
++        return false;
++    }
++    if (!ggml_is_contiguous(hc_post) || !ggml_is_contiguous(mul) || !ggml_are_same_shape(hc_post, rms) ||
++        !ggml_are_same_shape(hc_post, residual) || !ggml_are_same_shape(mul, rms) ||
++        x->ne[0] != n_embd || x->ne[1] != hc_post->ne[2] || x->nb[0] != sizeof(float) ||
++        residual->nb[0] != sizeof(float) || ggml_nelements(p_src) != hc * hc_post->ne[2]) {
++        return false;
++    }
++    // the gamma is [n_embd, hc], one row per stream
++    if (weight->ne[0] != n_embd || weight->ne[1] != hc || weight->ne[2] != 1 || weight->ne[3] != 1 || !ggml_is_contiguous_rows(weight)) {
++        return false;
++    }
++    return sizeof(vk_op_rms_norm_hc_post_push_constants) <= ctx->device->properties.limits.maxPushConstantsSize;
++}
++
+ bool ggml_vk_can_fuse(const ggml_backend_vk_context * ctx, const struct ggml_cgraph * cgraph, int node_idx, std::initializer_list<enum ggml_op> ops) {
+     if (ops.size() == 2 && ops.begin()[0] == GGML_OP_UNARY && ops.begin()[1] == GGML_OP_MUL) {
+         return ggml_vk_can_fuse_unary_mul_pair(cgraph, node_idx);
+@@ -16768,6 +16863,15 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 op_srcs_fused_elementwise[0] = false;
+                 op_srcs_fused_elementwise[1] = true;
+                 op_srcs_fused_elementwise[2] = true;
++            } else if (ggml_can_fuse_subgraph(cgraph, i, hc_post_gate_rms_norm_mul_pattern, { i + 3, i + 5 }) &&
++                       ggml_check_edges(cgraph, i, hc_post_gate_rms_norm_mul_edges) &&
++                       ggml_vk_can_fuse_hc_post_rms_norm_mul(ctx, cgraph, i)) {
++                ctx->num_additional_fused_ops = hc_post_gate_rms_norm_mul_pattern.size() - 1;
++                ctx->fused_rms_norm_mode = RMS_NORM_HC_POST_GATE_MUL;
++                // the hc stream is read again by the next combine
++                ctx->fused_ops_write_mask |= 1 << 3;
++                fusion_string = "HC_POST_GATE_RMS_NORM_MUL";
++                std::fill_n(op_srcs_fused_elementwise, ctx->num_additional_fused_ops + 1, false);
+             } else if (ggml_can_fuse_subgraph(cgraph, i, hc_post_gate_pattern, { i + 3 }) &&
+                        ggml_check_edges(cgraph, i, hc_post_gate_edges) &&
+                        ggml_vk_can_fuse_hc_post_gate(cgraph, i)) {
+@@ -17244,6 +17348,11 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+         if (keep_pattern(rope_view_set_rows_pattern)) {
+             continue;
+         }
++        if (match_pattern(hc_post_gate_rms_norm_mul_pattern, first_unused)) {
++            add_pattern_alloc_deps(hc_post_gate_rms_norm_mul_pattern, first_unused + (int) hc_post_gate_rms_norm_mul_pattern.size() - 1);
++            keep_pattern(hc_post_gate_rms_norm_mul_pattern);
++            continue;
++        }
+         if (match_pattern(hc_post_gate_pattern, first_unused)) {
+             add_pattern_alloc_deps(hc_post_gate_pattern, first_unused + (int) hc_post_gate_pattern.size() - 1);
+             keep_pattern(hc_post_gate_pattern);
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/generic_binary_head.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/generic_binary_head.glsl
+index dc657f3c7..647d780c3 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/generic_binary_head.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/generic_binary_head.glsl
+@@ -17,6 +17,12 @@ layout (push_constant) uniform parameter
+ #if RMS_NORM_ROPE_FUSION
+     rope_params rope;
+ #endif
++#if RMS_NORM_HC_POST_FUSION
++    // DSV4_HC_POST (identity comb, optional sigmoid gate) feeding the rms_norm, see dsv4_hc_post.comp
++    uint hc_nbx1; uint hc_nbp0; uint hc_nbp1;
++    uint hc_x_offset; uint hc_p_offset; uint hc_h_offset;
++    uint hc_gate; float hc_gate_scale_in; float hc_gate_scale_out;
++#endif
+ } p;
+ 
+ #if !RMS_NORM_ROPE_FUSION
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/rms_norm.comp b/ggml/src/ggml-vulkan/vulkan-shaders/rms_norm.comp
+index 05d2cc4c8..afafcfb5d 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/rms_norm.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/rms_norm.comp
+@@ -48,6 +48,20 @@ layout (binding = 4) readonly buffer E {float data_e[];};
+ 
+ layout (binding = 3) readonly buffer I {uvec2 data_i[];};
+ 
++#elif RMS_NORM_HC_POST_FUSION
++
++// data_a is the hc residual; the rms_norm input is hc_post = x*post + residual, also stored to data_h
++layout (binding = 3) readonly buffer X {float data_x[];};
++layout (binding = 4) readonly buffer P {float data_p[];};
++layout (binding = 5) writeonly buffer H {float data_h[];};
++
++// the same expression as dsv4_hc_post.comp (identity comb), so the stored stream matches it bit for bit
++float hc_post_value(uint a_offset, uint x_base, float post, uint col) {
++    float result = data_x[x_base + col] * post;
++    result += data_a[a_offset + col];
++    return result;
++}
++
+ #endif
+ 
+ layout (constant_id = 1) const bool do_multiply = false;
+@@ -87,6 +101,16 @@ void rms_norm(uint num_iters) {
+ #endif
+             FLOAT_TYPE sum = FLOAT_TYPE(0.0f); // partial sum for thread in warp
+ 
++#if RMS_NORM_HC_POST_FUSION
++            const float hc_pv = data_p[p.hc_p_offset + row*p.hc_nbp0 + channel*p.hc_nbp1];
++            const float hc_post = p.hc_gate != 0 ? (1.0f / (1.0f + exp(-(hc_pv * p.hc_gate_scale_in)))) * p.hc_gate_scale_out : hc_pv;
++            const uint hc_x_base = p.hc_x_offset + channel*p.hc_nbx1;
++            const uint hc_h_base = p.hc_h_offset + ((samp*nchannels + channel)*nrows + row)*ncols;
++#define RMS_LOAD_A(col) FLOAT_TYPE(hc_post_value(a_offset, hc_x_base, hc_post, col))
++#else
++#define RMS_LOAD_A(col) FLOAT_TYPE(A_TO_FLOAT(data_a[a_offset + col]))
++#endif
++
+ #if RMS_NORM_ROPE_FUSION
+             for (uint col = tid; col < ncols; col += BLOCK_SIZE) {
+                 const FLOAT_TYPE xi = FLOAT_TYPE(data_a[a_offset + col]);
+@@ -96,7 +120,10 @@ void rms_norm(uint num_iters) {
+             [[unroll]] for (uint col = tid, idx = 0; idx < num_iters; col += BLOCK_SIZE, ++idx) {
+                 FLOAT_TYPE xi = FLOAT_TYPE(0);
+                 if (col < ncols) {
+-                    xi = FLOAT_TYPE(A_TO_FLOAT(data_a[a_offset + col]));
++                    xi = RMS_LOAD_A(col);
++#if RMS_NORM_HC_POST_FUSION
++                    data_h[hc_h_base + col] = float(xi);
++#endif
+                 }
+                 sum += xi * xi;
+             }
+@@ -153,7 +180,7 @@ void rms_norm(uint num_iters) {
+                         if (col >= ncols) {
+                             continue;
+                         }
+-                        FLOAT_TYPE value = scale * FLOAT_TYPE(A_TO_FLOAT(data_a[a_offset + col])) * FLOAT_TYPE(B_TO_FLOAT(data_b[b_offset + fastmod(col, p.ne10)]));
++                        FLOAT_TYPE value = scale * RMS_LOAD_A(col) * FLOAT_TYPE(B_TO_FLOAT(data_b[b_offset + fastmod(col, p.ne10)]));
+ #if RMS_NORM_ADD_FUSION
+                         value += FLOAT_TYPE(C_TO_FLOAT(data_c[d_offset + col]));
+                         if (do_post_multiply) {
+@@ -167,7 +194,7 @@ void rms_norm(uint num_iters) {
+                         if (col >= ncols) {
+                             continue;
+                         }
+-                        FLOAT_TYPE value = scale * FLOAT_TYPE(A_TO_FLOAT(data_a[a_offset + col])) * FLOAT_TYPE(B_TO_FLOAT(data_b[b_offset + col]));
++                        FLOAT_TYPE value = scale * RMS_LOAD_A(col) * FLOAT_TYPE(B_TO_FLOAT(data_b[b_offset + col]));
+ #if RMS_NORM_ADD_FUSION
+                         value += FLOAT_TYPE(C_TO_FLOAT(data_c[d_offset + col]));
+                         if (do_post_multiply) {
+@@ -182,7 +209,7 @@ void rms_norm(uint num_iters) {
+                     if (col >= ncols) {
+                         continue;
+                     }
+-                    const FLOAT_TYPE value = scale * FLOAT_TYPE(A_TO_FLOAT(data_a[a_offset + col]));
++                    const FLOAT_TYPE value = scale * RMS_LOAD_A(col);
+                     // RMS_NORM + SCALE: param2 is the scale factor, 0 when there is no scale op.
+                     // (scale * x) * param2 rounds as SCALE does on the stored value
+                     data_d[d_offset + col] = FLOAT_TO_D(p.param2 != 0.0f ? value * FLOAT_TYPE(p.param2) : value);
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index 363ca8e5c..dcd3336d1 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -895,6 +895,7 @@ void process_shaders() {
+         string_to_spv("rms_norm_mul_add_bf16_bf16" + suffix, "rms_norm.comp", merge_maps({{"C_TYPE", "uint16_t"}, {"DATA_C_BF16", "1"}, {"RMS_NORM_ADD_FUSION", "1"}}, rms_bf16_dict));
+         string_to_spv("rms_norm_set_rows_f32_f32" + suffix, "rms_norm.comp", merge_maps(rms_dict, {{"RMS_NORM_SET_ROWS_FUSION", "1"}}));
+         string_to_spv("rms_norm_set_rows_f32_f16" + suffix, "rms_norm.comp", merge_maps({{"D_TYPE", "float16_t"}, {"RMS_NORM_SET_ROWS_FUSION", "1"}}, rms_dict)); // keep rms_dict last so 'merge_maps' overwrites the value for key 'D_TYPE'
++        string_to_spv("rms_norm_hc_post_mul_f32" + suffix, "rms_norm.comp", merge_maps(rms_dict, {{"RMS_NORM_HC_POST_FUSION", "1"}}));
+         string_to_spv("rms_norm_mul_rope_f32_f32" + suffix, "rms_norm.comp", merge_maps(rms_dict, {{"ROPE_D_TYPE", "float"}, {"RMS_NORM_ROPE_FUSION", "1"}}));
+         string_to_spv("rms_norm_mul_rope_f32_f16" + suffix, "rms_norm.comp", merge_maps(rms_dict, {{"ROPE_D_TYPE", "float16_t"}, {"RMS_NORM_ROPE_FUSION", "1"}}));
+     }

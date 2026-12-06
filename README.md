@@ -1,64 +1,85 @@
-# Qwen4-35B-A3B en la Radeon 880M
+# Qwen4-35B-A3B on a Radeon 880M (llama.cpp, Vulkan)
 
-Optimización de inferencia de `unsloth/Qwen4-35B-A3B-GGUF` (UD-Q4_K_XL) con llama.cpp Vulkan en este portátil.
-Proyecto separado de Inkling (`~/Documentos/inkling`). Comparte con él el clon de llama.cpp y el lock de GPU.
+Faster local inference of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
+(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 16 llama.cpp patches and a better MTP draft head. The output does
+not change: lossless speculative decoding, same weights, same quantization.
 
-## Progreso
-Prefill y decode en tok/s, de la base a `best-config.json` (media de las corridas A/B de `optim/ledger.jsonl`).
+- **Decode: +41 % on short answers, +84 % after a 16K-token prompt** (vs. upstream llama.cpp with the recommended command).
+- **Memory: 29 GiB instead of 38 GiB.** The per-layer token table stays in the mmapped file.
+- **Prefill: 3–4 % slower.** This is the cost of the MTP head.
 
-| Paso | prefill 16K | dec corto | dec 16K | dec 48K |
-|---|---|---|---|---|
-| **Base** (llama.cpp a274a39 sin parches) | 415 | 21,2 | 20,1 | 18,9 |
-| Activar MTP (predice 1 token extra) | 370 | 26,5 | 27,3 | 26,1 |
-| Parche eh_proj 2D | 386 | 26,6 | 27,6 | 26,2 |
-| Tabla d2t 64K | 385 | 27,1 | 29,0 | 27,7 |
-| 2 fusiones de ops pequeñas | 387 | 27,9 | 29,9 | 28,1 |
-| 4 fusiones más | 393 | 28,1 | 29,9 | 28,5 |
-| Leer cada experto una vez al verificar | 397 | 29,0 | 30,9 | — |
-| Fusiones finales (fuse9) | 406 | 29,1 | 30,7 | 29,0 |
-| **Best**: cabeza MTP CodeMTP injertada, 2.º token si p ≥ 0,35 | **406** | **29,8** | **37,5** | **35,9** |
-| Total vs base | −2 % | +40 % | +87 % | +90 % |
-| Perfil de poca memoria: best + `--lazy-mode on` (−10,7 GiB) | 404 | 29,6 | 36,9 | 35,6 |
-| **Best actual**: poca memoria + sin dedup de 3 tokens en expertos down (dd3k) | 403 | 29,9 | 37,0 | — |
+## Results
 
-- La celda «—» indica que ese paso no tiene medida a 48K.
-- Con τ 0,35 la respuesta corta a 48K acepta el 2.º token casi siempre (con τ 0,5: 29,4).
-- Perfil de poca memoria: la PLE (10,7 GiB, en la CPU) se lee con mmap perezoso. Usa 28,9 GiB frente a 39,7 GiB; la salida es idéntica.
-- CodeMTP: cabeza MTP reentrenada por beanscrack (autodestilación), injertada en Q8_0 con `optim/codemtp_shard.py`.
-- Las corridas A/B a 16K varían ±0,4 tok/s.
-- El MTP baja el prefill un 11 %. Las fusiones recuperan casi todo.
-- El best usa 1,8 GiB más de memoria que la base.
+Measured on 2026-12-06. The build was made with `install.sh` from a clean checkout. Each number is the mean of 2 A/B
+rounds (upstream, this build, upstream, this build), with the server restarted for every round.
 
-- Prioridad desde el 06-dic: velocidad para programación agéntica (contexto largo). Plan y techos en `optim/PLAN.md` (STATUS 21:30).
+| | upstream a274a39 | this repo | change |
+|---|---:|---:|---:|
+| Decode, short prompts (tok/s, mean of 6) | 21.2 | 29.9 | **+41 %** |
+| Decode after a 16K prompt (tok/s) | 20.1 | 37.0 | **+84 %** |
+| Decode after a 41K prompt (tok/s) | 19.0 | 29.4–36.2 | +55–91 % |
+| Prefill 16K (tok/s) | 414.7 | 403.8 | −3 % |
+| Prefill 41K (tok/s) | 345.4 | 332.7 | −4 % |
+| Memory in use (GiB) | 37.9 | 29.0 | −8.9 |
+| Needle retrieval at 16K and 41K | 3/3 | 3/3 | |
 
-## Estructura
-- `optim/`: registro y arnés.
-  - `PLAN.md`: registro con fecha de cada experimento, cifras y veredicto.
-  - `THEORY.md`: techos.
-  - `best-config.json`: configuración ganadora.
-  - `ledger.jsonl`: una línea por run.
-  - `configs/`, scripts `queue-*.sh`, `bench_llama.py`, `prof_*.py`, `equiv_q4.py`, `acc_es.py`, `make_d2t.py`.
-  - `acc_pos.py`: aceptación del borrador por posición. `codemtp_shard.py`: shard que sustituye `blk.40` por CodeMTP.
-  - `PLAN-FASTMTP.md`: plan de reentrenar la cabeza MTP (aparcado: CodeMTP ya lo hace).
-  - `patches-*.diff`: parches del motor (el último, `patches-qwen4-cmtp.diff`, incluye todos).
-  - `tools-moe-overlap.diff`: casos temporales de test-backend-ops y llama-eval-callback (solape de expertos).
-  - `d2t/`: GGUF extra con el vocabulario recortado del borrador MTP. No va en git; se regenera con `make_d2t.py`.
-- `llama.cpp/`: worktree en la rama `qwen4-opt` (base a274a39 + `patches-qwen4-cmtp.diff`: d00febd más los conmutadores hnorm, p_min_from y override de shard, sin commit). Es el motor de `best-config`.
-- `llama.cpp-fuse2/`: worktree de referencia para los A/B (rama `qwen4-fuse2-ref`, ahora en eac40ba).
-- `llama.cpp-ref/`: a274a39 + `patches-qwen4-mtp.diff` (eh_proj y d2t, sin fusiones). Referencia de equivalencia.
-- `llama.cpp-master/`: origin/master 4066b9d sin parches (comparación de motor del 05-dic, rechazada).
+- Upstream runs the command Unsloth recommends, without MTP: `-ot per_layer_token_embd=CPU`.
+- The long-prompt decode measures 30 tokens only, so it depends on the draft acceptance of that one answer
+  (0.71–1.0 at 41K). The short-prompt row is the stable one.
+- A greedy run gives the same tokens as the reference build on 4 test prompts.
+- Speculative decoding helps most on code and long contexts. On free prose the gain is smaller.
 
-## Uso
+Machine: Ryzen AI 9 365 with Radeon 880M (RDNA 3.5, 12 CUs), 64 GB DDR5-5600, Fedora 44, kernel 7.3, Mesa 26.2 RADV.
+The laptop ran in its performance profile, plugged in, with other GPU users closed.
+
+## What changed
+
+1. **MTP speculative decoding** with the model's own next-token head (`--spec-type draft-mtp`).
+2. **CodeMTP draft head.** The MTP layer (`blk.40`) is replaced with
+   [beanscrack's self-distilled CodeMTP head](https://huggingface.co/beanscrack/Qwen4-35B-A3B-NVFP4-GGUF), converted
+   to Q8_0. The draft is always 1 token, plus a 2nd when its probability is ≥ 0.35.
+3. **64K draft vocabulary (d2t).** The draft head scores 64K frequent tokens instead of the full vocabulary.
+4. **Vulkan kernel fusions** for the small ops of Gated DeltaNet, hyper-connections and the MoE gate.
+5. **Expert dedup in the verify pass.** Each routed expert is read once for the 2–4 tokens of a verify batch.
+6. **Lazy per-layer token table.** The 10.7 GiB table is read from the mmapped file on demand (`--lazy-mode on`).
+
+The patches are in [`patches/`](patches/), one change per patch, on top of llama.cpp `a274a39`.
+
+## Install
+
+Needs git, cmake, a C++17 compiler, Vulkan headers and loader, `glslc`, python3 with venv, and curl.
+Disk: about 6 GB for the build and 41 GB for the models.
+
 ```bash
-cd optim
-python3 bench_llama.py run configs/q4-mtp1-fuse9.json --long 49152   # la mejor configuración
+git clone https://github.com/enruben/qwen4-vulkan-880m.git
+cd qwen4-vulkan-880m
+./install.sh                         # build + download + draft files
+MODEL_DIR=/data/models ./install.sh  # put the models somewhere else
+SKIP_MODEL=1 ./install.sh            # build only
 ```
-Medir solo en el modo de medida: `throughput-performance` + EC 3, Brave cerrado, enchufado. Las colas toman
-`/tmp/inkling-hillclimb.lock`: una sola tarea de GPU a la vez, también frente a las colas de Inkling.
 
-## Recompilar el motor
+`install.sh` pins every download by revision and sha256. It builds the d2t table and the CodeMTP shard locally and
+checks that they match the reference files byte for byte. The Python tools run in a private `.venv`.
+
+## Run
+
 ```bash
-cd llama.cpp
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DGGML_NATIVE=ON -DBUILD_SHARED_LIBS=ON
-cmake --build build --target llama-server -j 12
+./serve.sh                       # OpenAI-compatible API at http://127.0.0.1:8090/v1, model "qwen4-35b-a3b"
+CTX=32768 PORT=8091 ./serve.sh   # other context size or port
+MTP=0 ./serve.sh                 # without speculative decoding
+LOW_MEMORY=0 ./serve.sh          # load the per-layer token table into RAM (+10.7 GiB, +0.5 % decode)
 ```
+
+Extra arguments go to `llama-server`. The default context is 64K tokens.
+
+## Repository
+
+- `install.sh`, `serve.sh`: build, download and start.
+- `patches/`: the llama.cpp patches.
+- `tools/`: `make_d2t.py` (draft vocabulary table) and `codemtp_shard.py` (CodeMTP graft).
+- `optim/`: the working log of the optimisation, in Spanish: every experiment, the ledger of runs, the theoretical
+  ceilings and the benchmark harness.
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). llama.cpp is MIT. The Qwen4 GGUF and the CodeMTP head are Apache-2.0.

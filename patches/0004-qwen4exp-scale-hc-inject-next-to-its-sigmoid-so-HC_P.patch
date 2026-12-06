@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <129730697+enruben@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 23:46:42 +0100
+Subject: [PATCH 04/16] qwen4exp : scale hc inject next to its sigmoid so
+ HC_POST_GATE can fuse
+
+With merged hc_*_down_inject weights the 1/hc scale was applied to the
+combined tensor, so the scale -> sigmoid -> scale -> hc_post chain never
+matched the Vulkan fusion pattern.
+
+Assisted-by: Claude Opus 5.5
+---
+ src/models/qwen4exp.cpp | 9 ++++-----
+ 1 file changed, 4 insertions(+), 5 deletions(-)
+
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 2e86de1ac..527c2d3f5 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -391,9 +391,8 @@ llama_model_qwen4exp::graph::build_hc_mix(
+         // one matmul for both: the hc_down rows, then the hc_inject rows
+         const int64_t n_lo = w_down_inject->ne[1] - hc;
+         ggml_tensor * lo_inject = build_lora_mm(w_down_inject, xn);
+-        // scale the combined rows before the split; both lo and inject use 1/hc
+-        lo_inject = ggml_scale(ctx0, lo_inject, 1.0f / (float) hc);
+-        lo     = ggml_view_2d(ctx0, lo_inject, n_lo, nt, lo_inject->nb[1], 0);
++        // inject stays unscaled: build_hc_combine scales it next to its sigmoid, so the chain can fuse into hc_post
++        lo     = ggml_scale(ctx0, ggml_view_2d(ctx0, lo_inject, n_lo, nt, lo_inject->nb[1], 0), 1.0f / (float) hc);
+         inject = ggml_view_2d(ctx0, lo_inject, hc, nt, lo_inject->nb[1], ggml_row_size(lo_inject->type, n_lo));
+         cb(inject, "hc_inject", il);
+     } else {
+@@ -429,7 +428,7 @@ llama_model_qwen4exp::graph::build_hc_mix(
+     cb(mixed, "hc_mixed", il);
+ 
+     if (!w_down_inject && w_inject) {
+-        inject = ggml_scale(ctx0, build_lora_mm(w_inject, xn), 1.0f / (float) hc);
++        inject = build_lora_mm(w_inject, xn);
+         cb(inject, "hc_inject", il);
+     }
+ 
+@@ -445,7 +444,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_hc_combine(
+     const int64_t nt = residual->ne[2];
+ 
+     // 2*sigmoid centres the scatter weights on 1, so a zero injection is a plain residual add
+-    ggml_tensor * w = ggml_sigmoid(ctx0, inject);
++    ggml_tensor * w = ggml_sigmoid(ctx0, ggml_scale(ctx0, inject, 1.0f / (float) hc));
+     w = ggml_scale(ctx0, w, 2.0f);
+ 
+     ggml_tensor * cur = nullptr;

@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?=
+ <129730697+enruben@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 21:22:05 +0100
+Subject: [PATCH 14/16] qwen4exp : LLAMA_MTP_HNORM_GLOBAL=1 applies one RMSNorm
+ over all hc streams in the MTP head
+
+vLLM and SGLang (and upstream #33778) normalize the whole hc*n_embd residual;
+the retrained CodeMTP head accepts more tokens with it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/models/qwen4exp.cpp | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 290dfe72b..4d339b46f 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -4,6 +4,7 @@
+ #include "llama-memory-recurrent.h"
+ 
+ #include <algorithm>
++#include <cstdlib>
+ #include <cinttypes>
+ 
+ // bad metadata must be catchable: GGML_ASSERT aborts the whole process
+@@ -647,7 +648,11 @@ llama_model_qwen4exp::graph_mtp::graph_mtp(const llm_graph_params & params) :
+     ggml_tensor * inp_pos     = build_inp_pos();
+     ggml_tensor * inp_out_ids = build_inp_out_ids();
+ 
+-    ggml_tensor * h_norm = build_norm(ggml_reshape_3d(ctx0, h, n_embd, hc, n_tokens), layer.nextn.hnorm, nullptr, LLM_NORM_RMS, il);
++    // vLLM/SGLang (and upstream #33778) apply one RMSNorm over the whole hc*n_embd residual; LLAMA_MTP_HNORM_GLOBAL=1 selects it
++    static const bool hnorm_global = [] { const char * e = getenv("LLAMA_MTP_HNORM_GLOBAL"); return e && atoi(e) != 0; }();
++    ggml_tensor * h_norm = hnorm_global
++        ? ggml_reshape_3d(ctx0, build_norm(h, ggml_reshape_1d(ctx0, layer.nextn.hnorm, n_embd*hc), nullptr, LLM_NORM_RMS, il), n_embd, hc, n_tokens)
++        : build_norm(ggml_reshape_3d(ctx0, h, n_embd, hc, n_tokens), layer.nextn.hnorm, nullptr, LLM_NORM_RMS, il);
+     cb(h_norm, "mtp_hnorm", il);
+ 
+     ggml_tensor * e_norm = build_norm(tok_embd, layer.nextn.enorm, nullptr, LLM_NORM_RMS, il);

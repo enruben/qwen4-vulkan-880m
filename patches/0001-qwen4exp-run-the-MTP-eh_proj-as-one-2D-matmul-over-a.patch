@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <129730697+enruben@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 23:46:42 +0100
+Subject: [PATCH 01/16] qwen4exp : run the MTP eh_proj as one 2D matmul over
+ all streams and tokens
+
+With a 3D input (ne1 = hc) the Vulkan backend picks a batched GEMV that
+reads the eh_proj weights once per token. Same change as upstream #33702.
+
+Assisted-by: Claude Opus 5.5
+---
+ src/models/qwen4exp.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index e88a12ee9..c47fa5f9f 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -646,7 +646,9 @@ llama_model_qwen4exp::graph_mtp::graph_mtp(const llm_graph_params & params) :
+     e_norm = ggml_repeat_4d(ctx0, ggml_reshape_3d(ctx0, e_norm, n_embd, 1, n_tokens), n_embd, hc, n_tokens, 1);
+     cb(e_norm, "mtp_enorm", il);
+ 
+-    ggml_tensor * res_hc = build_lora_mm(layer.nextn.eh_proj, ggml_concat(ctx0, e_norm, h_norm, 0)); // [n_embd, hc, n_tokens]
++    // flatten to 2D: with a 3D src1 (ne1 = hc) the backends pick a batched GEMV that re-reads eh_proj once per token
++    ggml_tensor * eh_in  = ggml_reshape_2d(ctx0, ggml_concat(ctx0, e_norm, h_norm, 0), 2*n_embd, hc*n_tokens);
++    ggml_tensor * res_hc = ggml_reshape_3d(ctx0, build_lora_mm(layer.nextn.eh_proj, eh_in), n_embd, hc, n_tokens); // [n_embd, hc, n_tokens]
+     cb(res_hc, "mtp_eh_proj", il);
+ 
+     hc_mix attn_mix = build_hc_mix(res_hc, layer.hc_attn_norm, layer.hc_attn_down, layer.hc_attn_up, layer.hc_attn_inject, layer.hc_attn_down_inject, il);

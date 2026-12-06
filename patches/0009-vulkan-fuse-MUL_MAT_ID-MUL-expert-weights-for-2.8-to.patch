@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <129730697+enruben@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 02:38:06 +0100
+Subject: [PATCH 09/16] vulkan : fuse MUL_MAT_ID + MUL (expert weights) for
+ 2..8 tokens
+
+The fused per-slot weight is indexed by slot + token * n_used, in the per-token dispatches and in the
+expert-dedup path. The MTP verify graph no longer runs ffn_moe_weighted as a separate MUL.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          |  6 +++---
+ .../vulkan-shaders/mul_mat_vec_base.glsl      | 21 ++++++++-----------
+ 2 files changed, 12 insertions(+), 15 deletions(-)
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 36d0dfa2a..f2f7321e6 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -9289,7 +9289,7 @@ static void ggml_vk_mul_mat_vec_id_q_f16(ggml_backend_vk_context * ctx, vk_conte
+     // Q4_K/Q5_K only: consecutive tokens share ~3.5 of 8 experts in Qwen4 (-21 % at k=2048); the 2-column Q6_K
+     // shader is slower than two dispatches when the tokens share few experts
+     vk_pipeline dedup = nullptr;
+-    if (nei1 >= 2 && nei1 <= 4 && fusion_flags == 0 && nei0 * nei1 <= ctx->device->properties.limits.maxComputeWorkGroupCount[1] &&
++    if (nei1 >= 2 && nei1 <= 4 && nei0 * nei1 <= ctx->device->properties.limits.maxComputeWorkGroupCount[1] &&
+         !ggml_vk_disable_mmv_id_dedup()) {
+         const vk_pipeline & cand = quantize_y ? ctx->device->pipeline_dequant_mul_mat_vec_id_dedup_q8_1_f32[nei1 - 2][DMMV_WG_SIZE_SUBGROUP][src0->type]
+                                               : ctx->device->pipeline_dequant_mul_mat_vec_id_dedup_f32[nei1 - 2][DMMV_WG_SIZE_SUBGROUP][src0->type];
+@@ -16104,10 +16104,10 @@ bool ggml_vk_can_fuse(const ggml_backend_vk_context * ctx, const struct ggml_cgr
+         if (get_misalign_bytes(ctx, scale) != 0) {
+             return false;
+         }
+-        // shader only indexes by expert index
++        // shader indexes by slot + token * n_used (mat-vec: up to 8 tokens)
+         if (scale->ne[0] != 1 ||
+             scale->ne[1] != mul->ne[1] ||
+-            scale->ne[2] != 1 ||
++            scale->ne[2] != mul->ne[2] ||
+             scale->ne[3] != 1) {
+             return false;
+         }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_base.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_base.glsl
+index 345d12788..861629c9b 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_base.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mat_vec_base.glsl
+@@ -56,6 +56,7 @@ bool mmv_dedup_skip;
+ bool mmv_col_active[NUM_COLS];
+ uint mmv_col_b_off[NUM_COLS];
+ uint mmv_col_d_off[NUM_COLS];
++uint mmv_col_scale_idx[NUM_COLS]; // fused per-slot weight (SCALE0/1): [n_used, n_tokens] contiguous
+ #define MMV_B_OFF(j, b_off) (mmv_col_b_off[j])
+ #define MMV_DEDUP_RETURN if (mmv_dedup_skip) { return; }
+ #else
+@@ -113,6 +114,7 @@ void get_offsets(out uint a_offset, out uint b_offset, out uint d_offset) {
+         mmv_col_active[j] = !ID_DEDUP;
+         mmv_col_b_off[j]  = b_offset + j * p.batch_stride_b;
+         mmv_col_d_off[j]  = d_offset + j * p.batch_stride_d;
++        mmv_col_scale_idx[j] = expert_i0 + expert_i1 * p.nei0;
+     }
+     if (ID_DEDUP) {
+         const uint n_tokens = p.expert_i1;
+@@ -137,6 +139,7 @@ void get_offsets(out uint a_offset, out uint b_offset, out uint d_offset) {
+                         mmv_col_active[j] = true;
+                         mmv_col_b_off[j]  = (k % p.ne11) * p.stride_b + j * p.batch_stride_b;
+                         mmv_col_d_off[j]  = k * p.stride_d + j * p.batch_stride_d;
++                        mmv_col_scale_idx[j] = k + j * p.nei0;
+                         break;
+                     }
+                 }
+@@ -173,12 +176,10 @@ void reduce_result(inout FLOAT_TYPE temp[NUM_COLS][NUM_ROWS], const in uint32_t
+                     temp[j][n] += FLOAT_TYPE(data_fuse0[expert_id*p.stride_d + first_row + n]);
+                 }
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_SCALE0) != 0) {
+-                    const uint expert_i0 = gl_GlobalInvocationID.y;
+-                    temp[j][n] *= FLOAT_TYPE(data_fuse0[expert_i0]);
++                    temp[j][n] *= FLOAT_TYPE(data_fuse0[mmv_col_scale_idx[j]]);
+                 }
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_SCALE1) != 0) {
+-                    const uint expert_i0 = gl_GlobalInvocationID.y;
+-                    temp[j][n] *= FLOAT_TYPE(data_fuse1[expert_i0]);
++                    temp[j][n] *= FLOAT_TYPE(data_fuse1[mmv_col_scale_idx[j]]);
+                 }
+                 if (expert_skip) {
+                     temp[j][n] = FLOAT_TYPE(0);
+@@ -238,12 +239,10 @@ void reduce_result(FLOAT_TYPE temp[NUM_COLS][NUM_ROWS], const in uint32_t d_offs
+                     temp[j][n] += FLOAT_TYPE(data_fuse0[expert_id*p.stride_d + first_row + n]);
+                 }
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_SCALE0) != 0) {
+-                    const uint expert_i0 = gl_GlobalInvocationID.y;
+-                    temp[j][n] *= FLOAT_TYPE(data_fuse0[expert_i0]);
++                    temp[j][n] *= FLOAT_TYPE(data_fuse0[mmv_col_scale_idx[j]]);
+                 }
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_SCALE1) != 0) {
+-                    const uint expert_i0 = gl_GlobalInvocationID.y;
+-                    temp[j][n] *= FLOAT_TYPE(data_fuse1[expert_i0]);
++                    temp[j][n] *= FLOAT_TYPE(data_fuse1[mmv_col_scale_idx[j]]);
+                 }
+                 if (expert_skip) {
+                     temp[j][n] = FLOAT_TYPE(0);
+@@ -293,12 +292,10 @@ void reduce_result(FLOAT_TYPE temp[NUM_COLS][NUM_ROWS], const in uint32_t d_offs
+                     tmpsh[j][n][0] += FLOAT_TYPE(data_fuse0[expert_id*p.stride_d + first_row + n]);
+                 }
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_SCALE0) != 0) {
+-                    const uint expert_i0 = gl_GlobalInvocationID.y;
+-                    tmpsh[j][n][0] *= FLOAT_TYPE(data_fuse0[expert_i0]);
++                    tmpsh[j][n][0] *= FLOAT_TYPE(data_fuse0[mmv_col_scale_idx[j]]);
+                 }
+                 if ((p.fusion_flags & MAT_VEC_FUSION_FLAGS_SCALE1) != 0) {
+-                    const uint expert_i0 = gl_GlobalInvocationID.y;
+-                    tmpsh[j][n][0] *= FLOAT_TYPE(data_fuse1[expert_i0]);
++                    tmpsh[j][n][0] *= FLOAT_TYPE(data_fuse1[mmv_col_scale_idx[j]]);
+                 }
+                 if (expert_skip) {
+                     tmpsh[j][n][0] = FLOAT_TYPE(0);

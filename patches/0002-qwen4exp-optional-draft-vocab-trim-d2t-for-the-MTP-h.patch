@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <129730697+enruben@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 23:46:42 +0100
+Subject: [PATCH 02/16] qwen4exp : optional draft vocab trim (d2t) for the MTP
+ head
+
+If a d2t map and blk.N.nextn.shared_head_head are present (e.g. from an
+extra --shard GGUF), the MTP draft uses the small LM head and scatters its
+logits into a full-vocab row filled with -inf, as qwen35 does.
+
+Assisted-by: Claude Opus 5.5
+---
+ src/models/qwen4exp.cpp | 24 +++++++++++++++++++++++-
+ 1 file changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index c47fa5f9f..2e86de1ac 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -331,6 +331,15 @@ void llama_model_qwen4exp::load_arch_tensors(llama_model_loader & ml) {
+         nextn.hc_head_norm = create_tensor(tn(LLM_TENSOR_NEXTN_HC_HEAD_NORM, "weight", il), { n_embd, hc }, mtp_flags | TENSOR_ALLOW_RESHAPE);
+         nextn.hc_head_down = create_tensor(tn(LLM_TENSOR_NEXTN_HC_HEAD_DOWN, "weight", il), { hc_dim, hc_lr }, mtp_flags);
+         nextn.hc_head_up   = create_tensor(tn(LLM_TENSOR_NEXTN_HC_HEAD_UP,   "weight", il), { hc_lr, hc_dim }, mtp_flags);
++
++        // optional draft vocab trim (e.g. from an extra --shard): a small LM head for the draft and the d2t map to the full vocab
++        const ggml_tensor * d2t_meta = ml.get_tensor_meta("d2t");
++        if (d2t_meta) {
++            const int64_t n_vocab_draft = d2t_meta->ne[0];
++            nextn.shared_head_head = create_tensor(tn(LLM_TENSOR_NEXTN_SHARED_HEAD_HEAD, "weight", il), { n_embd, n_vocab_draft }, mtp_flags);
++            d2t = create_tensor(tn(LLM_TENSOR_D2T), { n_vocab_draft }, mtp_flags);
++            LLAMA_LOG_INFO("%s: MTP draft vocab trim, %" PRId64 " tokens\n", __func__, n_vocab_draft);
++        }
+     }
+ }
+ 
+@@ -675,7 +684,20 @@ llama_model_qwen4exp::graph_mtp::graph_mtp(const llm_graph_params & params) :
+     cb(cur, "result_norm", -1);
+     res->t_embd = cur;
+ 
+-    cur = build_lora_mm(model.output, cur);
++    if (layer.nextn.shared_head_head && model.d2t) {
++        // draft logits over the trimmed vocab, then scattered into a full-vocab row filled with -inf
++        cur = build_lora_mm(layer.nextn.shared_head_head, cur);
++        const int64_t n_vocab_draft = cur->ne[0];
++        const int64_t n_outputs     = cur->ne[1];
++        const int64_t n_vocab_full  = model.output->ne[1];
++        ggml_tensor * logits = ggml_fill(ctx0, ggml_new_tensor_3d(ctx0, GGML_TYPE_F32, 1, n_vocab_full, n_outputs), -INFINITY);
++        cur = ggml_set_rows(ctx0, logits,
++                ggml_reshape_3d(ctx0, cur, 1, n_vocab_draft, n_outputs),
++                ggml_reshape_3d(ctx0, model.d2t, n_vocab_draft, 1, 1));
++        cur = ggml_reshape_2d(ctx0, cur, n_vocab_full, n_outputs);
++    } else {
++        cur = build_lora_mm(model.output, cur);
++    }
+     cb(cur, "result_output", -1);
+     res->t_logits = cur;
+ }

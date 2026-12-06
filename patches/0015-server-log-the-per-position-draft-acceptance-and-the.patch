@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?=
+ <129730697+enruben@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 21:22:05 +0100
+Subject: [PATCH 15/16] server : log the per-position draft acceptance and the
+ verify steps at info level
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tools/server/server-context.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 038cf3d38..8519d35a4 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -832,8 +832,8 @@ struct server_slot {
+             SLT_INF(*this,
+                     "draft acceptance = %0.5f (%5d accepted / %5d generated), mean len = %5.2f\n",
+                     draft_ratio, n_draft_accepted, n_draft_total, mean_acc_len);
+-            SLT_TRC(*this,
+-                    "     acc per pos = (%s)\n", acceptance_rates_per_pos.c_str());
++            SLT_INF(*this,
++                    "     acc per pos = (%s) steps = %d\n", acceptance_rates_per_pos.c_str(), n_draft_verif_steps);
+         }
+ 
+         common_speculative_print_stats(spec);

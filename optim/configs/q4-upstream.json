@@ -1,0 +1,7 @@
+{"name": "q4-upstream", "port": 8090,
+ "env": {"LLAMA_SERVER": "~/Documentos/qwen4-cleanbuild/upstream/build/bin/llama-server",
+         "LD_LIBRARY_PATH": "~/Documentos/qwen4-cleanbuild/upstream/build/bin",
+         "MODEL_DIR": "~/Documentos/qwen4-cleanbuild/models"},
+ "args": ["-ot", "per_layer_token_embd=CPU"],
+ "commit": "llama.cpp a274a39 sin parches (upstream), Vulkan Release",
+ "change": "referencia upstream para la tabla del README: comando recomendado por Unsloth, sin MTP"}

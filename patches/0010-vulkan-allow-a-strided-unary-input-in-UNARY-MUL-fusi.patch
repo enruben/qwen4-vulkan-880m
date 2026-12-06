@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <129730697+enruben@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 02:49:54 +0100
+Subject: [PATCH 10/16] vulkan : allow a strided unary input in UNARY + MUL
+ fusion when nothing broadcasts
+
+The GDN output gate z is a view of the qkvz rows; with 2+ tokens it is not contiguous across tokens and
+SIGMOID + MUL ran as two ops in the MTP verify graph. The shader reads both operands by stride.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index f2f7321e6..9d6d14f52 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -15795,7 +15795,10 @@ static bool ggml_vk_can_fuse_unary_mul(const struct ggml_cgraph * cgraph, int un
+     if (other == nullptr || other->type != unary->type) {
+         return false;
+     }
+-    if (!ggml_is_contiguous_1(other) || !ggml_is_contiguous_1(unary->src[0])) {
++    // the shader reads both operands through their strides; a strided unary input (e.g. the GDN gate z, a view of
++    // the qkvz rows) is fine when no broadcast is involved
++    if (!ggml_is_contiguous_1(other) ||
++        (!ggml_is_contiguous_1(unary->src[0]) && !ggml_are_same_shape(unary->src[0], other))) {
+         return false;
+     }
+     // fastmod needs src to tile into dst

@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?=
+ <129730697+enruben@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 21:22:05 +0100
+Subject: [PATCH 13/16] speculative : LLAMA_SPEC_P_MIN_FROM=k keeps the first k
+ draft tokens whatever their confidence
+
+With k = 1 and --spec-draft-p-min, the MTP draft always proposes one token and
+the next ones only when confident (adaptive draft depth).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/speculative.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index db54aef53..5fe0a4da1 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -11,6 +11,7 @@
+ #include "sampling.h"
+ 
+ #include <algorithm>
++#include <cstdlib>
+ #include <cassert>
+ #include <cmath>
+ #include <cstring>
+@@ -2337,7 +2338,9 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+                 const llama_token id = dparams.at(seq_id).result_q ? id_sampled : cur_p->data[0].id;
+ 
+                 // only collect very high-confidence draft tokens
+-                if (cur_p->data[0].p < params.p_min) {
++                // LLAMA_SPEC_P_MIN_FROM=k keeps the first k draft tokens whatever their confidence (k = 1: adaptive depth)
++                static const int p_min_from = [] { const char * e = getenv("LLAMA_SPEC_P_MIN_FROM"); return e ? atoi(e) : 0; }();
++                if (cur_p->data[0].p < params.p_min && (int) dparams.at(seq_id).result->size() >= p_min_from) {
+                     drafting[seq_id] = false;
+                     n_drafting--;
+ 

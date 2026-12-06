@@ -1,0 +1,335 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <129730697+enruben@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 00:03:49 +0100
+Subject: [PATCH 05/16] vulkan, qwen4exp : fuse RMS_NORM+SCALE and SCALE+SILU,
+ keep UNARY+MUL adjacent, shared expert into MULTI_ADD
+
+- rms_norm shader applies an optional scale (param2), so RMS_NORM + SCALE (GDN q/k l2 norm) is one dispatch
+- silu_scale_f32: SCALE + SILU in one unary dispatch (the 1/hc of the HC low-rank path)
+- graph_optimize no longer hoists a fusable UNARY away from the MUL that reads it (GDN output gate)
+- qwen4exp builds the shared expert before the routed experts, so ffn_out joins the MULTI_ADD
+
+Decode: 1381 -> 1160 non-matmul dispatches per token. Greedy output identical to the reference.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ggml/src/ggml-vulkan/ggml-vulkan-types.h      |  5 ++
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          | 85 ++++++++++++++++++-
+ .../ggml-vulkan/vulkan-shaders/rms_norm.comp  |  5 +-
+ .../src/ggml-vulkan/vulkan-shaders/unary.comp |  5 ++
+ .../vulkan-shaders/vulkan-shaders-gen.cpp     |  2 +
+ src/models/qwen4exp.cpp                       | 37 ++++----
+ 6 files changed, 119 insertions(+), 20 deletions(-)
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index 5435ef501..eed39d1fe 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -694,6 +694,7 @@ enum rms_norm_mode {
+     RMS_NORM_MUL_ROPE,
+     RMS_NORM_MUL_ROPE_VIEW_SET_ROWS,
+     RMS_NORM_VIEW_SET_ROWS,
++    RMS_NORM_SCALE,
+     RMS_NORM_COUNT,
+ };
+ 
+@@ -967,6 +968,8 @@ struct vk_device_struct {
+ 
+     // [src/dst 0=fp32,1=fp16,2=bf16]
+     vk_pipeline pipeline_unary[GGML_UNARY_OP_COUNT][3];
++    // f32 SILU that first applies a SCALE to its input (SCALE + SILU fusion)
++    vk_pipeline pipeline_silu_scale_f32;
+ 
+     // fused UNARY+MUL pipelines: [op][0=fp32,1=fp16,2=bf16][norepeat][op_on_b]
+     vk_pipeline pipeline_unary_mul[4][3][2][2];
+@@ -1414,6 +1417,8 @@ struct ggml_backend_vk_context {
+     // QSA indexer gather+add+top_k fused into one radix-select
+     bool fused_topk_qsa {};
+     bool fused_hc_post_gate {};
++    // SCALE + UNARY: the unary shader applies the scale to its input
++    bool fused_scale_unary {};
+     // cache view that the fused GATED_DELTA_NET writes its state into (nullptr = not fused)
+     const ggml_tensor * fused_gdn_cache_view {};
+     rms_norm_mode fused_rms_norm_mode {RMS_NORM_COUNT};
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 48666e450..c921bd997 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -4172,6 +4172,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+     CREATE_GLU(geglu_quick, GEGLU_QUICK)
+ #undef CREATE_GLU
+ 
++    ggml_vk_create_pipeline(device, device->pipeline_silu_scale_f32, "silu_scale_f32", silu_scale_f32_len, silu_scale_f32_data, "main", 2, sizeof(vk_op_unary_push_constants), {512, 1, 1}, {}, 1);
+     ggml_vk_create_pipeline(device, device->pipeline_silu_back_f32, "silu_back_f32", silu_back_f32_len, silu_back_f32_data, "main", 3, sizeof(vk_op_push_constants), {512, 1, 1}, {}, 1);
+ 
+     ggml_vk_create_pipeline(device, device->pipeline_soft_max_f32, "soft_max_f32", soft_max_f32_len, soft_max_f32_data, "main", 4, sizeof(vk_op_soft_max_push_constants), {1, 1, 1}, { device->subgroup_size }, 1);
+@@ -12616,6 +12617,15 @@ void ggml_vk_scale(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml
+     ggml_vk_op_f32(ctx, subctx, src0, nullptr, nullptr, nullptr, dst, GGML_OP_SCALE, std::move(p));
+ }
+ 
++// SCALE + SILU: one unary dispatch reads the scale input and writes the silu output
++static void ggml_vk_scale_silu(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * src0, const ggml_tensor * scale, ggml_tensor * dst) {
++    vk_op_unary_push_constants p = vk_op_unary_push_constants_init(src0, dst);
++    p.param1 = ggml_get_op_params_f32(scale, 0);
++    p.param2 = ggml_get_op_params_f32(scale, 1);
++
++    ggml_vk_op_f32(ctx, subctx, src0, nullptr, nullptr, nullptr, dst, GGML_OP_UNARY, std::move(p), ctx->device->pipeline_silu_scale_f32);
++}
++
+ void ggml_vk_sqr(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * src0, ggml_tensor * dst) {
+     ggml_vk_op_f32(ctx, subctx, src0, nullptr, nullptr, nullptr, dst, GGML_OP_SQR, vk_op_unary_push_constants_init(src0, dst));
+ }
+@@ -12989,7 +12999,10 @@ void ggml_vk_rms_norm(ggml_backend_vk_context * ctx, vk_context& subctx, const s
+     ggml_tensor * dst;
+     const ggml_tensor * src1;
+ 
+-    if (ctx->fused_rms_norm_mode != RMS_NORM_COUNT) {
++    if (ctx->fused_rms_norm_mode == RMS_NORM_SCALE) {
++        dst = cgraph->nodes[node_idx + 1];
++        src1 = src0;
++    } else if (ctx->fused_rms_norm_mode != RMS_NORM_COUNT) {
+         ggml_tensor * mul = cgraph->nodes[node_idx + 1];
+         dst = mul;
+         src1 = mul->src[0] == rms ? mul->src[1] : mul->src[0];
+@@ -13000,6 +13013,9 @@ void ggml_vk_rms_norm(ggml_backend_vk_context * ctx, vk_context& subctx, const s
+ 
+     const uint32_t num_partials = ctx->do_add_rms_partials ? ggml_vk_rms_num_partials(ctx, dst) : 0;
+     vk_op_binary_push_constants bin = ggml_vk_rms_norm_push_constants(src0, src1, dst, op_params[0], num_partials);
++    if (ctx->fused_rms_norm_mode == RMS_NORM_SCALE) {
++        bin.param2 = ggml_get_op_params_f32(dst, 0);
++    }
+ 
+     if (ctx->fused_rms_norm_mode == RMS_NORM_MUL_ROPE ||
+         ctx->fused_rms_norm_mode == RMS_NORM_MUL_ROPE_VIEW_SET_ROWS) {
+@@ -13083,7 +13099,8 @@ void ggml_vk_rms_norm(ggml_backend_vk_context * ctx, vk_context& subctx, const s
+                 ggml_vk_subbuffer(ctx, buf[6], offset[6]),
+             }, pc, elements);
+     } else {
+-        GGML_ASSERT(ctx->fused_rms_norm_mode == RMS_NORM_MUL || ctx->fused_rms_norm_mode == RMS_NORM_COUNT);
++        GGML_ASSERT(ctx->fused_rms_norm_mode == RMS_NORM_MUL || ctx->fused_rms_norm_mode == RMS_NORM_SCALE ||
++                    ctx->fused_rms_norm_mode == RMS_NORM_COUNT);
+         ggml_vk_op_f32<vk_op_binary_push_constants>(ctx, subctx, src0, src1, nullptr, nullptr, dst, GGML_OP_RMS_NORM, std::move(bin));
+     }
+ 
+@@ -14557,6 +14574,8 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+         if (ctx->fused_hc_post_gate) {
+             ggml_tensor * hc_post = cgraph->nodes[node_idx + ctx->num_additional_fused_ops];
+             ggml_vk_dsv4_hc_post(ctx, compute_ctx, hc_post->src[0], hc_post->src[1], hc_post->src[2], hc_post->src[3], hc_post, node);
++        } else if (ctx->fused_scale_unary) {
++            ggml_vk_scale_silu(ctx, compute_ctx, src0, node, cgraph->nodes[node_idx + 1]);
+         } else {
+             ggml_vk_scale(ctx, compute_ctx, src0, node);
+         }
+@@ -15754,6 +15773,32 @@ static const ggml_tensor * ggml_vk_can_fuse_gdn_cache(const ggml_backend_vk_cont
+     return v_dst;
+ }
+ 
++// RMS_NORM + SCALE (e.g. the l2 norm of GDN q/k as rms_norm / sqrt(d)): the rms_norm shader applies the factor
++static bool ggml_vk_can_fuse_rms_norm_scale(const ggml_backend_vk_context * ctx, const struct ggml_cgraph * cgraph, int node_idx) {
++    if (!ggml_can_fuse(cgraph, node_idx, { GGML_OP_RMS_NORM, GGML_OP_SCALE })) {
++        return false;
++    }
++    const ggml_tensor * rms   = cgraph->nodes[node_idx];
++    const ggml_tensor * scale = cgraph->nodes[node_idx + 1];
++    const float factor = ggml_get_op_params_f32(scale, 0);
++    // the shader writes rows contiguously; factor 0 means "no scale" to it; the partials path has no scale
++    return rms->type == GGML_TYPE_F32 && rms->src[0]->type == GGML_TYPE_F32 && scale->type == GGML_TYPE_F32 &&
++           scale->src[0] == rms && ggml_is_contiguous(scale) && ggml_is_contiguous(rms) &&
++           factor != 0.0f && ggml_get_op_params_f32(scale, 1) == 0.0f && !ctx->do_add_rms_partials;
++}
++
++// SCALE + SILU: the silu shader scales its input first
++static bool ggml_vk_can_fuse_scale_silu(const struct ggml_cgraph * cgraph, int node_idx) {
++    if (!ggml_can_fuse(cgraph, node_idx, { GGML_OP_SCALE, GGML_OP_UNARY })) {
++        return false;
++    }
++    const ggml_tensor * scale = cgraph->nodes[node_idx];
++    const ggml_tensor * unary = cgraph->nodes[node_idx + 1];
++    return ggml_get_unary_op(unary) == GGML_UNARY_OP_SILU && unary->src[0] == scale &&
++           scale->type == GGML_TYPE_F32 && scale->src[0]->type == GGML_TYPE_F32 && unary->type == GGML_TYPE_F32 &&
++           ggml_are_same_shape(scale->src[0], unary);
++}
++
+ static bool ggml_vk_can_fuse_hc_post_gate(const struct ggml_cgraph * cgraph, int node_idx) {
+     const ggml_tensor * scale_in  = cgraph->nodes[node_idx];
+     const ggml_tensor * sigmoid   = cgraph->nodes[node_idx + 1];
+@@ -16665,6 +16710,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+         ctx->fused_topk_moe_scale = false;
+         ctx->fused_topk_qsa = false;
+         ctx->fused_hc_post_gate = false;
++        ctx->fused_scale_unary = false;
+         ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
+         ctx->fused_gdn_cache_view = nullptr;
+         const char *fusion_string {};
+@@ -16755,6 +16801,19 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 ctx->fused_rms_norm_mode = RMS_NORM_VIEW_SET_ROWS;
+                 fusion_string = "RMS_NORM_VIEW_SET_ROWS";
+                 std::fill_n(op_srcs_fused_elementwise, 3, false);
++            } else if (ggml_vk_can_fuse_rms_norm_scale(ctx, cgraph, i)) {
++                ctx->num_additional_fused_ops = 1;
++                ctx->fused_rms_norm_mode = RMS_NORM_SCALE;
++                fusion_string = "RMS_NORM_SCALE";
++                // as RMS_NORM_MUL: one workgroup consumes a whole row before writing it
++                op_srcs_fused_elementwise[0] = true;
++                op_srcs_fused_elementwise[1] = true;
++            } else if (ggml_vk_can_fuse_scale_silu(cgraph, i)) {
++                ctx->num_additional_fused_ops = 1;
++                ctx->fused_scale_unary = true;
++                fusion_string = "SCALE_SILU";
++                op_srcs_fused_elementwise[0] = true;
++                op_srcs_fused_elementwise[1] = true;
+             } else if (ggml_vk_can_fuse(ctx, cgraph, i, { GGML_OP_RMS_NORM, GGML_OP_MUL })) {
+                 ctx->num_additional_fused_ops = 1;
+                 ctx->fused_rms_norm_mode = RMS_NORM_MUL;
+@@ -16917,6 +16976,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 ctx->fused_topk_moe_scale = false;
+                 ctx->fused_topk_qsa = false;
+                 ctx->fused_hc_post_gate = false;
++                ctx->fused_scale_unary = false;
+                 ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
+                 ctx->fused_gdn_cache_view = nullptr;
+                 fusion_string = nullptr;
+@@ -17232,6 +17292,22 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+         // This first pass only grabs "real" (non-view nodes). Second pass grabs view nodes.
+         // The goal is to not interleave real and view nodes in a way that breaks fusion.
+         const int NUM_TO_CHECK = 20;
++        // a fusable UNARY whose next real node is the MUL that reads it stays in place: hoisted on its own
++        // (its input is ready early, e.g. the GDN output gate) it would no longer fuse with the MUL
++        auto const &unary_waits_for_mul = [&](int n) -> bool {
++            const ggml_tensor * u = graph->nodes[n];
++            if (ctx->device->disable_fusion || u->op != GGML_OP_UNARY || ggml_vk_unary_mul_op_index(ggml_get_unary_op(u)) < 0) {
++                return false;
++            }
++            for (int k = n + 1; k < graph->n_nodes; ++k) {
++                const ggml_tensor * m = graph->nodes[k];
++                if (is_empty(m)) {
++                    continue;
++                }
++                return m->op == GGML_OP_MUL && (m->src[0] == u || m->src[1] == u);
++            }
++            return false;
++        };
+         for (int j = first_unused+1; j < std::min(first_unused + NUM_TO_CHECK, graph->n_nodes); ++j) {
+             if (used[j]) {
+                 continue;
+@@ -17262,7 +17338,8 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+                 match_pattern(rms_norm_view_set_rows_pattern, j) ||
+                 match_pattern(rope_view_set_rows_pattern, j) ||
+                 match_pattern(hc_post_gate_pattern, j) ||
+-                in_gdn_cache_pattern_interior(j)) {
++                in_gdn_cache_pattern_interior(j) ||
++                unary_waits_for_mul(j)) {
+                 continue;
+             }
+             bool ok = true;
+@@ -17271,6 +17348,8 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+                     is_src_of(graph->nodes[j], graph->nodes[c]) &&
+                     !(c == current_set.back() && graph->nodes[c]->op == GGML_OP_RMS_NORM && graph->nodes[j]->op == GGML_OP_MUL && empty_or_scheduled_between(c+1, j)) &&
+                     !(c == current_set.back() && graph->nodes[c]->op == GGML_OP_UNARY && graph->nodes[j]->op == GGML_OP_MUL && empty_or_scheduled_between(c+1, j)) &&
++                    !(c == current_set.back() && graph->nodes[c]->op == GGML_OP_RMS_NORM && graph->nodes[j]->op == GGML_OP_SCALE && empty_or_scheduled_between(c+1, j)) &&
++                    !(c == current_set.back() && graph->nodes[c]->op == GGML_OP_SCALE && graph->nodes[j]->op == GGML_OP_UNARY && empty_or_scheduled_between(c+1, j)) &&
+                     !(j == c+1 && c == current_set.back() && graph->nodes[c]->op == GGML_OP_MUL_MAT && graph->nodes[j]->op == GGML_OP_ADD) &&
+                     !(j == c+1 && c == current_set.back() && graph->nodes[c]->op == GGML_OP_MUL_MAT_ID && graph->nodes[j]->op == GGML_OP_ADD_ID) &&
+                     !(j == c+1 && c == current_set.back() && graph->nodes[c]->op == GGML_OP_MUL_MAT_ID && graph->nodes[j]->op == GGML_OP_MUL) &&
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/rms_norm.comp b/ggml/src/ggml-vulkan/vulkan-shaders/rms_norm.comp
+index b73fdeca4..05d2cc4c8 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/rms_norm.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/rms_norm.comp
+@@ -182,7 +182,10 @@ void rms_norm(uint num_iters) {
+                     if (col >= ncols) {
+                         continue;
+                     }
+-                    data_d[d_offset + col] = FLOAT_TO_D(scale * FLOAT_TYPE(A_TO_FLOAT(data_a[a_offset + col])));
++                    const FLOAT_TYPE value = scale * FLOAT_TYPE(A_TO_FLOAT(data_a[a_offset + col]));
++                    // RMS_NORM + SCALE: param2 is the scale factor, 0 when there is no scale op.
++                    // (scale * x) * param2 rounds as SCALE does on the stored value
++                    data_d[d_offset + col] = FLOAT_TO_D(p.param2 != 0.0f ? value * FLOAT_TYPE(p.param2) : value);
+                 }
+             }
+ #endif
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/unary.comp b/ggml/src/ggml-vulkan/vulkan-shaders/unary.comp
+index 425026e72..be512dac1 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/unary.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/unary.comp
+@@ -203,6 +203,11 @@ void main() {
+     const uint a_idx = get_aoffset() + src0_idx(idx);
+     const uint d_idx = get_doffset() + dst_idx(idx);
+ 
++#if defined(UNARY_PRE_SCALE)
++    // the same expression as scale.comp, so the fused result matches SCALE then OP bit for bit
++    data_d[d_idx] = FLOAT_TO_D(OP(A_TO_FLOAT(data_a[a_idx]) * p.param1 + p.param2));
++#else
+     data_d[d_idx] = FLOAT_TO_D(OP(A_TO_FLOAT(data_a[a_idx])));
+ #endif
++#endif
+ }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index e9833e9fc..363ca8e5c 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -1063,6 +1063,8 @@ void process_shaders() {
+     string_to_spv("fill_f16",       "fill.comp",        {{"D_TYPE", "float16_t"},   {"FLOAT_TYPE", "float"}});
+     string_to_spv("sleep",          "sleep.comp",       {});
+ 
++    // SCALE + SILU fusion: x*param1 + param2 (as scale.comp), then silu
++    string_to_spv("silu_scale_f32", "unary.comp",       {{"A_TYPE", "float"}, {"D_TYPE", "float"}, {"OP", "op_silu"}, {"UNARY_PRE_SCALE", "1"}});
+     string_to_spv("silu_back_f32",  "silu_back.comp",   {{"A_TYPE", "float"}, {"B_TYPE", "float"}, {"D_TYPE", "float"}});
+ 
+     string_to_spv("soft_max_f32", "soft_max.comp", merge_maps(base_dict, {{"A_TYPE", "float"}, {"B_TYPE", "float"}, {"D_TYPE", "float"}}));
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 527c2d3f5..290dfe72b 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -1259,23 +1259,11 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_ffn(ggml_tensor * cur, co
+         return cur;
+     }
+ 
+-    ggml_tensor * moe_out =
+-        build_moe_ffn(cur,
+-            model.layers[il].ffn_gate_inp,
+-            model.layers[il].ffn_up_exps,
+-            model.layers[il].ffn_gate_exps,
+-            model.layers[il].ffn_down_exps,
+-            nullptr,
+-            n_expert, n_expert_used,
+-            LLM_FFN_SILU, true,
+-            hparams.expert_weights_scale,
+-            LLAMA_EXPERT_GATING_FUNC_TYPE_SOFTMAX, il,
+-            nullptr, model.layers[il].ffn_gate_up_exps);
+-    cb(moe_out, "ffn_moe_out", il);
+-
+-    // shared experts, as in the Qwen3Next reference
++    // shared experts first, as in the Qwen3Next reference: built before the routed experts, their final add
++    // directly follows the routed-expert adds, so backends can fuse all of them (Vulkan MULTI_ADD)
++    ggml_tensor * ffn_shexp = nullptr;
+     if (model.layers[il].ffn_up_shexp != nullptr) {
+-        ggml_tensor * ffn_shexp =
++        ffn_shexp =
+             build_ffn(cur,
+                 model.layers[il].ffn_up_shexp, NULL,
+                 model.layers[il].ffn_gate_shexp, NULL,
+@@ -1293,7 +1281,24 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_ffn(ggml_tensor * cur, co
+ 
+         ffn_shexp = ggml_mul(ctx0, ffn_shexp, shared_gate);
+         cb(ffn_shexp, "ffn_shexp_gated", il);
++        ggml_build_forward_expand(gf, ffn_shexp);
++    }
++
++    ggml_tensor * moe_out =
++        build_moe_ffn(cur,
++            model.layers[il].ffn_gate_inp,
++            model.layers[il].ffn_up_exps,
++            model.layers[il].ffn_gate_exps,
++            model.layers[il].ffn_down_exps,
++            nullptr,
++            n_expert, n_expert_used,
++            LLM_FFN_SILU, true,
++            hparams.expert_weights_scale,
++            LLAMA_EXPERT_GATING_FUNC_TYPE_SOFTMAX, il,
++            nullptr, model.layers[il].ffn_gate_up_exps);
++    cb(moe_out, "ffn_moe_out", il);
+ 
++    if (ffn_shexp != nullptr) {
+         cur = ggml_add(ctx0, moe_out, ffn_shexp);
+         cb(cur, "ffn_out", il);
+     } else {

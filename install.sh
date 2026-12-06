@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Build the patched llama.cpp (Vulkan) and prepare Qwen4-35B-A3B with the fast MTP draft (CodeMTP head + d2t table).
+#
+#   ./install.sh                 # everything: build + download + draft files
+#   SKIP_MODEL=1 ./install.sh    # build only
+#   MODEL_DIR=/data/models ./install.sh
+#
+# Needs: git, cmake, a C++17 compiler, Vulkan headers + loader, glslc (shaderc), python3 with venv, curl.
+# The tool dependencies (gguf-py, numpy) go into a private virtualenv (.venv), not into the system.
+# Disk: ~6 GB for the build, ~40 GB for the downloads, ~1 GB for the draft files.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+LLAMA_DIR="${LLAMA_DIR:-$HERE/llama.cpp}"
+MODEL_DIR="${MODEL_DIR:-$HERE/models}"
+BASE_COMMIT=a274a39   # llama.cpp master, 2026-12-04 (adds "model: qwen4 (#33626)")
+BRANCH=qwen4-vulkan-880m
+
+# Weights, pinned by revision and sha256 (both repos Apache-2.0)
+HF_MAIN=https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_XL
+MAIN1=Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+MAIN1_SHA=c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8
+MAIN2=Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+MAIN2_SHA=419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
+HF_CODEMTP=https://huggingface.co/beanscrack/Qwen4-35B-A3B-NVFP4-GGUF/resolve/ee79bfa87ba481fb09a5ddf50de5a3cccd13192e
+CODEMTP=Qwen4-35B-A3B-MTP-coding-BF16.gguf
+CODEMTP_SHA=aedab74cd9c4bfc5607eedfba530678a018daff1c955d4a904d9a862f9ac833b
+# Draft files built here; the tools write them byte for byte the same (checked against these hashes)
+D2T=qwen4-d2t-64k.gguf
+D2T_SHA=181e144fc6a98fa0d784ab95168e93246e6c97c53138392177cb155d41870847
+SHARD=qwen4-codemtp-blk40-q8_0.gguf
+SHARD_SHA=80da99f74bbfb14aedcd87e540323c017f1a9d06332a26b936c0bf8974e77f46
+
+say() { printf '\n==> %s\n' "$*"; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+say "Checking tools"
+missing=()
+for t in git cmake c++ glslc python3 curl sha256sum; do command -v "$t" >/dev/null || missing+=("$t"); done
+python3 -m venv --help >/dev/null 2>&1 || missing+=("python3-venv")
+if [ ${#missing[@]} -gt 0 ]; then
+  echo "Missing: ${missing[*]}"
+  echo "  Fedora: sudo dnf install git cmake gcc-c++ vulkan-headers vulkan-loader-devel glslc python3 curl"
+  echo "  Ubuntu: sudo apt install git cmake g++ libvulkan-dev glslc python3-venv curl"
+  exit 1
+fi
+command -v vulkaninfo >/dev/null && vulkaninfo --summary 2>/dev/null | grep -E "deviceName|driverName" | head -4 || true
+
+say "Fetching llama.cpp at $BASE_COMMIT"
+if [ ! -d "$LLAMA_DIR/.git" ]; then
+  git clone --filter=blob:none https://github.com/ggml-org/llama.cpp "$LLAMA_DIR"
+fi
+cd "$LLAMA_DIR"
+if git rev-parse -q --verify "refs/heads/$BRANCH" >/dev/null; then
+  echo "Branch $BRANCH already exists: skipping the patch step."
+else
+  git fetch -q origin "$BASE_COMMIT" 2>/dev/null || true
+  git -c advice.detachedHead=false checkout -q "$BASE_COMMIT"
+  git checkout -q -b "$BRANCH"
+  say "Applying $(ls "$HERE"/patches/*.patch | wc -l) patches"
+  git -c user.name=installer -c user.email=installer@localhost am -q --committer-date-is-author-date "$HERE"/patches/*.patch \
+    || { git am --abort; die "a patch did not apply"; }
+fi
+
+say "Building (Vulkan, Release)"
+cmake -S . -B build -DGGML_VULKAN=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=ON -DLLAMA_CURL=OFF >/dev/null
+cmake --build build --target llama-server llama-cli llama-bench -j "$(nproc)"
+
+[ "${SKIP_MODEL:-0}" = 1 ] && { say "Done (SKIP_MODEL=1). Binaries in $LLAMA_DIR/build/bin"; exit 0; }
+
+mkdir -p "$MODEL_DIR"
+verified() {  # verified FILE SHA256: true if FILE exists and matches (cached in FILE.ok)
+  local f="$MODEL_DIR/$1"
+  [ -f "$f.ok" ] && return 0
+  if [ -f "$f" ] && echo "$2  $f" | sha256sum -c --quiet - 2>/dev/null; then touch "$f.ok"; return 0; fi
+  return 1
+}
+fetch() {  # fetch BASE_URL FILE SHA256
+  if verified "$2" "$3"; then echo "$2: present and verified"; return; fi
+  say "Downloading $2"
+  curl -fL -C - --retry 5 -o "$MODEL_DIR/$2" "$1/$2"
+  echo "Verifying sha256 of $2"
+  echo "$3  $MODEL_DIR/$2" | sha256sum -c - && touch "$MODEL_DIR/$2.ok"
+}
+fetch "$HF_MAIN" "$MAIN1" "$MAIN1_SHA"
+fetch "$HF_MAIN" "$MAIN2" "$MAIN2_SHA"
+fetch "$HF_CODEMTP" "$CODEMTP" "$CODEMTP_SHA"
+
+if ! verified "$D2T" "$D2T_SHA" || ! verified "$SHARD" "$SHARD_SHA"; then
+  if [ ! -x "$HERE/.venv/bin/python" ]; then
+    say "Creating a virtualenv for the tools (gguf-py, numpy)"
+    python3 -m venv "$HERE/.venv"
+    "$HERE/.venv/bin/pip" install -q "$LLAMA_DIR/gguf-py"   # gguf + numpy, tqdm, pyyaml, requests
+  fi
+  export GGUF_PY="$LLAMA_DIR/gguf-py" LIBGGML="$LLAMA_DIR/build/bin/libggml-base.so"
+  if ! verified "$D2T" "$D2T_SHA"; then
+    say "Building the draft vocabulary table (d2t, 64K tokens)"
+    "$HERE/.venv/bin/python" -I "$HERE/tools/make_d2t.py" "$MODEL_DIR/$MAIN1" "$HERE/tools/d2t-64k-ids.txt" "$MODEL_DIR/$D2T.tmp"
+    mv "$MODEL_DIR/$D2T.tmp" "$MODEL_DIR/$D2T"
+    verified "$D2T" "$D2T_SHA" || die "$D2T: sha256 differs from the reference build"
+  fi
+  if ! verified "$SHARD" "$SHARD_SHA"; then
+    say "Grafting the CodeMTP draft head (blk.40, Q8_0)"
+    "$HERE/.venv/bin/python" -I "$HERE/tools/codemtp_shard.py" "$MODEL_DIR/$MAIN1" "$MODEL_DIR/$CODEMTP" "$MODEL_DIR/$SHARD.tmp" >/dev/null
+    mv "$MODEL_DIR/$SHARD.tmp" "$MODEL_DIR/$SHARD"
+    verified "$SHARD" "$SHARD_SHA" || die "$SHARD: sha256 differs from the reference build"
+  fi
+fi
+[ "${KEEP_CODEMTP:-1}" = 0 ] && rm -f "$MODEL_DIR/$CODEMTP" "$MODEL_DIR/$CODEMTP.ok"
+
+say "Done. Start the server with: $HERE/serve.sh"

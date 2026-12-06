@@ -1,0 +1,408 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <129730697+enruben@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 23:46:42 +0100
+Subject: [PATCH 03/16] vulkan : fuse the GATED_DELTA_NET state store into the
+ recurrent cache
+
+GATED_DELTA_NET followed by the CPY of its state into the cache: a
+GDN_CACHE shader variant writes the state straight to the cache view and
+the CPY is elided, as in ggml_cuda_try_gdn_cache_fusion. Single state
+(K == 1), scalar kernel only. The graph optimizer keeps the pattern
+adjacent. The input state may be the same cache rows; each thread reads
+its elements before it writes them.
+
+Assisted-by: Claude Opus 5.5
+---
+ .../ggml-vulkan/ggml-vulkan-push-constants.h  |   7 +
+ ggml/src/ggml-vulkan/ggml-vulkan-types.h      |   7 +
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          | 161 +++++++++++++++++-
+ .../vulkan-shaders/gated_delta_net.comp       |  14 +-
+ .../vulkan-shaders/vulkan-shaders-gen.cpp     |   4 +
+ 5 files changed, 185 insertions(+), 8 deletions(-)
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+index d3d2d0dba..357bcfe67 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+@@ -821,6 +821,13 @@ struct vk_op_gated_delta_net_push_constants {
+     uint32_t spg1, spg2, spg3;
+ };
+ 
++// gated_delta_net_cache pipelines: the state goes to the recurrent cache
++struct vk_op_gated_delta_net_cache_push_constants {
++    vk_op_gated_delta_net_push_constants gdn;
++    uint32_t cache_seq_stride; // floats between the cache rows of two seqs
++};
++static_assert(sizeof(vk_op_gated_delta_net_cache_push_constants) == sizeof(vk_op_gated_delta_net_push_constants) + sizeof(uint32_t));
++
+ struct vk_op_ssm_scan_push_constants {
+     uint32_t nb02, nb03, nb12, nb13;
+     uint32_t nb21, nb22, nb31;
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index be7d5bfba..5435ef501 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -606,6 +606,9 @@ static constexpr std::initializer_list<ggml_op> rms_norm_view_set_rows_pattern {
+ static constexpr std::initializer_list<ggml_op> rope_view_set_rows_pattern { GGML_OP_ROPE, GGML_OP_VIEW, GGML_OP_SET_ROWS };
+ 
+ // scale_out*sigmoid(scale_in*x) as the hc_post weights (qwen4exp hc_combine)
++// GATED_DELTA_NET + the CPY of its state into the recurrent cache: the kernel stores the state and the CPY is elided
++static constexpr std::initializer_list<ggml_op> gdn_cache_cpy_pattern { GGML_OP_GATED_DELTA_NET, GGML_OP_VIEW, GGML_OP_VIEW, GGML_OP_CPY };
++
+ static constexpr std::initializer_list<ggml_op> hc_post_gate_pattern { GGML_OP_SCALE, GGML_OP_UNARY, GGML_OP_SCALE, GGML_OP_DSV4_HC_POST };
+ 
+ static constexpr std::initializer_list<std::array<int, 3>> hc_post_gate_edges {
+@@ -1043,6 +1046,8 @@ struct vk_device_struct {
+     vk_pipeline pipeline_lightning_indexer_f32[GGML_TYPE_COUNT];
+     // [size_idx][kda][replay] where size_idx: 0=d16, 1=d32, 2=d64, 3=d128
+     vk_pipeline pipeline_gated_delta_net[4][2][2];
++    // the same with the state store going to the recurrent cache (binding 11)
++    vk_pipeline pipeline_gated_delta_net_cache[4][2][2];
+     vk_pipeline pipeline_gated_delta_net_cm[2];
+     vk_pipeline pipeline_gated_delta_net_cm_v32[2];
+     vk_pipeline pipeline_gated_delta_net_cm_v128[2];
+@@ -1409,6 +1414,8 @@ struct ggml_backend_vk_context {
+     // QSA indexer gather+add+top_k fused into one radix-select
+     bool fused_topk_qsa {};
+     bool fused_hc_post_gate {};
++    // cache view that the fused GATED_DELTA_NET writes its state into (nullptr = not fused)
++    const ggml_tensor * fused_gdn_cache_view {};
+     rms_norm_mode fused_rms_norm_mode {RMS_NORM_COUNT};
+ 
+     // for GGML_VK_PERF_LOGGER
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index f0b5442b4..48666e450 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -4427,17 +4427,24 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             const bool use_clustered_reduce = device->subgroup_arithmetic && device->subgroup_clustered && need_partial_subgroup_reduce;
+             const bool use_subgroup_reduce = device->subgroup_arithmetic && !need_partial_subgroup_reduce;
+             const bool use_subgroup_ops = use_clustered_reduce || use_subgroup_reduce;
+-            size_t gdn_len;
++            size_t gdn_len, gdn_cache_len;
+             const void * gdn_data;
++            const void * gdn_cache_data;
+             if (use_clustered_reduce) {
+                 gdn_len = gated_delta_net_f32_len;
+                 gdn_data = (const void *)gated_delta_net_f32_data;
++                gdn_cache_len = gated_delta_net_cache_f32_len;
++                gdn_cache_data = (const void *)gated_delta_net_cache_f32_data;
+             } else if (use_subgroup_reduce) {
+                 gdn_len = gated_delta_net_f32_nocluster_len;
+                 gdn_data = (const void *)gated_delta_net_f32_nocluster_data;
++                gdn_cache_len = gated_delta_net_cache_f32_nocluster_len;
++                gdn_cache_data = (const void *)gated_delta_net_cache_f32_nocluster_data;
+             } else {
+                 gdn_len = gated_delta_net_f32_shmem_len;
+                 gdn_data = (const void *)gated_delta_net_f32_shmem_data;
++                gdn_cache_len = gated_delta_net_cache_f32_shmem_len;
++                gdn_cache_data = (const void *)gated_delta_net_cache_f32_shmem_data;
+             }
+ 
+             const uint32_t cols_per_wg = gdn_subgroup_size / lanes_per_column;
+@@ -4449,6 +4456,10 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+                     ggml_vk_create_pipeline(device, device->pipeline_gated_delta_net[si][kda][rep],
+                         name.c_str(), gdn_len, gdn_data, "main", 11, sizeof(vk_op_gated_delta_net_push_constants),
+                         wg_denoms, {S_V, kda, gdn_subgroup_size, lanes_per_column, uint32_t(gdn_packed_rows), rep}, 1, true, use_subgroup_ops, gdn_subgroup_size);
++                    const std::string cache_name = std::string("gated_delta_net_cache") + (name.c_str() + strlen("gated_delta_net"));
++                    ggml_vk_create_pipeline(device, device->pipeline_gated_delta_net_cache[si][kda][rep],
++                        cache_name.c_str(), gdn_cache_len, gdn_cache_data, "main", 12, sizeof(vk_op_gated_delta_net_cache_push_constants),
++                        wg_denoms, {S_V, kda, gdn_subgroup_size, lanes_per_column, uint32_t(gdn_packed_rows), rep}, 1, true, use_subgroup_ops, gdn_subgroup_size);
+                 }
+             }
+         }
+@@ -12189,6 +12200,20 @@ void ggml_vk_lightning_indexer(ggml_backend_vk_context * ctx, vk_context& subctx
+         pc, {n_tiles_kv, n_tiles_t, n_streams});
+ }
+ 
++// true when the chunked coopmat GDN runs this op (it has no cache-store variant)
++static bool ggml_vk_gdn_use_cm(const ggml_backend_vk_context * ctx, const ggml_tensor * dst) {
++    const bool replay = dst->src[6] != nullptr;
++    const bool keep = replay && ggml_get_op_params_i32(dst, 2) != 0;
++    const uint32_t S_v = (uint32_t)dst->src[2]->ne[0];
++    const uint32_t n_tokens = (uint32_t)dst->src[2]->ne[2];
++    const uint32_t K = (uint32_t)ggml_get_op_params_i32(dst, 0);
++    const bool have_cm = ctx->device->pipeline_gated_delta_net_cm[replay] || ctx->device->pipeline_gated_delta_net_cm_v32[replay] ||
++        ctx->device->pipeline_gated_delta_net_cm_v128[replay];
++    // RDNA3: the scan is faster below ~4k tokens
++    const uint32_t cm_min_tokens = ctx->device->architecture == AMD_RDNA3 ? 4096u : 64u;
++    return have_cm && dst->src[3]->ne[0] == 1 && S_v == 128 && dst->src[0]->ne[0] == 128 && K == 1 && n_tokens >= cm_min_tokens && !keep;
++}
++
+ void ggml_vk_gated_delta_net(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_tensor * dst) {
+     const ggml_tensor * src_q     = dst->src[0];
+     const ggml_tensor * src_k     = dst->src[1];
+@@ -12214,10 +12239,8 @@ void ggml_vk_gated_delta_net(ggml_backend_vk_context * ctx, vk_context& subctx,
+     const vk_pipeline & cm_v32 = ctx->device->pipeline_gated_delta_net_cm_v32[replay];
+     const vk_pipeline & cm_v128 = ctx->device->pipeline_gated_delta_net_cm_v128[replay];
+     const bool rdna3 = ctx->device->architecture == AMD_RDNA3;
+-    // RDNA3: the scan is faster below ~4k tokens
+-    const uint32_t cm_min_tokens = rdna3 ? 4096u : 64u;
+-    const bool use_cm = (cm || cm_v32 || cm_v128) &&
+-        src_g->ne[0] == 1 && S_v == 128 && dst->src[0]->ne[0] == 128 && K == 1 && n_tokens >= cm_min_tokens && !keep;
++    const bool use_cm = ggml_vk_gdn_use_cm(ctx, dst);
++    GGML_UNUSED(keep);
+ 
+     const bool use_cm2 = use_cm && ctx->device->coopmat2;
+     const bool have_v64 = cm != nullptr;
+@@ -12247,6 +12270,16 @@ void ggml_vk_gated_delta_net(ggml_backend_vk_context * ctx, vk_context& subctx,
+                    : ggml_vk_op_get_pipeline(ctx, dst->src[0], dst->src[1], dst->src[2], dst, dst->op));
+     GGML_ASSERT(pipeline != nullptr);
+ 
++    // fused with the state CPY: the cache variant stores the state into the cache view
++    const ggml_tensor * cache_view = ctx->fused_gdn_cache_view;
++    if (cache_view != nullptr) {
++        GGML_ASSERT(!use_cm);
++        const uint32_t si = S_v == 16 ? 0 : S_v == 32 ? 1 : S_v == 64 ? 2 : 3;
++        const uint32_t kda = (src_g->ne[0] == (int64_t) S_v) ? 1 : 0;
++        GGML_ASSERT(pipeline == ctx->device->pipeline_gated_delta_net[si][kda][replay]);
++        pipeline = ctx->device->pipeline_gated_delta_net_cache[si][kda][replay];
++    }
++
+     ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
+ 
+     vk_subbuffer dst_buf = ggml_vk_tensor_subbuffer(ctx, dst);
+@@ -12330,6 +12363,12 @@ void ggml_vk_gated_delta_net(ggml_backend_vk_context * ctx, vk_context& subctx,
+         ggml_vk_dispatch_pipeline(ctx, subctx, pipeline,
+             {src_buf[0], src_buf[1], src_buf[2], src_buf[3], src_buf[4], src_buf[5], dst_buf},
+             pc, groups);
++    } else if (cache_view != nullptr) {
++        const vk_op_gated_delta_net_cache_push_constants pc_cache = { pc, (uint32_t)(cache_view->nb[1] / sizeof(float)) };
++        ggml_vk_dispatch_pipeline(ctx, subctx, pipeline,
++            {src_buf[0], src_buf[1], src_buf[2], src_buf[3], src_buf[4], src_buf[5], dst_buf,
++             src_buf[6], src_buf[7], src_buf[8], src_buf[9], ggml_vk_tensor_subbuffer(ctx, cache_view)},
++            pc_cache, groups);
+     } else {
+         ggml_vk_dispatch_pipeline(ctx, subctx, pipeline,
+             {src_buf[0], src_buf[1], src_buf[2], src_buf[3], src_buf[4], src_buf[5], dst_buf,
+@@ -15653,6 +15692,68 @@ static bool ggml_vk_can_fuse_unary_mul_pair(const struct ggml_cgraph * cgraph, i
+            ggml_vk_can_fuse_unary_mul(cgraph, node_idx, node_idx + 1);
+ }
+ 
++// GATED_DELTA_NET + VIEW + VIEW + CPY: the kernel stores the state into the cache view and the CPY is elided
++// (as ggml_cuda_try_gdn_cache_fusion). Only the single-state case (K == 1) of the scalar kernel.
++static const ggml_tensor * ggml_vk_can_fuse_gdn_cache(const ggml_backend_vk_context * ctx, const struct ggml_cgraph * cgraph, int node_idx) {
++    // the gdn output (attention) and the cache view are read outside the pattern; the state view must feed only the cpy
++    if (!ggml_can_fuse_subgraph(cgraph, node_idx, gdn_cache_cpy_pattern, { node_idx, node_idx + 2, node_idx + 3 })) {
++        return nullptr;
++    }
++    const ggml_tensor * gdn   = cgraph->nodes[node_idx];
++    const ggml_tensor * v_src = cgraph->nodes[node_idx + 1];
++    const ggml_tensor * v_dst = cgraph->nodes[node_idx + 2];
++    const ggml_tensor * cpy   = cgraph->nodes[node_idx + 3];
++    // the kernel skips the state tail, so the gdn output must not be a graph output
++    if (gdn->type != GGML_TYPE_F32 || (gdn->flags & GGML_TENSOR_FLAG_OUTPUT) || (cpy->flags & GGML_TENSOR_FLAG_OUTPUT) ||
++        cpy->src[0] != v_src || cpy->src[1] != v_dst || ggml_get_op_params_i32(gdn, 0) != 1 || ggml_vk_gdn_use_cm(ctx, gdn)) {
++        return nullptr;
++    }
++
++    const ggml_tensor * src_v    = gdn->src[2];
++    const int64_t       S_v      = src_v->ne[0];
++    const int64_t       H        = src_v->ne[1];
++    const int64_t       n_tokens = src_v->ne[2];
++    const int64_t       n_seqs   = src_v->ne[3];
++    const int64_t       D        = S_v * S_v * H;
++    if (S_v != 16 && S_v != 32 && S_v != 64 && S_v != 128) {
++        return nullptr;
++    }
++
++    // src must be this gdn's state tail (contiguous, right after the attention output)
++    const size_t tail_off = ggml_row_size(GGML_TYPE_F32, S_v * H * n_tokens * n_seqs);
++    if (v_src->view_src != gdn || v_src->view_offs != tail_off || !ggml_is_contiguous(v_src) || ggml_nelements(v_src) != D * n_seqs) {
++        return nullptr;
++    }
++
++    // the fused kernel does not write the state tail: other readers of the gdn output must use views that end before it
++    for (int i = node_idx + 1; i < cgraph->n_nodes; ++i) {
++        const ggml_tensor * n = cgraph->nodes[i];
++        if (n == v_src) {
++            continue;
++        }
++        if (n->view_src == gdn && n->view_offs + ggml_nbytes(n) > tail_off) {
++            return nullptr;
++        }
++        for (int s = 0; s < GGML_MAX_SRC; ++s) {
++            if (n->src[s] == gdn && n->view_src != gdn) {
++                return nullptr;
++            }
++        }
++    }
++
++    // dst is the [D, n_seqs] cache view, rows contiguous
++    if (v_dst->view_src == nullptr || v_dst->buffer == nullptr || v_dst->type != GGML_TYPE_F32 ||
++        v_dst->ne[0] != D || v_dst->ne[1] != n_seqs || v_dst->ne[2] != 1 || v_dst->ne[3] != 1 ||
++        v_dst->nb[0] != ggml_type_size(GGML_TYPE_F32) || v_dst->nb[1] % sizeof(float) != 0) {
++        return nullptr;
++    }
++    // the cache view is bound as its own descriptor: its offset must be a valid descriptor offset
++    if (ggml_vk_tensor_buffer_offset(ctx, v_dst) % ctx->device->properties.limits.minStorageBufferOffsetAlignment != 0) {
++        return nullptr;
++    }
++    return v_dst;
++}
++
+ static bool ggml_vk_can_fuse_hc_post_gate(const struct ggml_cgraph * cgraph, int node_idx) {
+     const ggml_tensor * scale_in  = cgraph->nodes[node_idx];
+     const ggml_tensor * sigmoid   = cgraph->nodes[node_idx + 1];
+@@ -16565,6 +16666,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+         ctx->fused_topk_qsa = false;
+         ctx->fused_hc_post_gate = false;
+         ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
++        ctx->fused_gdn_cache_view = nullptr;
+         const char *fusion_string {};
+         if (!ctx->device->disable_fusion) {
+             uint32_t num_adds = ggml_vk_fuse_multi_add(ctx, cgraph, i);
+@@ -16627,6 +16729,15 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 ctx->fused_hc_post_gate = true;
+                 fusion_string = "HC_POST_GATE";
+                 std::fill_n(op_srcs_fused_elementwise, ctx->num_additional_fused_ops + 1, false);
++            } else if (const ggml_tensor * gdn_cache_view = ggml_vk_can_fuse_gdn_cache(ctx, cgraph, i)) {
++                ctx->num_additional_fused_ops = gdn_cache_cpy_pattern.size() - 1;
++                ctx->fused_gdn_cache_view = gdn_cache_view;
++                // the gdn itself still writes the attention output that later nodes read
++                ctx->fused_ops_write_mask |= 1 << 0;
++                fusion_string = "GDN_CACHE_CPY";
++                std::fill_n(op_srcs_fused_elementwise, ctx->num_additional_fused_ops + 1, false);
++                // the input state may be the same cache rows: each thread reads its state elements before it writes them
++                op_srcs_fused_elementwise[0] = true;
+             } else if (ggml_vk_can_fuse(ctx, cgraph, i, rms_norm_mul_add_mul_pattern)) {
+                 ctx->num_additional_fused_ops = 3;
+                 ctx->fused_rms_norm_mode = RMS_NORM_MUL_ADD_MUL;
+@@ -16807,6 +16918,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 ctx->fused_topk_qsa = false;
+                 ctx->fused_hc_post_gate = false;
+                 ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
++                ctx->fused_gdn_cache_view = nullptr;
+                 fusion_string = nullptr;
+             }
+         }
+@@ -17078,8 +17190,40 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+             continue;
+         }
+ 
++        // keep a GDN cache-CPY pattern adjacent: its views and CPY go right behind the GDN
++        // (the cache view reads only a leaf and would move ahead otherwise)
++        auto const &in_gdn_cache_pattern_interior = [&](int n) -> bool {
++            if (ctx->device->disable_fusion) {
++                return false;
++            }
++            for (int o = 1; o < (int) gdn_cache_cpy_pattern.size(); ++o) {
++                if (n - o >= 0 && match_pattern(gdn_cache_cpy_pattern, n - o)) {
++                    return true;
++                }
++            }
++            return false;
++        };
++        auto const &pull_gdn_cache_pattern = [&](std::vector<int> &set, int head) {
++            if (ctx->device->disable_fusion || !match_pattern(gdn_cache_cpy_pattern, head)) {
++                return;
++            }
++            // the pulled nodes skip the scan below: no earlier unscheduled node may touch their inputs or the cache
++            for (int o = 1; o < (int) gdn_cache_cpy_pattern.size(); ++o) {
++                for (int c = first_unused; c < head; ++c) {
++                    if (!used[c] && ggml_nelements(graph->nodes[c]) > 0 && is_src_of(graph->nodes[head + o], graph->nodes[c])) {
++                        return;
++                    }
++                }
++            }
++            for (int o = 1; o < (int) gdn_cache_cpy_pattern.size(); ++o) {
++                set.push_back(head + o);
++                used[head + o] = true;
++            }
++        };
++
+         // First, grab the next unused node.
+         current_set.push_back(first_unused);
++        pull_gdn_cache_pattern(current_set, first_unused);
+ 
+         // Loop through the next N nodes. Grab any that don't depend on other nodes that
+         // haven't already been run. Nodes that have already been run have used[i] set
+@@ -17117,7 +17261,8 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+                 match_pattern(rms_norm_mul_rope_view_set_rows_pattern, j) ||
+                 match_pattern(rms_norm_view_set_rows_pattern, j) ||
+                 match_pattern(rope_view_set_rows_pattern, j) ||
+-                match_pattern(hc_post_gate_pattern, j)) {
++                match_pattern(hc_post_gate_pattern, j) ||
++                in_gdn_cache_pattern_interior(j)) {
+                 continue;
+             }
+             bool ok = true;
+@@ -17138,6 +17283,7 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+             }
+             if (ok) {
+                 current_set.push_back(j);
++                pull_gdn_cache_pattern(current_set, j);
+ 
+                 int rope_idx = j;
+ 
+@@ -17271,6 +17417,9 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+                 if (!is_empty(graph->nodes[j])) {
+                     continue;
+                 }
++                if (in_gdn_cache_pattern_interior(j)) {
++                    continue;
++                }
+                 bool ok = true;
+                 for (int c = first_unused; c < j; ++c) {
+                     bool c_in_current_set = std::find(current_set.begin(), current_set.end(), c) != current_set.end();
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/gated_delta_net.comp b/ggml/src/ggml-vulkan/vulkan-shaders/gated_delta_net.comp
+index 75c32a067..c9bd2f788 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/gated_delta_net.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/gated_delta_net.comp
+@@ -47,6 +47,9 @@ layout(push_constant) uniform Parameters {
+     uint spk1, spk2, spk3;
+     uint spv1, spv2, spv3;
+     uint spg1, spg2, spg3;
++#ifdef GDN_CACHE
++    uint cache_seq_stride;
++#endif
+ };
+ 
+ layout(binding = 0) readonly  buffer QBuf     { FLOAT_TYPE data_q[];     };
+@@ -62,6 +65,13 @@ layout(binding = 7)  readonly buffer PKBuf    { FLOAT_TYPE data_pk[];    };
+ layout(binding = 8)  readonly buffer PVBuf    { FLOAT_TYPE data_pv[];    };
+ layout(binding = 9)  readonly buffer PGBBuf   { FLOAT_TYPE data_pgb[];   };
+ layout(binding = 10) readonly buffer NRepBuf  { int        data_n_rep[]; };
++#ifdef GDN_CACHE
++// the recurrent-cache rows that the state CPY would write (the CPY is fused away)
++layout(binding = 11) writeonly buffer CacheBuf { FLOAT_TYPE data_cache[]; };
++#define STORE_STATE(i, x) data_cache[seq_id * cache_seq_stride + head_id * state_size + (i)] = (x)
++#else
++#define STORE_STATE(i, x) data_dst[s_off + state_out_base + (i)] = (x)
++#endif
+ 
+ #if !USE_SUBGROUP_ADD && !USE_SUBGROUP_CLUSTERED
+ shared FLOAT_TYPE temp[SUBGROUP_SIZE];
+@@ -178,7 +188,7 @@ void main() {
+ 
+         if (keep != 0) {
+             [[unroll]] for (uint r = 0; r < ROWS_PER_LANE; r++) {
+-                data_dst[s_off + state_out_base + col * S_V + row_index(r, lane)] = s_shard[r];
++                STORE_STATE(col * S_V + row_index(r, lane), s_shard[r]);
+             }
+         }
+     }
+@@ -254,7 +264,7 @@ void main() {
+     // replay with keep: the state output is the state after the replay
+     if (K == 1u && !(REPLAY != 0 && keep != 0)) {
+         [[unroll]] for (uint r = 0; r < ROWS_PER_LANE; r++) {
+-            data_dst[s_off + state_out_base + col * S_V + row_index(r, lane)] = s_shard[r];
++            STORE_STATE(col * S_V + row_index(r, lane), s_shard[r]);
+         }
+     }
+ }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index a905b7c87..e9833e9fc 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -1164,6 +1164,10 @@ void process_shaders() {
+     string_to_spv("gated_delta_net_f32", "gated_delta_net.comp", merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"USE_SUBGROUP_ADD", "1"}, {"USE_SUBGROUP_CLUSTERED", "1"}}));
+     string_to_spv("gated_delta_net_f32_nocluster", "gated_delta_net.comp", merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"USE_SUBGROUP_ADD", "1"}, {"USE_SUBGROUP_CLUSTERED", "0"}}));
+     string_to_spv("gated_delta_net_f32_shmem", "gated_delta_net.comp", merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"USE_SUBGROUP_ADD", "0"}, {"USE_SUBGROUP_CLUSTERED", "0"}}));
++    // the state store goes straight into the recurrent cache (binding 11)
++    string_to_spv("gated_delta_net_cache_f32", "gated_delta_net.comp", merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"USE_SUBGROUP_ADD", "1"}, {"USE_SUBGROUP_CLUSTERED", "1"}, {"GDN_CACHE", "1"}}));
++    string_to_spv("gated_delta_net_cache_f32_nocluster", "gated_delta_net.comp", merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"USE_SUBGROUP_ADD", "1"}, {"USE_SUBGROUP_CLUSTERED", "0"}, {"GDN_CACHE", "1"}}));
++    string_to_spv("gated_delta_net_cache_f32_shmem", "gated_delta_net.comp", merge_maps(base_dict, {{"FLOAT_TYPE", "float"}, {"USE_SUBGROUP_ADD", "0"}, {"USE_SUBGROUP_CLUSTERED", "0"}, {"GDN_CACHE", "1"}}));
+ 
+ #if defined(GGML_VULKAN_BFLOAT16_GLSLC_SUPPORT) && defined(GGML_VULKAN_COOPMAT2_GLSLC_SUPPORT)
+     string_to_spv("gated_delta_net_f32", "gated_delta_net_cm2.comp", base_dict, true, false, true);

@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?=
+ <129730697+enruben@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 21:22:05 +0100
+Subject: [PATCH 12/16] llama : let a shard with shard.override_tensors = true
+ replace model tensors
+
+A retrained MTP head (blk.40 of Qwen4) can be loaded from a small extra shard
+(--shard) without rewriting the model shards.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/llama-model-loader.cpp | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
+index ca75d5830..c2be5c0a9 100644
+--- a/src/llama-model-loader.cpp
++++ b/src/llama-model-loader.cpp
+@@ -702,8 +702,11 @@ llama_model_loader::llama_model_loader(
+                 }
+                 n_backbone_tensors += gguf_get_n_tensors(ctx_gguf.get());
+             } else {
+-                // an external PLE table replaces the one in the model, if any
+-                allow_override_tensor = is_ple_only(ctx_gguf.get());
++                // an external PLE table replaces the one in the model, if any; a shard with the bool key
++                // shard.override_tensors = true may replace any model tensor (e.g. a retrained MTP head)
++                const int kov = gguf_find_key(ctx_gguf.get(), "shard.override_tensors");
++                allow_override_tensor = is_ple_only(ctx_gguf.get()) ||
++                    (kov >= 0 && gguf_get_kv_type(ctx_gguf.get(), kov) == GGUF_TYPE_BOOL && gguf_get_val_bool(ctx_gguf.get(), kov));
+                 const bool numbered = gguf_find_key(ctx_gguf.get(), kv_split_no.c_str()) >= 0 ||
+                     gguf_find_key(ctx_gguf.get(), llm_kv(LLM_KV_SPLIT_COUNT).c_str()) >= 0 ||
+                     gguf_find_key(ctx_gguf.get(), llm_kv(LLM_KV_SPLIT_TENSORS_COUNT).c_str()) >= 0;
