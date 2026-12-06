@@ -1,0 +1,161 @@
+q4-cmtp2-pf35-mmap-decprof: 400 tokens en 16358 ms (24.39 tok/s con logger) | draft_n 386 aceptados 191 | GPU 14825 ms (37.06 ms/token)
+== objetivo n=3: 178 grafos, 11103 ms, 62.38 ms/grafo, 27.76 ms/token
+     9.998 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=3 k=2048
+     6.531 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=3
+     6.316 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=3
+     5.315 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=3
+     5.159 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=3 k=2048
+     4.551 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=3 k=4096
+     4.515 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=3
+     2.725 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=3 k=8192
+     2.718 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=3 k=256
+     2.228 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=3 k=2048
+     1.933 ms/grafo  GDN_CACHE_CPY GATED_DELTA_NET
+     1.654 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=3 k=2048
+     1.096 ms/grafo  MUL_MAT_VEC f32 m=256 n=3 k=2048
+     0.723 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=3 k=512
+     0.677 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE
+== objetivo n=2: 30 grafos, 1610 ms, 53.68 ms/grafo, 4.03 ms/token
+     9.896 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=2 k=2048
+     5.096 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=2 k=2048
+     4.674 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=2
+     4.522 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=2 k=4096
+     4.437 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=2
+     3.711 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=2
+     2.630 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=2 k=256
+     2.623 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=2 k=8192
+     2.313 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=2
+     2.202 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=2 k=2048
+     1.874 ms/grafo  GDN_CACHE_CPY GATED_DELTA_NET
+     1.621 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=2 k=2048
+     1.091 ms/grafo  MUL_MAT_VEC f32 m=256 n=2 k=2048
+     0.710 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=2 k=512
+     0.578 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE
+== mtp n=1: 416 grafos, 1208 ms, 2.90 ms/grafo, 3.02 ms/token
+     1.359 ms/grafo  MUL_MAT_VEC q6_K m=65536 n=1 k=2048
+     0.227 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=2048
+     0.225 ms/grafo  MUL_MAT_ID_VEC q8_0 m=512 n=8 k=2048 n_expert=256
+     0.124 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=4096
+     0.115 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q8_0 m=2048 n=8 k=512 n_expert=256
+     0.113 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=1 k=4096
+     0.102 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=256
+     0.071 ms/grafo  TOP_K K=10 (248320,1,1,1)
+     0.066 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=1 k=2048
+     0.062 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=1 k=8192
+     0.050 ms/grafo  PAD
+     0.031 ms/grafo  MUL_MAT_VEC q8_0 m=256 n=1 k=8192
+     0.030 ms/grafo  SET_ROWS
+     0.029 ms/grafo  MUL_MAT_VEC bf16 m=512 n=1 k=2048
+     0.028 ms/grafo  MUL_MAT_VEC f32 m=256 n=1 k=2048
+== mtp n=12: 178 grafos, 390 ms, 2.19 ms/grafo, 0.97 ms/token
+     0.691 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=3
+     0.341 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=3
+     0.249 ms/grafo  MUL_MAT q8_0 m=2048 n=12 k=4096
+     0.227 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=3 k=2048
+     0.115 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=3 k=4096
+     0.076 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=3 k=256
+     0.069 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=3 k=8192
+     0.066 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=3 k=2048
+     0.037 ms/grafo  MUL_MAT_VEC bf16 m=512 n=3 k=2048
+     0.028 ms/grafo  MUL_MAT_VEC f32 m=256 n=3 k=2048
+     0.026 ms/grafo  FLASH_ATTN_EXT
+     0.023 ms/grafo  RMS_NORM_MUL RMS_NORM(8192,3,1,1)
+     0.020 ms/grafo  CONCAT
+     0.019 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=3 k=512
+     0.019 ms/grafo  LIGHTNING_INDEXER
+== objetivo n=?: 2 grafos, 368 ms, 184.18 ms/grafo, 0.92 ms/token
+    23.792 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=30
+    18.807 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=30
+    17.225 ms/grafo  MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=30
+    16.228 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=13
+    10.660 ms/grafo  MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=30
+    10.371 ms/grafo  MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=13
+    10.262 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=13
+     7.334 ms/grafo  MUL_MAT q8_0 m=12288 n=13 k=2048
+     7.019 ms/grafo  MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=13
+     6.741 ms/grafo  MUL_MAT q8_0 m=12288 n=30 k=2048
+     3.308 ms/grafo  MUL_MAT q8_0 m=2048 n=13 k=4096
+     3.190 ms/grafo  MUL_MAT q8_0 m=2048 n=30 k=4096
+     3.183 ms/grafo  MUL_MAT q8_0 m=260 n=30 k=8192
+     3.135 ms/grafo  GDN_CACHE_CPY GATED_DELTA_NET
+     2.908 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE
+== objetivo n=1: 1 grafos, 73 ms, 73.23 ms/grafo, 0.18 ms/token
+    10.442 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=4 k=2048
+     9.239 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=4
+     8.669 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=4
+     8.288 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=4
+     6.260 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=4
+     4.967 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=1 k=2048
+     4.594 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=4096
+     2.917 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=4 k=8192
+     2.830 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=256
+     2.270 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=2048
+     1.847 ms/grafo  GDN_CACHE_CPY GATED_DELTA_NET
+     1.724 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=4 k=2048
+     1.099 ms/grafo  MUL_MAT_VEC f32 m=256 n=4 k=2048
+     0.785 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE
+     0.736 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=512
+== mtp n=2: 30 grafos, 55 ms, 1.84 ms/grafo, 0.14 ms/token
+     0.464 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=2
+     0.228 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=2
+     0.227 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=2 k=2048
+     0.224 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=8 k=4096
+     0.113 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=2 k=4096
+     0.089 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=2 k=256
+     0.073 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=2 k=8192
+     0.065 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=2 k=2048
+     0.030 ms/grafo  MUL_MAT_VEC bf16 m=512 n=2 k=2048
+     0.027 ms/grafo  MUL_MAT_VEC f32 m=256 n=2 k=2048
+     0.026 ms/grafo  RMS_NORM_MUL RMS_NORM(8192,2,1,1)
+     0.025 ms/grafo  FLASH_ATTN_EXT
+     0.020 ms/grafo  CONCAT
+     0.019 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=2 k=512
+     0.018 ms/grafo  LIGHTNING_INDEXER
+== mtp n=120: 1 grafos, 9 ms, 9.44 ms/grafo, 0.02 ms/token
+     3.687 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=30
+     2.019 ms/grafo  MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=30
+     1.760 ms/grafo  MUL_MAT q8_0 m=2048 n=120 k=4096
+     0.315 ms/grafo  MUL_MAT q8_0 m=8192 n=30 k=2048
+     0.149 ms/grafo  MUL_MAT q8_0 m=2048 n=30 k=4096
+     0.148 ms/grafo  MUL_MAT q8_0 m=512 n=30 k=2048
+     0.137 ms/grafo  MUL_MAT q8_0 m=260 n=30 k=8192
+     0.135 ms/grafo  REPEAT
+     0.129 ms/grafo  MUL_MAT q8_0 m=8192 n=30 k=256
+     0.097 ms/grafo  MUL_MAT bf16 m=512 n=30 k=2048
+     0.092 ms/grafo  CONCAT
+     0.082 ms/grafo  MUL_MAT f32 m=256 n=30 k=2048
+     0.071 ms/grafo  MUL
+     0.068 ms/grafo  RMS_NORM_MUL RMS_NORM(8192,30,1,1)
+     0.056 ms/grafo  DSV4_HC_PRE
+== mtp n=13: 1 grafos, 5 ms, 4.51 ms/grafo, 0.01 ms/token
+     1.682 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=13
+     1.066 ms/grafo  MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=13
+     0.335 ms/grafo  MUL_MAT q8_0 m=8192 n=13 k=2048
+     0.193 ms/grafo  MUL_MAT q8_0 m=2048 n=52 k=4096
+     0.164 ms/grafo  MUL_MAT q8_0 m=2048 n=13 k=4096
+     0.137 ms/grafo  MUL_MAT q8_0 m=512 n=13 k=2048
+     0.125 ms/grafo  MUL_MAT q8_0 m=8192 n=13 k=256
+     0.121 ms/grafo  MUL_MAT q8_0 m=260 n=13 k=8192
+     0.121 ms/grafo  MUL_MAT bf16 m=512 n=13 k=2048
+     0.098 ms/grafo  MUL_MAT f32 m=256 n=13 k=2048
+     0.039 ms/grafo  MUL
+     0.033 ms/grafo  CONCAT
+     0.030 ms/grafo  DSV4_HC_PRE
+     0.029 ms/grafo  MUL_MAT bf16 m=128 n=13 k=2048
+     0.027 ms/grafo  MUL_MAT q8_0 m=2048 n=13 k=512
+== mtp n=16: 1 grafos, 2 ms, 2.50 ms/grafo, 0.01 ms/token
+     0.906 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=4
+     0.444 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=4
+     0.228 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=2048
+     0.150 ms/grafo  MUL_MAT q8_0 m=2048 n=16 k=4096
+     0.119 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=4096
+     0.078 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=256
+     0.072 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=4 k=8192
+     0.072 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=4 k=2048
+     0.043 ms/grafo  MUL_MAT_VEC bf16 m=512 n=4 k=2048
+     0.036 ms/grafo  RMS_NORM_MUL RMS_NORM(8192,4,1,1)
+     0.030 ms/grafo  CONCAT
+     0.030 ms/grafo  MUL_MAT_VEC f32 m=256 n=4 k=2048
+     0.025 ms/grafo  REPEAT
+     0.022 ms/grafo  RMS_NORM_MUL RMS_NORM(2048,4,1,1)
+     0.021 ms/grafo  FLASH_ATTN_EXT

@@ -64,7 +64,7 @@
    "mem_gib": 39.68,
    "needles": "3/3 a 16K y 48K"
   },
-  "nota": "τ solo decide cuándo proponer el 2.º token; la calificación 48K se hizo con τ 0,50 (mismo motor y pesos)",
+  "nota": "calificado a 48K con τ 0,35 (18:23) y antes con τ 0,50 (mismo motor y pesos)",
   "control_fuse9": {
    "name": "q4-mtp1-fuse9",
    "dec_short": [
@@ -81,9 +81,19 @@
    "dec_49152": 29.03,
    "mem_gib": 39.29
   },
-  "greedy": "sin pérdida por construcción (verificación del objetivo); cabeza cambiada solo afecta a la aceptación"
+  "greedy": "sin pérdida por construcción (verificación del objetivo); cabeza cambiada solo afecta a la aceptación",
+  "calificacion_48K_tau035": {
+   "dec_short": 29.77,
+   "pp_16384": 406.0,
+   "dec_16384": 37.13,
+   "pp_49152": 334.7,
+   "dec_49152": 35.85,
+   "accept_49152": 1.0,
+   "mem_gib": 39.67,
+   "needles": "3/3 a 16K y 48K"
+  }
  },
- "trade": "frente a fuse9: prosa +2,2 %, texto predecible +21 %, dec48K +1 % (τ 0,5), prefill igual, +0,4 GiB",
+ "trade": "frente a fuse9: prosa +2,2 %, texto predecible +21 %, dec48K +23 %, prefill igual, +0,4 GiB",
  "previous": {
   "name": "q4-mtp1-fuse9",
   "launcher": "optim/serve-qwen4.sh + configs/q4-mtp1-fuse9.json",
@@ -124,5 +134,47 @@
    }
   },
   "trade": "frente a la base sin MTP: prefill -6/-7 % y +1,4 GiB a cambio de decode +28-46 %"
+ },
+ "perfil_poca_memoria": {
+  "name": "q4-cmtp2-pf35-lazy",
+  "launcher": "optim/serve-qwen4.sh + configs/q4-cmtp2-pf35-lazy.json",
+  "args": "los del best + --lazy-mode on (sin -lm mmap): solo per_layer_token_embd (10,7 GiB, CPU) va en mmap con MADV_RANDOM y prefetch",
+  "measured_2026-12-06": {
+   "dec_short": [
+    29.64,
+    29.59,
+    29.6
+   ],
+   "dec_16384": [
+    36.91,
+    36.45,
+    36.86
+   ],
+   "pp_16384": [
+    406.0,
+    404.0,
+    403.7
+   ],
+   "pp_49152": 333.6,
+   "dec_49152": 35.57,
+   "accept": 0.582,
+   "mem_gib": 28.94,
+   "needles": "3/3 a 16K y 48K",
+   "control_best_mismos_bloques": {
+    "dec_short": [
+     29.77,
+     29.74,
+     29.77
+    ],
+    "dec_16384": [
+     37.34,
+     36.6,
+     37.13
+    ],
+    "dec_49152": 35.85,
+    "mem_gib": 39.67
+   }
+  },
+  "trade": "frente al best: −10,7 GiB a cambio de −0,5/−0,6 % en prosa y −0,8 % a 48K; salida idéntica (sin pérdida)"
  }
 }

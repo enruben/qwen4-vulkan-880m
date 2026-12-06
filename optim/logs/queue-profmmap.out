@@ -1,0 +1,31 @@
+17:24:06 prof q4-cmtp2-pf35
+     0.236 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=2048
+     0.112 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=4096
+     0.102 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=4 k=8192
+     0.090 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=256
+     0.068 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=4 k=2048
+     0.040 ms/grafo  MUL_MAT_VEC bf16 m=512 n=4 k=2048
+     0.035 ms/grafo  RMS_NORM_MUL RMS_NORM(8192,4,1,1)
+     0.032 ms/grafo  CONCAT
+     0.027 ms/grafo  MUL_MAT_VEC f32 m=256 n=4 k=2048
+     0.025 ms/grafo  REPEAT
+     0.024 ms/grafo  RMS_NORM_MUL RMS_NORM(2048,4,1,1)
+     0.022 ms/grafo  FLASH_ATTN_EXT
+17:24:37 prof q4-cmtp2-pf35-mmap
+     0.150 ms/grafo  MUL_MAT q8_0 m=2048 n=16 k=4096
+     0.119 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=4096
+     0.078 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=256
+     0.072 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=4 k=8192
+     0.072 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=4 k=2048
+     0.043 ms/grafo  MUL_MAT_VEC bf16 m=512 n=4 k=2048
+     0.036 ms/grafo  RMS_NORM_MUL RMS_NORM(8192,4,1,1)
+     0.030 ms/grafo  CONCAT
+     0.030 ms/grafo  MUL_MAT_VEC f32 m=256 n=4 k=2048
+     0.025 ms/grafo  REPEAT
+     0.022 ms/grafo  RMS_NORM_MUL RMS_NORM(2048,4,1,1)
+     0.021 ms/grafo  FLASH_ATTN_EXT
+17:25:11 prof q4-cmtp2-pf35
+tail: opción utilizada en un contexto inválido -- 1
+17:25:42 prof q4-cmtp2-pf35-mmap
+tail: opción utilizada en un contexto inválido -- 1
+17:26:15 QUEUE_DONE profmmap

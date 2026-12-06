@@ -489,3 +489,30 @@ Solo el trozo de `common/speculative.cpp` del parche b390 (aplica limpio). Acept
 
 - **RECHAZADO** (neutro o −1 %). En la 880M el paso del MTP no está limitado por lanzamientos: juntar sync y draft no ahorra.
   Parche revertido; el motor vuelve a ser `patches-qwen4-cmtp.diff`.
+
+### 06-dic 17:00–17:55 — mmap perfilado y A/B limpios (queue-profmmap.sh, queue-abmmap.sh, queue-lazy.sh)
+- Perfil por grafo (logger, sincroniza cada grafo): sin diferencia. 400 tokens en 16,36 s (best) frente a 16,40 s (mmap);
+  GPU por grafo 62,1 frente a 62,4 ms. La pérdida no está en la GPU: está en el solape CPU/GPU, que el logger oculta.
+- `--lazy-mode on` funciona sin `-lm mmap`: solo la PLE (10,7 GiB, CPU) va en mmap con MADV_RANDOM y prefetch; el resto se
+  carga como en el best.
+
+| intercalados, modo medida | dec corto | dec16K | GiB |
+|---|---|---|---|
+| pf35 best ×2 (bloque A) | 29,76 / 29,54 | 37,2 / 37,4 | 38,4 |
+| pf35 `-lm mmap` ×2 | 29,37 / 29,38 | 37,0 / 36,9 | 27,4 |
+| pf35 best ×2 (bloque B) | 29,77 / 29,74 | 37,3 / 36,6 | 38,4 |
+| pf35 `--lazy-mode on` ×2 | 29,64 / 29,59 | 36,9 / 36,5 | **27,7** |
+
+- `-lm mmap`: −0,9 % en prosa (la medida anterior, −1,5 %, exageraba). Pierde ~0,4 tok/s en los 6 prompts, las 2 rondas.
+- **`--lazy-mode on` solo: −0,5 % en prosa, −10,7 GiB.** Aceptación idéntica (0,582); prefill igual.
+- Perfil de poca memoria: `configs/q4-cmtp2-pf35-lazy.json`. El best sigue siendo pf35 (objetivo: velocidad de decode).
+
+### 06-dic 18:19–18:29 — calificación 48K del perfil de poca memoria (queue-lazyqual.sh)
+| `--long 49152` | dec corto | pp16K | dec16K | pp48K | dec48K | agujas | GiB |
+|---|---|---|---|---|---|---|---|
+| pf35 `--lazy-mode on` | 29,60 | 403,7 | 36,9 | 333,6 | 35,6 | 3/3 y 3/3 | **28,9** |
+| pf35 best (control) | 29,77 | 406,0 | 37,1 | 334,7 | 35,9 | 3/3 y 3/3 | 39,7 |
+
+- **Calificado.** Perfil de poca memoria: −10,7 GiB, −0,6 % en prosa, −0,8 % a 48K.
+- Primera calificación 48K del best con τ 0,35 (la anterior fue con τ 0,5): dec48K 35,9 frente a 29,2–29,6.
+  A 48K la respuesta es corta y predecible (aceptación 1,0 frente a 0,708): con τ 0,35 se propone el 2.º token más a menudo.

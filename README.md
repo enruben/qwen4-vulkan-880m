@@ -16,11 +16,13 @@ Prefill y decode en tok/s, de la base a `best-config.json` (media de las corrida
 | 4 fusiones más | 393 | 28,1 | 29,9 | 28,5 |
 | Leer cada experto una vez al verificar | 397 | 29,0 | 30,9 | — |
 | Fusiones finales (fuse9) | 406 | 29,1 | 30,7 | 29,0 |
-| **Best**: cabeza MTP CodeMTP injertada, 2.º token si p ≥ 0,35 | **406** | **29,8** | **37,5** | **29,4**¹ |
-| Total vs base | −2 % | +40 % | +87 % | +56 % |
+| **Best**: cabeza MTP CodeMTP injertada, 2.º token si p ≥ 0,35 | **406** | **29,8** | **37,5** | **35,9** |
+| Total vs base | −2 % | +40 % | +87 % | +90 % |
+| Perfil de poca memoria: best + `--lazy-mode on` (−10,7 GiB) | 404 | 29,6 | 36,9 | 35,6 |
 
 - La celda «—» indica que ese paso no tiene medida a 48K.
-- ¹ Medido con τ 0,5 (calificación 48K); τ solo decide cuándo se propone el 2.º token.
+- Con τ 0,35 la respuesta corta a 48K acepta el 2.º token casi siempre (con τ 0,5: 29,4).
+- Perfil de poca memoria: la PLE (10,7 GiB, en la CPU) se lee con mmap perezoso. Usa 28,9 GiB frente a 39,7 GiB; la salida es idéntica.
 - CodeMTP: cabeza MTP reentrenada por beanscrack (autodestilación), injertada en Q8_0 con `optim/codemtp_shard.py`.
 - Las corridas A/B a 16K varían ±0,4 tok/s.
 - El MTP baja el prefill un 11 %. Las fusiones recuperan casi todo.
