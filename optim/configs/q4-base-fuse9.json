@@ -1,0 +1,14 @@
+{
+  "name": "q4-base-fuse9",
+  "port": 8090,
+  "env": {
+    "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+    "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296"
+  },
+  "args": [
+    "-ot",
+    "per_layer_token_embd=CPU"
+  ],
+  "commit": "llama.cpp d00febd (fuse9)",
+  "change": "fuse3 + fusión HC_POST_GATE + RMS_NORM + MUL (78/token)"
+}

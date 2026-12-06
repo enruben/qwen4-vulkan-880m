@@ -194,3 +194,122 @@ Perfil del decode sin MTP: 48,0 ms/token de GPU, 8,3 ms fuera de matmuls, 1.571 
   SCALE 153 (80 son el 1/hc de `lo` antes de SILU), ADD 100, SILU 82, GLU 80, RMS_NORM_MUL 84, CONCAT 41 (6,8 µs cada una),
   SIGMOID 71. Perfil base: `python3 prof_decode.py configs/q4-base-fuse.json 300`. Validar cada fusión con
   `equiv_q4.py` frente a `llama.cpp-ref` (greedy idéntico) y A/B ref/nuevo como en `queue-fuse-ab.sh`.
+
+### 06-dic 00:03–00:57 — lote fuse3: cuatro fusiones más (queue-fuse3.sh, logs/queue-fuse3.out)
+Perfil fresco (prof_ops.py, nuevo: ops no-matmul por grafo de decode): 1.381 despachos, 6,31 ms. Grafo con nombres: GGML_SCHED_DEBUG=2 + -v.
+1. **Experto compartido antes que los enrutados** (qwen4exp.cpp): su ADD final queda pegado a los 7 ADD de los expertos → MULTI_ADD de 8 (−40).
+2. **SIGMOID(z)·MUL de la salida GDN**: graph_optimize adelantaba el SIGMOID (su entrada está lista pronto) y no fusionaba.
+   Ahora un UNARY fusionable cuyo siguiente nodo real es el MUL que lo lee no se adelanta (−30).
+3. **RMS_NORM + SCALE** (normas l2 de q/k en GDN): rms_norm.comp aplica param2 como factor (0 = sin escala) (−60).
+4. **SCALE + SILU** (el 1/hc de `lo`): variante silu_scale_f32 de unary.comp con la misma expresión que scale.comp (−80).
+- Resultado del perfil: 1.160 despachos, 5,77 ms no-matmul (−0,54 ms/token). Greedy IDÉNTICO a la referencia, con y sin MTP.
+- Probado y quitado: CONCAT del estado conv por el shader por elemento en vez del de teselas 32×32 → 6,8 µs igual.
+
+| | dec corto | pp16K | dec16K | pp48K | dec48K |
+|---|---|---|---|---|---|
+| ref fuse2 mtp1 (×2) | 27,90 / 27,90 | 387,4 / 386,9 | 29,87 / 29,85 | 322,6 / 322,2 | 28,37 / 27,77 |
+| **fuse3 mtp1 (×2)** | **28,01 / 28,09** | 393,7 / 391,9 | 29,63 / 30,18 | 325,7 / 326,6 | 28,43 / 28,57 |
+| ref fuse2 base (×2) | 22,15 / 22,13 | 413,7 / 415,8 | 20,77 / 20,75 | 344,3 / 345,3 | 19,12 / 19,43 |
+| **fuse3 base (×2)** | **22,36 / 22,34** | 420,3 / 417,6 | 20,89 / 20,83 | 349,0 / 348,3 | 19,63 / 19,62 |
+
+- **ACEPTADO.** MTP +0,5 % corto, base +1,0 %; prefill +1–1,5 %. Memoria igual. Agujas 3/3. dec16K con MTP dentro del ruido.
+- Ganancia menor que la del perfil (0,54 ms ≈ 1,2 %): el logger serializa; en ejecución real parte de esos despachos ya se solapaban.
+- Motor: rama qwen4-opt 7365f84, `patches-qwen4-fuse3.diff`. Referencia del A/B: worktree `../llama.cpp-fuse2` (659279e).
+- Lección de Inkling sin probar aquí: `--backend-sampling` (+1 %) y su suma en dos niveles (g31, +1,6 %).
+
+### 06-dic 01:02–01:27 — lote fuse5 (HC_POST_GATE + RMS_NORM + MUL) y --backend-sampling (queue-fuse5.sh, logs/queue-fuse5.out)
+- **Fusión HC_POST_GATE_RMS_NORM_MUL**: rms_norm.comp con RMS_NORM_HC_POST_FUSION. Cada workgroup (una fila de stream hc) calcula
+  x·post + residual con la misma expresión que dsv4_hc_post.comp, la guarda y la normaliza con la gamma con la reducción de rms_norm.comp.
+  78 fusiones/token: 1.160 → 1.082 despachos. Pero no-matmul 5,77 → 5,74 ms: el kernel tarda 6,5 µs (4 workgroups) frente a 2,8 + 5,5.
+  Greedy IDÉNTICO a la referencia, con y sin MTP.
+- **--backend-sampling** (config): sample_check.py (copiado de Inkling) igual con y sin -bs (p elegido 0,991).
+
+| (A/B corto, sin --long) | dec corto | pp16K | dec16K |
+|---|---|---|---|
+| ref fuse3 mtp1 | 28,04 / 28,05 | 391,9 / 392,8 | 29,53 / 29,02 |
+| **fuse5 mtp1** | **28,06 / 28,11** | **396,5 / 396,9** | **29,95 / 30,26** |
+| fuse3 + -bs | 27,95 / 28,05 | 392,1 / 392,0 | 29,71 / 29,92 |
+
+- **fuse5 ACEPTADO** (gana a ambos vecinos en todo; dec corto +0,2 %, pp +1,2 %). Calificación 48K pendiente. `patches-qwen4-fuse5.diff`.
+- **-bs RECHAZADO**: sin efecto. El "~5 ms/paso fuera de GPU" del perfil MTP era sobrecoste del perf logger (timestamp + barrera por
+  nodo). Sin logger, 28 tok/s = 60,5 ms/paso ≈ GPU (verificar ~57 + borrador 2,6 + catch-up 1,5). El paso MTP está limitado por la GPU.
+- Siguiente: expertos en la verificación n=2 = 17,1 ms frente a 8,8 ms con n=1 (1,95×). Si dos tokens comparten expertos y el camino
+  MUL_MAT_ID (mm, batch=2) los lee dos veces, hay margen. Medir con test-backend-ops.
+
+### 06-dic 01:30–02:01 — expertos compartidos en la verificación MTP (queue-dedup.sh, logs/queue-dedup.out)
+- **Diagnóstico.** En el grafo de verificación (n=2) los expertos costaban 17,1 ms frente a 8,8 con n=1 (1,95×).
+  test-backend-ops con un caso nuevo (2 tokens que comparten 0/4/8 expertos; `tools-moe-overlap.diff`): el camino vec de MUL_MAT_ID
+  lanza un despacho por token y tarda 2× aunque compartan los 8 (q4_K: 59 µs n=1, 116 µs n=2 con ov=0/4/8).
+  El camino mm (mul_mm_id) sí agrupa por experto, pero es 2,2× más lento (257 µs).
+- **Solape real** (llama-eval-callback con MOE_OVERLAP=1, mismo diff; 2.069 tokens de prompts, README y código, 80.652 pares):
+  dos tokens consecutivos comparten de media **3,49 de 8 expertos** (0: 6,9 %, 2: 14 %, 4: 19 %, 6: 10,9 %…).
+- **Cambio.** Especialización ID_DEDUP de los shaders mul_mat_vec (NUM_COLS = 2, constant_id 3): un despacho para los 2 tokens;
+  el workgroup del primer token que usa un experto calcula todos los tokens que lo usan; los del token siguiente para ese experto
+  salen sin leer pesos. Cada columna se calcula igual que antes (bit a bit). Solo Q4_K/Q5_K (mmvq y f32): para q6_K (down) la
+  variante de 2 columnas es más lenta que dos despachos con poco solape (204 frente a 172 µs con ov=0; mmvq q6_K tampoco gana).
+  Saltar las columnas inactivas con una rama uniforme empeoró un poco: descartado.
+- Microbench (µs, n=2, ov 0/4/8): q4_K 118/91/63 (antes 116/116/110); q5_K 145/111/77 (antes 141/170/136); q5_K down 153/122/89.
+- 1302/1302 test-backend-ops MUL_MAT_ID. Greedy MTP IDÉNTICO. Grafo de verificación ~56 → 53,7 ms
+  (q4_K 5,74 → 4,72; q5_K 4,64 → 3,84; q5_K down 2,47 → 2,21; q6_K igual).
+
+| A/B mismo binario (GGML_VK_DISABLE_MMV_ID_DEDUP de control) | dec corto | pp16K | dec16K |
+|---|---|---|---|
+| control | 28,20 / 28,13 | 397,4 / 396,1 | 30,16 / 30,04 |
+| **dedup** | **29,02 / 28,98** | 396,9 / 396,9 | **31,02 / 30,86** |
+
+- **ACEPTADO: +3,0 % decode con MTP**, +2,8 % a 16K. Sin MTP no cambia (n=1). `patches-qwen4-fuse6.diff`, rama qwen4-opt 77dad9b.
+- Siguiente: generalizar a 3–4 tokens y repetir el barrido de --spec-draft-n-max (con dedup, verificar 3 tokens cuesta menos).
+
+### 06-dic 02:07–03:18 — dedup de 3-4 tokens, barrido de n_max y fusiones de la verificación (queue-nmax.sh, queue-fuse8.sh)
+- **Dedup para 2..4 tokens** (eac40ba): pipelines ID_DEDUP con NUM_COLS 2..4. Tests nuevos de corrección (temporales, en
+  `tools-moe-overlap.diff`): 108/108 con n=2,3,4, solape 0/3/8, B compartida o por slot. Ojo: los tests estándar de MUL_MAT_ID
+  no cubren n=2..4 con q4_K/q5_K, así que el 1302/1302 anterior no probaba el camino nuevo.
+- Barrido de n_max (dec corto = prosa con thinking; dec16K = lista predecible):
+
+| | dec corto | acept. | dec16K |
+|---|---|---|---|
+| **mtp1** | **29,01 / 28,99** | 0,70 | 31,1 / 30,5 |
+| mtp2 + dedup | 27,75 / 27,73 | 0,48 | **35,2 / 33,2** |
+| mtp2 sin dedup | 26,77 | 0,48 | 34,4 |
+| mtp3 + dedup | 24,36 | 0,33 | 34,0 |
+
+  mtp1 sigue siendo el mejor en prosa; mtp2 gana ~10 % en texto predecible. Dedup de 3 tokens: +3,7 % a mtp2, greedy idéntico con y sin.
+  mtp2 no da el greedy de la referencia mtp1: verificar 3 tokens cambia el orden numérico de GDN/atención (no es la dedup).
+- **fuse8** (61f2d3b + f37ecda): MUL_MAT_ID + MUL (pesos de expertos) fusionado también con 2..8 tokens (índice slot + token·n_used),
+  y UNARY_MUL admite una entrada estridada sin broadcast (z de GDN con n=2). Verificación: 1.423 → 1.353 despachos, 7,28 → 6,90 ms.
+  A/B frente a eac40ba: 29,10 / 29,16 frente a 29,09 / 28,98 (+0,3 %, dentro del ruido pero gana a ambos vecinos). Greedy idéntico
+  con y sin MTP. ACEPTADO.
+- **fuse9** (d00febd): CONT (transpuesto) + SSM_CONV + SILU en la conv de replay; ssm_conv.comp lee src0 con stride nb00.
+  Dos trampas: ggml_can_fuse exige formas iguales en la cadena (usar ggml_can_fuse_subgraph) y graph_optimize adelantaba el CONT
+  (ahora no se adelanta si su siguiente nodo real es el SSM_CONV que lo lee). 28 fusiones por paso (12,5 → 6,7 µs), pero el grafo
+  de verificación queda igual en el perfil (53,39 → 53,42 ms). Greedy idéntico. Sin A/B propio; va en la calificación final.
+
+### 06-dic 03:18–04:15 — borrador adaptativo, calificación de fuse9, dedup híbrida q6_K
+- **--spec-draft-p-min** (queue-pmin.sh): corta el borrador en la primera posición bajo el umbral (también la primera).
+  dec corto: mtp1 29,13 / 29,13 (p_min 0); mtp1 p0,3 28,77; mtp2 p0,5 27,40 / 27,43; mtp2 p0,75 26,41 / 26,35; mtp3 p0,75 26,41.
+  RECHAZADO: el borrador se calcula igual y verificar n=1 (45 ms) apenas cuesta menos que n=2 (53 ms).
+- **Calificación fuse9** (queue-qual9.sh, d00febd, --long 49152): mtp1 dec 29,11 / 29,03, pp16K 407 / 405, dec16K 30,9 / 30,6,
+  pp48K 333 / 334, dec48K 29,1 / 28,9, agujas 3/3 en todo, 39,29 GiB. Base: dec 22,36, pp16K 427, pp48K 354,5, dec48K 19,7.
+  CALIFICADO, ahora es `best-config.json` (`patches-qwen4-fuse9.diff`).
+- **Dedup híbrida q6_K** (2 columnas solo para expertos compartidos + despachos por token para el resto): correcta (108/108) pero
+  más lenta: 232 / 205 / 193 µs (ov 0/4/8) frente a 172 por token. Los workgroups que salen sin trabajo y el despacho extra
+  cuestan más que lo ahorrado. RECHAZADO, revertido.
+
+## STATUS 06-dic 04:15 — meseta de las ops pequeñas
+| métrica | inicio 06-dic (fuse) | ahora (fuse9) | techo práctico | % |
+|---|---|---|---|---|
+| decode MTP prosa | 27,89 | **29,1** | ~36,9 (verificar 3,6 GB + borrador 0,16 GB a 82 GB/s, 1,70 tok/paso) | 79 % |
+| decode base | 22,15 | **22,36** | 25,2 | 89 % |
+| pp16K MTP | 387 | 407 | — | |
+| dec48K MTP | 28,1 | 29,1 | — | |
+
+Dónde se va el tiempo (paso MTP ≈ 57,5 ms): verificación 53,4 ms = matmul 46,6 (ideal ~44 a 82 GB/s; q6_K down sin dedup ~0,9 ms)
++ ops pequeñas 6,8 ms (GDN 1,86 ms es trabajo real; el resto son ~1.300 despachos a 2,5–7 µs) + borrador 2,6 + catch-up 1,5.
+Las tres últimas palancas de ops pequeñas dieron +0,3 %, ~0 y negativo: meseta.
+
+Palancas que quedan, por coste estimado:
+1. Replay de GDN sin copias (3 GET_ROWS + 4 CPY por capa, ~0,8 ms/paso): necesita doble búfer en llama-memory-recurrent
+   para que el kernel guarde las entradas nuevas sin carrera entre workgroups. Grande.
+2. Fusión de la cadena de conv de replay (GET_ROWS + CONCAT + CPY, ~0,4 ms/paso): kernel nuevo. Medio.
+3. Borrador + catch-up en un solo grafo (~1 ms/paso): cambios en common/speculative.cpp. Grande.
+4. Con pérdida (descartado por el usuario por ahora): cuantización más baja de expertos.

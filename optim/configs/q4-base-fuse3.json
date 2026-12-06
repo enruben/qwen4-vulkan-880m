@@ -1,0 +1,14 @@
+{
+  "name": "q4-base-fuse3",
+  "port": 8090,
+  "env": {
+    "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+    "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296"
+  },
+  "args": [
+    "-ot",
+    "per_layer_token_embd=CPU"
+  ],
+  "commit": "llama.cpp 659279e + lote fuse3 (shexp en MULTI_ADD, SIGMOID_MUL sin adelantar, RMS_NORM_SCALE, SCALE_SILU)",
+  "change": "base: comando recomendado por Unsloth (-ngl 999 -fa on --jinja, tabla engram en CPU), ctx 64K, np 1; fusiones Vulkan GDN+CPY y HC_POST_GATE; lote fuse3: −221 despachos/token"
+}

@@ -1,0 +1,32 @@
+01:45:20 test-backend-ops MUL_MAT_ID
+  1302/1302 tests passed
+2/2 backends passed
+01:45:50 equiv mtp
+prompt 0: IGUAL
+prompt 1: IGUAL
+prompt 2: IGUAL
+prompt 3: IGUAL
+hecho logs/eq-f6-mtp.json
+01:46:37 perfil mtp
+q4-mtp1-fuse6-decprof: 300 tokens en 12531 ms (23.86 tok/s con logger) | draft_n 189 aceptados 110 | GPU 11337 ms (37.79 ms/token)
+== objetivo n=2: 189 grafos, 10151 ms, 53.71 ms/grafo, 33.84 ms/token
+     9.844 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=2 k=2048
+     5.076 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=2 k=2048
+01:47:03 bench q4-mtp1-fuse6-nodedup
+01:48:38 healthy after 9.5 s
+01:49:36 dec_short 28.2 [26.85, 29.38, 27.8, 28.09, 28.32, 28.44] accept 0.696
+01:50:13 pp_16384 397.4 tok/s over 13892 | dec 30.16 | needles 3/3
+01:50:14 bench q4-mtp1-fuse6
+01:52:26 healthy after 12.1 s
+01:53:23 dec_short 29.02 [27.52, 30.15, 28.62, 28.77, 29.26, 29.38] accept 0.696
+01:53:59 pp_16384 396.9 tok/s over 13892 | dec 31.02 | needles 3/3
+01:54:00 bench q4-mtp1-fuse6-nodedup
+01:56:10 healthy after 10.0 s
+01:57:08 dec_short 28.13 [26.78, 29.35, 27.75, 27.94, 28.32, 28.49] accept 0.696
+01:57:45 pp_16384 396.1 tok/s over 13892 | dec 30.04 | needles 3/3
+01:57:46 bench q4-mtp1-fuse6
+01:59:57 healthy after 10.5 s
+02:00:54 dec_short 28.98 [27.65, 29.92, 28.71, 28.71, 29.25, 29.47] accept 0.696
+02:01:30 pp_16384 396.9 tok/s over 13892 | dec 30.86 | needles 3/3
+02:01:31 QUEUE_DONE dedup
+02:01:31 telemetría parada, power-profile-auto arrancado

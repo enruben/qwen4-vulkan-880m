@@ -1,0 +1,33 @@
+q4-base-fuse-decprof: 300 tokens en 14815 ms (20.18 tok/s con logger) | draft_n None aceptados None | GPU 14120 ms (47.07 ms/token)
+== objetivo n=1: 300 grafos, 13778 ms, 45.93 ms/grafo, 45.93 ms/token
+     9.787 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=1 k=2048
+     5.038 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=1 k=2048
+     4.361 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=1 k=4096
+     3.010 ms/grafo  MUL_MAT_ID_VEC q4_K m=512 n=8 k=2048 n_expert=256
+     2.437 ms/grafo  MUL_MAT_ID_VEC q5_K m=512 n=8 k=2048 n_expert=256
+     2.437 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=1 k=8192
+     2.340 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=256
+     2.176 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=2048
+     2.171 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q6_K m=2048 n=8 k=512 n_expert=256
+     1.763 ms/grafo  GDN_CACHE_CPY GATED_DELTA_NET
+     1.532 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=1 k=2048
+     1.247 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q5_K m=2048 n=8 k=512 n_expert=256
+     1.101 ms/grafo  MUL_MAT_VEC f32 m=256 n=1 k=2048
+     0.620 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=1 k=512
+     0.466 ms/grafo  RMS_NORM_MUL RMS_NORM(2048,4,1,1)
+== objetivo n=?: 2 grafos, 342 ms, 170.83 ms/grafo, 1.14 ms/token
+    22.406 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=30
+    17.175 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=30
+    15.858 ms/grafo  MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=30
+    15.101 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=13
+     9.844 ms/grafo  MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=30
+     9.147 ms/grafo  MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=13
+     9.055 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=13
+     6.341 ms/grafo  MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=13
+     6.336 ms/grafo  MUL_MAT q8_0 m=12288 n=13 k=2048
+     6.307 ms/grafo  MUL_MAT q8_0 m=12288 n=30 k=2048
+     4.538 ms/grafo  MUL_MAT q8_0 m=2048 n=30 k=4096
+     3.106 ms/grafo  MUL_MAT q8_0 m=2048 n=13 k=4096
+     2.948 ms/grafo  GDN_CACHE_CPY GATED_DELTA_NET
+     2.921 ms/grafo  MUL_MAT q8_0 m=260 n=30 k=8192
+     2.661 ms/grafo  MUL_MAT q8_0 m=8192 n=30 k=256

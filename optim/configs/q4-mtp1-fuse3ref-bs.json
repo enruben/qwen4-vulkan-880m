@@ -1,0 +1,22 @@
+{
+  "name": "q4-mtp1-fuse3ref-bs",
+  "port": 8090,
+  "env": {
+    "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp-fuse2/build/bin",
+    "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
+    "LLAMA_SERVER": "~/Documentos/qwen4/llama.cpp-fuse2/build/bin/llama-server"
+  },
+  "args": [
+    "-ot",
+    "per_layer_token_embd=CPU",
+    "--spec-type",
+    "draft-mtp",
+    "--spec-draft-n-max",
+    "1",
+    "--shard",
+    "~/Documentos/qwen4/optim/d2t/d2t-64k.gguf",
+    "--backend-sampling"
+  ],
+  "commit": "llama.cpp-fuse2 worktree en 7365f84 (fuse3), referencia del lote fuse5",
+  "change": "fuse3 + --backend-sampling"
+}

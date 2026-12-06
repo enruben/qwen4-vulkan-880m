@@ -3,6 +3,26 @@
 Optimización de inferencia de `unsloth/Qwen4-35B-A3B-GGUF` (UD-Q4_K_XL) con llama.cpp Vulkan en este portátil.
 Proyecto separado de Inkling (`~/Documentos/inkling`). Comparte con él el clon de llama.cpp y el lock de GPU.
 
+## Progreso
+Prefill y decode en tok/s, de la base a `best-config.json` (media de las corridas A/B de `optim/ledger.jsonl`).
+
+| Paso | prefill 16K | dec corto | dec 16K | dec 48K |
+|---|---|---|---|---|
+| **Base** (llama.cpp a274a39 sin parches) | 415 | 21,2 | 20,1 | 18,9 |
+| Activar MTP (predice 1 token extra) | 370 | 26,5 | 27,3 | 26,1 |
+| Parche eh_proj 2D | 386 | 26,6 | 27,6 | 26,2 |
+| Tabla d2t 64K | 385 | 27,1 | 29,0 | 27,7 |
+| 2 fusiones de ops pequeñas | 387 | 27,9 | 29,9 | 28,1 |
+| 4 fusiones más | 393 | 28,1 | 29,9 | 28,5 |
+| Leer cada experto una vez al verificar | 397 | 29,0 | 30,9 | — |
+| **Best** (fusiones finales, fuse9) | **406** | **29,1** | **30,7** | **29,0** |
+| Total vs base | −2 % | +37 % | +53 % | +53 % |
+
+- La celda «—» indica que ese paso no tiene medida a 48K.
+- Las corridas A/B a 16K varían ±0,4 tok/s.
+- El MTP baja el prefill un 11 %. Las fusiones recuperan casi todo.
+- El best usa 1,4 GiB más de memoria que la base.
+
 ## Estructura
 - `optim/`: registro y arnés.
   - `PLAN.md`: registro con fecha de cada experimento, cifras y veredicto.
@@ -10,16 +30,18 @@ Proyecto separado de Inkling (`~/Documentos/inkling`). Comparte con él el clon 
   - `best-config.json`: configuración ganadora.
   - `ledger.jsonl`: una línea por run.
   - `configs/`, scripts `queue-*.sh`, `bench_llama.py`, `prof_*.py`, `equiv_q4.py`, `acc_es.py`, `make_d2t.py`.
-  - `patches-*.diff`: parches del motor (el último, `patches-qwen4-fuse.diff`, incluye todos).
+  - `patches-*.diff`: parches del motor (el último, `patches-qwen4-fuse9.diff`, incluye todos).
+  - `tools-moe-overlap.diff`: casos temporales de test-backend-ops y llama-eval-callback (solape de expertos).
   - `d2t/`: GGUF extra con el vocabulario recortado del borrador MTP. No va en git; se regenera con `make_d2t.py`.
-- `llama.cpp/`: worktree en la rama `qwen4-opt` (base a274a39 + `patches-qwen4-fuse.diff`). Es el motor de `best-config`.
+- `llama.cpp/`: worktree en la rama `qwen4-opt` (base a274a39 + `patches-qwen4-fuse9.diff`, d00febd). Es el motor de `best-config`.
+- `llama.cpp-fuse2/`: worktree de referencia para los A/B (rama `qwen4-fuse2-ref`, ahora en eac40ba).
 - `llama.cpp-ref/`: a274a39 + `patches-qwen4-mtp.diff` (eh_proj y d2t, sin fusiones). Referencia de equivalencia.
 - `llama.cpp-master/`: origin/master 4066b9d sin parches (comparación de motor del 05-dic, rechazada).
 
 ## Uso
 ```bash
 cd optim
-python3 bench_llama.py run configs/q4-mtp1-fuse.json --long 49152   # la mejor configuración
+python3 bench_llama.py run configs/q4-mtp1-fuse9.json --long 49152   # la mejor configuración
 ```
 Medir solo en el modo de medida: `throughput-performance` + EC 3, Brave cerrado, enchufado. Las colas toman
 `/tmp/inkling-hillclimb.lock`: una sola tarea de GPU a la vez, también frente a las colas de Inkling.

@@ -1,0 +1,43 @@
+01:02:53 inicio: profile=performance ec=3 brave=0
+01:02:53 sample_check ref
+q4-mtp1-fuse3ref: n 615  media p(elegido) 0.991  media sum p^2 (top20) 0.006  frac p<0.001 0.000
+01:03:27 sample_check ref-bs
+q4-mtp1-fuse3ref-bs: n 615  media p(elegido) 0.991  media sum p^2 (top20) 0.006  frac p<0.001 0.000
+01:04:01 bench q4-mtp1-fuse3ref
+01:06:36 RAM a 54.8 °C tras 155 s de espera
+01:06:46 healthy after 10.0 s
+01:07:44 dec_short 28.04 [26.8, 29.23, 27.7, 27.87, 28.21, 28.53] accept 0.696
+01:08:21 pp_16384 391.9 tok/s over 13892 | dec 29.53 | needles 3/3
+01:08:22 bench q4-mtp1-fuse5
+01:10:27 RAM a 55.0 °C tras 125 s de espera
+01:10:38 healthy after 10.5 s
+01:11:36 dec_short 28.06 [26.74, 29.31, 27.83, 27.84, 28.29, 28.51] accept 0.696
+01:12:13 pp_16384 396.5 tok/s over 13892 | dec 29.95 | needles 3/3
+01:12:14 bench q4-mtp1-fuse3ref-bs
+01:14:19 RAM a 55.0 °C tras 125 s de espera
+01:14:30 healthy after 10.5 s
+01:15:28 dec_short 27.95 [26.73, 29.19, 27.8, 27.83, 28.07, 28.46] accept 0.696
+01:16:05 pp_16384 392.1 tok/s over 13892 | dec 29.71 | needles 3/3
+01:16:06 bench q4-mtp1-fuse3ref
+01:18:11 RAM a 55.0 °C tras 125 s de espera
+01:18:22 healthy after 10.5 s
+01:19:20 dec_short 28.05 [26.63, 29.29, 27.78, 27.89, 28.21, 28.41] accept 0.696
+01:19:57 pp_16384 392.8 tok/s over 13892 | dec 29.02 | needles 3/3
+01:19:58 bench q4-mtp1-fuse5
+01:22:03 RAM a 55.0 °C tras 125 s de espera
+01:22:14 healthy after 11.1 s
+01:23:12 dec_short 28.11 [26.73, 29.28, 27.82, 27.9, 28.33, 28.51] accept 0.696
+01:23:49 pp_16384 396.9 tok/s over 13892 | dec 30.26 | needles 3/3
+01:23:50 bench q4-mtp1-fuse3ref-bs
+01:25:55 RAM a 55.0 °C tras 125 s de espera
+01:26:05 healthy after 10.0 s
+01:27:04 dec_short 28.05 [26.69, 29.26, 27.77, 27.93, 28.18, 28.41] accept 0.696
+01:27:41 pp_16384 392.0 tok/s over 13892 | dec 29.92 | needles 3/3
+q4-mtp1-fuse3ref dec 28.04 acc 0.696 pp16K 391.9 dec16K 29.53 pp48K None dec48K None mem 38.02 needles 3/3 None []
+q4-mtp1-fuse5 dec 28.06 acc 0.696 pp16K 396.5 dec16K 29.95 pp48K None dec48K None mem 38.02 needles 3/3 None []
+q4-mtp1-fuse3ref-bs dec 27.95 acc 0.696 pp16K 392.1 dec16K 29.71 pp48K None dec48K None mem 38.02 needles 3/3 None []
+q4-mtp1-fuse3ref dec 28.05 acc 0.696 pp16K 392.8 dec16K 29.02 pp48K None dec48K None mem 38.02 needles 3/3 None []
+q4-mtp1-fuse5 dec 28.11 acc 0.696 pp16K 396.9 dec16K 30.26 pp48K None dec48K None mem 38.02 needles 3/3 None []
+q4-mtp1-fuse3ref-bs dec 28.05 acc 0.696 pp16K 392.0 dec16K 29.92 pp48K None dec48K None mem 38.02 needles 3/3 None []
+01:27:42 QUEUE_DONE fuse5
+01:27:42 telemetría parada, power-profile-auto arrancado

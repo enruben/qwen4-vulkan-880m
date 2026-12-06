@@ -1,0 +1,21 @@
+{
+  "name": "q4-mtp1-fuse6-nodedup",
+  "port": 8090,
+  "env": {
+    "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+    "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
+    "GGML_VK_DISABLE_MMV_ID_DEDUP": "1"
+  },
+  "args": [
+    "-ot",
+    "per_layer_token_embd=CPU",
+    "--spec-type",
+    "draft-mtp",
+    "--spec-draft-n-max",
+    "1",
+    "--shard",
+    "~/Documentos/qwen4/optim/d2t/d2t-64k.gguf"
+  ],
+  "commit": "llama.cpp fuse5 + MUL_MAT_ID dedup de expertos para 2 tokens (Q4_K/Q5_K)",
+  "change": "control: mismo binario, dedup desactivado"
+}

@@ -1,0 +1,33 @@
+q4-base-fuse3-decprof: 300 tokens en 14611 ms (20.46 tok/s con logger) | draft_n None aceptados None | GPU 13874 ms (46.25 ms/token)
+== objetivo n=1: 300 grafos, 13540 ms, 45.13 ms/grafo, 45.13 ms/token
+     9.729 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=1 k=2048
+     5.018 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=1 k=2048
+     4.354 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=1 k=4096
+     2.993 ms/grafo  MUL_MAT_ID_VEC q4_K m=512 n=8 k=2048 n_expert=256
+     2.431 ms/grafo  MUL_MAT_ID_VEC q5_K m=512 n=8 k=2048 n_expert=256
+     2.422 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=1 k=8192
+     2.334 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=256
+     2.163 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q6_K m=2048 n=8 k=512 n_expert=256
+     2.161 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=2048
+     1.755 ms/grafo  GDN_CACHE_CPY GATED_DELTA_NET
+     1.517 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=1 k=2048
+     1.238 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q5_K m=2048 n=8 k=512 n_expert=256
+     1.074 ms/grafo  MUL_MAT_VEC f32 m=256 n=1 k=2048
+     0.623 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=1 k=512
+     0.505 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE
+== objetivo n=?: 2 grafos, 334 ms, 166.89 ms/grafo, 1.11 ms/token
+    22.383 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=30
+    17.206 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=30
+    16.020 ms/grafo  MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=30
+    14.986 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=13
+     9.924 ms/grafo  MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=30
+     9.210 ms/grafo  MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=13
+     9.031 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=13
+     6.365 ms/grafo  MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=13
+     6.316 ms/grafo  MUL_MAT q8_0 m=12288 n=30 k=2048
+     6.081 ms/grafo  MUL_MAT q8_0 m=12288 n=13 k=2048
+     3.032 ms/grafo  MUL_MAT q8_0 m=260 n=30 k=8192
+     2.896 ms/grafo  GDN_CACHE_CPY GATED_DELTA_NET
+     2.861 ms/grafo  MUL_MAT q8_0 m=2048 n=30 k=4096
+     2.793 ms/grafo  MUL_MAT q8_0 m=2048 n=13 k=4096
+     2.689 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE

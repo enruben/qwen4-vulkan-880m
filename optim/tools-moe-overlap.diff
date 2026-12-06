@@ -1,0 +1,129 @@
+diff --git a/examples/eval-callback/eval-callback.cpp b/examples/eval-callback/eval-callback.cpp
+index 703ce130b..568f29a3b 100644
+--- a/examples/eval-callback/eval-callback.cpp
++++ b/examples/eval-callback/eval-callback.cpp
+@@ -5,6 +5,40 @@
+ #include "llama.h"
+ 
+ #include <clocale>
++#include <cstdlib>
++#include <cstring>
++#include <algorithm>
++#include <map>
++#include "ggml-backend.h"
++
++// TEMP (qwen4 optim): overlap of the routed experts between consecutive tokens, from ffn_moe_topk-*
++static long g_pairs = 0, g_shared = 0;
++static std::map<int, long> g_hist;
++static bool moe_overlap_cb(struct ggml_tensor * t, bool ask, void * ud) {
++    (void) ud;
++    const bool want = strncmp(t->name, "ffn_moe_topk-", 13) == 0;
++    if (ask) {
++        return want;
++    }
++    if (!want || t->type != GGML_TYPE_I32) {
++        return true;
++    }
++    const int64_t k = t->ne[0], n = t->ne[1];
++    std::vector<int32_t> ids(k * n);
++    for (int64_t r = 0; r < n; r++) {
++        ggml_backend_tensor_get(t, ids.data() + r*k, r*t->nb[1], k*sizeof(int32_t));
++    }
++    for (int64_t r = 1; r < n; r++) {
++        int sh = 0;
++        for (int64_t a = 0; a < k; a++) {
++            for (int64_t b = 0; b < k; b++) {
++                sh += ids[(r-1)*k + a] == ids[r*k + b];
++            }
++        }
++        g_pairs++; g_shared += sh; g_hist[sh]++;
++    }
++    return true;
++}
+ #include <string>
+ #include <vector>
+ 
+@@ -53,7 +87,7 @@ int main(int argc, char ** argv) {
+ 
+     // pass the callback to the backend scheduler
+     // it will be executed for each node during the graph computation
+-    params.cb_eval = common_debug_cb_eval;
++    params.cb_eval = getenv("MOE_OVERLAP") ? moe_overlap_cb : common_debug_cb_eval;
+     params.cb_eval_user_data = &cb_data;
+     params.warmup = false;
+ 
+@@ -81,6 +115,10 @@ int main(int argc, char ** argv) {
+     }
+ 
+     LOG("\n");
++    if (g_pairs) {
++        printf("MOE_OVERLAP pairs %ld mean shared %.3f of 8\n", g_pairs, (double) g_shared / g_pairs);
++        for (auto & [sh, c] : g_hist) printf("  shared %d: %.1f %%\n", sh, 100.0 * c / g_pairs);
++    }
+     llama_perf_context_print(ctx);
+ 
+     llama_backend_free();
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index ee481f5f3..05a2b09bf 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -7032,6 +7032,43 @@ struct test_mul_mat_id : public test_case {
+     }
+ };
+ 
++// TEMP (qwen4 optim): MUL_MAT_ID where token t>0 shares `ov` of its n_used experts with token 0
++struct test_mul_mat_id_ov : public test_mul_mat_id {
++    int ov;
++    test_mul_mat_id_ov(int ov, ggml_type ta, int n_mats, int n_used, int64_t m, int64_t n, int64_t k)
++        : test_mul_mat_id(ta, GGML_TYPE_F32, n_mats, n_used, true, m, n, k), ov(ov) {}
++    std::string vars() override { return test_mul_mat_id::vars() + ",ov=" + std::to_string(ov); }
++    void set_ids(ggml_context * ctx) {
++        std::random_device rd;
++        std::default_random_engine rng(rd());
++        for (ggml_tensor * t = ggml_get_first_tensor(ctx); t != NULL; t = ggml_get_next_tensor(ctx, t)) {
++            if (t->type != GGML_TYPE_I32 || ggml_is_view_op(t->op)) {
++                continue;
++            }
++            std::vector<int32_t> r0(t->ne[0]);
++            for (int i = 0; i < t->ne[0]; i++) r0[i] = i % n_mats;
++            std::shuffle(r0.begin(), r0.end(), rng);
++            ggml_backend_tensor_set(t, r0.data(), 0, t->ne[0] * sizeof(int32_t));
++            for (int64_t r = 1; r < ggml_nrows(t); r++) {
++                std::vector<int32_t> d(r0);
++                // keep ov shared, take the rest from experts unused by token 0
++                std::vector<int32_t> rest(r0.begin() + n_used, r0.end());
++                std::shuffle(rest.begin(), rest.end(), rng);
++                for (int i = ov; i < n_used; i++) d[i] = rest[i - ov];
++                std::shuffle(d.begin(), d.begin() + n_used, rng);
++                ggml_backend_tensor_set(t, d.data(), r * t->nb[1], t->ne[0] * sizeof(int32_t));
++            }
++        }
++    }
++    void initialize_tensors(ggml_context * ctx) override {
++        for (ggml_tensor * t = ggml_get_first_tensor(ctx); t != NULL; t = ggml_get_next_tensor(ctx, t)) {
++            if (t->type != GGML_TYPE_I32) init_tensor_uniform(t);
++        }
++        set_ids(ctx);
++    }
++    void reinit_perf_iter(ggml_context * ctx) override { set_ids(ctx); }
++};
++
+ // MUL_MAT_ID with expert ids repeated within a token's row
+ struct test_mul_mat_id_dup : public test_mul_mat_id {
+     using test_mul_mat_id::test_mul_mat_id;
+@@ -15968,6 +16005,15 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+ // Test cases for performance evaluation: should be representative of real-world use cases
+ static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {
+     std::vector<std::unique_ptr<test_case>> test_cases;
++    // TEMP (qwen4 optim): routed experts of Qwen4-35B-A3B, 1 and 2 tokens, shared experts 0/4/8
++    for (ggml_type ta : {GGML_TYPE_Q4_K, GGML_TYPE_Q5_K}) {
++        test_cases.emplace_back(new test_mul_mat_id_ov(0, ta, 256, 8, 512, 1, 2048));
++        for (int ov : {0, 4, 8}) test_cases.emplace_back(new test_mul_mat_id_ov(ov, ta, 256, 8, 512, 2, 2048));
++    }
++    for (ggml_type ta : {GGML_TYPE_Q6_K, GGML_TYPE_Q5_K}) {
++        test_cases.emplace_back(new test_mul_mat_id_ov(0, ta, 256, 8, 2048, 1, 512));
++        for (int ov : {0, 4, 8}) test_cases.emplace_back(new test_mul_mat_id_ov(ov, ta, 256, 8, 2048, 2, 512));
++    }
+ 
+     test_cases.emplace_back(new test_timestep_embedding());
+     test_cases.emplace_back(new test_timestep_embedding(GGML_TYPE_F32, {32769, 1, 1, 1}, 4096, 10000));
