@@ -1,0 +1,22 @@
+{
+  "name": "q4-dflash2",
+  "port": 8090,
+  "env": {
+    "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+    "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296"
+  },
+  "args": [
+    "-ot",
+    "per_layer_token_embd=CPU",
+    "-md",
+    "~/.lmstudio/models/qwen4-drafts/dflash2-Qwen4-35B-A3B-Q8_0.gguf",
+    "-ngld",
+    "99",
+    "--spec-type",
+    "draft-dflash2",
+    "--spec-draft-n-max",
+    "3"
+  ],
+  "commit": "llama.cpp d00febd (fuse9: + CONT_SSM_CONV_SILU)",
+  "change": "borrador DFlash2 Q8_0 (foobarbif, de RadixArk) en vez de MTP"
+}

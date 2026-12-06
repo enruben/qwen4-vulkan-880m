@@ -15,13 +15,16 @@ Prefill y decode en tok/s, de la base a `best-config.json` (media de las corrida
 | 2 fusiones de ops pequeñas | 387 | 27,9 | 29,9 | 28,1 |
 | 4 fusiones más | 393 | 28,1 | 29,9 | 28,5 |
 | Leer cada experto una vez al verificar | 397 | 29,0 | 30,9 | — |
-| **Best** (fusiones finales, fuse9) | **406** | **29,1** | **30,7** | **29,0** |
-| Total vs base | −2 % | +37 % | +53 % | +53 % |
+| Fusiones finales (fuse9) | 406 | 29,1 | 30,7 | 29,0 |
+| **Best**: cabeza MTP CodeMTP injertada, 2.º token si p ≥ 0,35 | **406** | **29,8** | **37,5** | **29,4**¹ |
+| Total vs base | −2 % | +40 % | +87 % | +56 % |
 
 - La celda «—» indica que ese paso no tiene medida a 48K.
+- ¹ Medido con τ 0,5 (calificación 48K); τ solo decide cuándo se propone el 2.º token.
+- CodeMTP: cabeza MTP reentrenada por beanscrack (autodestilación), injertada en Q8_0 con `optim/codemtp_shard.py`.
 - Las corridas A/B a 16K varían ±0,4 tok/s.
 - El MTP baja el prefill un 11 %. Las fusiones recuperan casi todo.
-- El best usa 1,4 GiB más de memoria que la base.
+- El best usa 1,8 GiB más de memoria que la base.
 
 ## Estructura
 - `optim/`: registro y arnés.
@@ -30,10 +33,12 @@ Prefill y decode en tok/s, de la base a `best-config.json` (media de las corrida
   - `best-config.json`: configuración ganadora.
   - `ledger.jsonl`: una línea por run.
   - `configs/`, scripts `queue-*.sh`, `bench_llama.py`, `prof_*.py`, `equiv_q4.py`, `acc_es.py`, `make_d2t.py`.
-  - `patches-*.diff`: parches del motor (el último, `patches-qwen4-fuse9.diff`, incluye todos).
+  - `acc_pos.py`: aceptación del borrador por posición. `codemtp_shard.py`: shard que sustituye `blk.40` por CodeMTP.
+  - `PLAN-FASTMTP.md`: plan de reentrenar la cabeza MTP (aparcado: CodeMTP ya lo hace).
+  - `patches-*.diff`: parches del motor (el último, `patches-qwen4-cmtp.diff`, incluye todos).
   - `tools-moe-overlap.diff`: casos temporales de test-backend-ops y llama-eval-callback (solape de expertos).
   - `d2t/`: GGUF extra con el vocabulario recortado del borrador MTP. No va en git; se regenera con `make_d2t.py`.
-- `llama.cpp/`: worktree en la rama `qwen4-opt` (base a274a39 + `patches-qwen4-fuse9.diff`, d00febd). Es el motor de `best-config`.
+- `llama.cpp/`: worktree en la rama `qwen4-opt` (base a274a39 + `patches-qwen4-cmtp.diff`: d00febd más los conmutadores hnorm, p_min_from y override de shard, sin commit). Es el motor de `best-config`.
 - `llama.cpp-fuse2/`: worktree de referencia para los A/B (rama `qwen4-fuse2-ref`, ahora en eac40ba).
 - `llama.cpp-ref/`: a274a39 + `patches-qwen4-mtp.diff` (eh_proj y d2t, sin fusiones). Referencia de equivalencia.
 - `llama.cpp-master/`: origin/master 4066b9d sin parches (comparación de motor del 05-dic, rechazada).

@@ -1,0 +1,18 @@
+{
+  "name": "q4-mtp-nod2t",
+  "port": 8090,
+  "env": {
+    "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+    "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296"
+  },
+  "args": [
+    "-ot",
+    "per_layer_token_embd=CPU",
+    "--spec-type",
+    "draft-mtp",
+    "--spec-draft-n-max",
+    "1"
+  ],
+  "commit": "llama.cpp d00febd (fuse9: + CONT_SSM_CONV_SILU)",
+  "change": "sin d2t (vocab completo en el borrador)"
+}

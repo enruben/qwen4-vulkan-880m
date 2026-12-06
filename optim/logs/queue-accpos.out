@@ -1,0 +1,16 @@
+11:06:22 build
+[ 98%] Linking CXX executable ../../bin/llama-server
+[100%] Built target llama-server
+11:06:36 acc configs/q4-mtp1-fuse9.json --tag hs
+11:11:51 acc-q4-mtp1-fuse9-n3-hs: acc 0.3469 tok/paso 2.0383 por pos [0.6827, 0.2818, 0.0738] (3006 pasos)
+11:11:52 acc configs/q4-mtp1-fuse9.json --tag hg --env LLAMA_MTP_HNORM_GLOBAL=1
+11:17:24 acc-q4-mtp1-fuse9-n3-hg: acc 0.3852 tok/paso 2.1531 por pos [0.7065, 0.3422, 0.1047] (2821 pasos)
+11:17:25 acc configs/q4-mtp1-fuse9.json --tag hs --greedy
+11:22:51 acc-q4-mtp1-fuse9-n3-g-hs: acc 0.4097 tok/paso 2.227 por pos [0.7886, 0.3414, 0.0969] (2736 pasos)
+11:22:51 acc configs/q4-mtp1-fuse9.json --tag hg --greedy --env LLAMA_MTP_HNORM_GLOBAL=1
+11:28:14 acc-q4-mtp1-fuse9-n3-g-hg: acc 0.4087 tok/paso 2.2242 por pos [0.7379, 0.3659, 0.1205] (2721 pasos)
+11:28:15 acc configs/q4-mtp-nod2t.json --tag hs
+11:35:00 acc-q4-mtp-nod2t-n3-hs: acc 0.3551 tok/paso 2.063 por pos [0.7062, 0.2844, 0.0724] (2970 pasos)
+11:35:00 acc configs/q4-mtp-nod2t.json --tag hg --env LLAMA_MTP_HNORM_GLOBAL=1
+11:41:33 acc-q4-mtp-nod2t-n3-hg: acc 0.3899 tok/paso 2.1677 por pos [0.7226, 0.3416, 0.1033] (2826 pasos)
+11:41:33 QUEUE_DONE accpos

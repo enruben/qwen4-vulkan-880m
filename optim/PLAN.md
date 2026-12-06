@@ -313,3 +313,152 @@ Palancas que quedan, por coste estimado:
 2. Fusión de la cadena de conv de replay (GET_ROWS + CONCAT + CPY, ~0,4 ms/paso): kernel nuevo. Medio.
 3. Borrador + catch-up en un solo grafo (~1 ms/paso): cambios en common/speculative.cpp. Grande.
 4. Con pérdida (descartado por el usuario por ahora): cuantización más baja de expertos.
+
+### 06-dic 10:39–11:06 — borrador probabilístico (queue-prob.sh, logs/queue-prob.out)
+`--spec-draft-sampling probabilistic`: el borrador muestrea (top-k 10, temp del objetivo) y el servidor verifica por rechazo
+min(1, p/q). Por defecto (greedy) toma el argmax del borrador y compara con el token muestreado. Motor d00febd, d2t 64K.
+
+| | dec corto | acept. | pp16K | dec16K |
+|---|---|---|---|---|
+| mtp1 greedy (best, ×2) | 29,19 / 29,16 | 0,696 | 404 / 406 | 30,9 / 30,9 |
+| mtp1 prob (×2) | 29,09 / 28,96 | 0,718 | 403 / 403 | 30,9 / 30,7 |
+| mtp2 greedy | 27,80 | 0,483 | 405 | 33,3 |
+| mtp2 prob (×2) | 28,00 / 27,98 | 0,504 | 403 / 403 | 31,0 / 31,0 |
+| mtp3 prob | 24,24 | 0,34 | 403 | 27,9 |
+
+- **RECHAZADO.** La aceptación sube ~2 puntos, pero la velocidad no: mtp1 −0,4 %. Con rechazo el texto generado cambia
+  (otro camino del RNG), así que dec corto no compara exactamente el mismo trabajo; el signo no compensa el riesgo.
+
+### 06-dic 10:40– — auditoría del MTP frente a vLLM (vllm/models/qwen4_exp/nvidia/mtp.py, hyperconnection.py)
+- Coincide: normas Gemma (+1) del GGUF = checkpoint original (leído por rango HTTP), eh_proj = fc_embedding + fc_hidden con
+  peso 1 en cada flujo (combine sin injection), matemática de las hyper-connections, h del tronco antes del mezclador final,
+  h del paso anterior del borrador para los pasos 2+, limpieza de la KV del borrador tras verificar, rope e indexer.
+- Diferencia: `pre_fc_norm_hidden` es una RMSNorm sobre todo hc·n_embd en vLLM/SGLang (= upstream #33778); a274a39 normaliza
+  por flujo. El 05-dic, master (solo cambia eso en el MTP) bajó mtp1 de 0,725 a 0,683 con 6 prompts: hay que medirlo mejor.
+- `index_share_for_mtp_iteration` (vLLM) es una optimización de velocidad, no de fidelidad: su camino AMD no la usa.
+- Motor: conmutador `LLAMA_MTP_HNORM_GLOBAL=1` y traza por posición en INFO. Medidor `acc_pos.py` (12 prompts, suma cuentas).
+  Cola `queue-accpos.sh`: por flujo frente a global, muestreo y greedy, con y sin d2t, n_max 3.
+
+### 06-dic 11:06–11:41 — aceptación por posición, hnorm por flujo frente a global (queue-accpos.sh, logs/acc_pos.jsonl)
+12 prompts × 512 tokens (los 6 del bench + castellano, C++, Rust, SQL, razonamiento), n_max 3. `cum` = fracción de pasos con
+≥ k aceptados; `cond` = aceptación en la posición k si se aceptó la anterior.
+
+| | tok/paso | cum (1, 2, 3) | cond (1, 2, 3) |
+|---|---|---|---|
+| muestreo, d2t 64K, por flujo | 2,038 | 0,683 / 0,282 / 0,074 | 0,683 / 0,413 / 0,262 |
+| muestreo, d2t 64K, **global** | **2,153** | 0,707 / 0,342 / 0,105 | 0,707 / 0,484 / 0,306 |
+| muestreo, sin d2t, por flujo | 2,063 | 0,706 / 0,284 / 0,072 | 0,706 / 0,403 / 0,255 |
+| muestreo, sin d2t, **global** | **2,168** | 0,723 / 0,342 / 0,103 | 0,723 / 0,473 / 0,302 |
+| greedy, d2t 64K, por flujo | 2,227 | 0,789 / 0,341 / 0,097 | 0,789 / 0,433 / 0,284 |
+| greedy, d2t 64K, global | 2,224 | 0,738 / 0,366 / 0,121 | 0,738 / 0,496 / 0,329 |
+
+- Con muestreo (temp 1,0, el modo recomendado y el del bench) la norma global gana en las tres posiciones: +5,6 % tok/paso con
+  n_max 3 y +2,4 puntos en la 1.ª. Con greedy empata en total, pero pierde 5 puntos en la 1.ª posición.
+- El texto cambia entre variantes (la verificación de k tokens cambia el orden numérico), así que por prompt hay ±0,05 de ruido.
+- d2t 64K cuesta 1–2 puntos en la 1.ª posición; nada en las siguientes.
+- vLLM publica 2,25 tok/paso con n_max 3 (otros prompts): con la norma global estamos cerca (2,15). La fidelidad del borrador
+  ya no es la palanca grande; la aceptación encadenada (0,48 y 0,30) es la del propio módulo MTP.
+- Siguiente: A/B de velocidad mtp1/mtp2 con norma global (queue-hnorm.sh).
+
+### 06-dic 11:42–12:05 — velocidad con hnorm global (queue-hnorm.sh, logs/queue-hnorm.out)
+| | dec corto (acept.) | pp16K | dec16K |
+|---|---|---|---|
+| mtp1 por flujo (best, ×2) | 29,03 / 29,09 (0,696) | 408 / 404 | 30,5 / 31,1 |
+| mtp1 global (×2) | 28,91 / 28,88 (0,691) | 405 / 406 | 30,9 / 30,9 |
+| mtp2 global (×2) | 28,48 / 28,39 (0,502) | 408 / 405 | **34,3 / 35,6** |
+| (mtp2 por flujo, 02:07) | 27,75 (0,48) | | 35,2 / 33,2 |
+
+- mtp1 global: −0,5 %, dentro del ruido (en los 6 prompts del bench la 1.ª posición empata: 0,691 frente a 0,696). Sin cambio.
+- mtp2 global: +2,5 % en prosa frente a mtp2 por flujo, pero aún −2,2 % frente a mtp1. En texto predecible, +13 % frente a mtp1.
+- Idea: profundidad adaptativa. Siempre 1 token de borrador; el 2.º solo si el MTP lo da con confianza ≥ τ. El p_min de
+  las 03:18 perdía porque cortaba también el 1.º. Conmutador `LLAMA_SPEC_P_MIN_FROM=1` (common/speculative.cpp, impl MTP).
+
+### 06-dic 12:05–12:35 — profundidad adaptativa (queue-adapt.sh, logs/queue-adapt.out)
+n_max 2, hnorm global, `LLAMA_SPEC_P_MIN_FROM=1`: el 1.º token siempre; el 2.º solo con p ≥ τ.
+
+| | dec corto (acept.) | dec16K |
+|---|---|---|
+| mtp1 best (×2) | 29,15 / 29,13 (0,696) | 31,1 / 31,0 |
+| τ 0,85 (×2) | 28,62 / 28,61 (0,691) | 32,0 / 33,3 |
+| τ 0,70 (×2) | 28,15 / 27,92 (0,647) | 33,5 / 33,8 |
+| τ 0,50 (×2) | 28,30 / 28,46 (0,601) | 37,5 / 35,5 |
+
+- **RECHAZADO.** En prosa pierde frente a mtp1 con todos los τ (−1,8 % con 0,85). La confianza del 2.º token solo se conoce
+  después de calcular el 2.º paso del borrador: esos ~2,6 ms se pagan siempre, y solo se ahorra verificación.
+- En texto predecible τ 0,5 iguala o supera a mtp2 (37,5 / 35,5).
+- Conclusión del día: en prosa, el best sigue siendo mtp1 con hnorm por flujo (29,1). Para que mtp2 gane en prosa hace falta
+  que el borrador acierte más en la 2.ª posición: el reentrenamiento (`PLAN-FASTMTP.md`).
+
+### 06-dic 12:46–14:29 — borradores publicados: DFlash2 y CodeMTP (queue-drafters/codemtp/cmtp.sh)
+Aceptación (`acc_pos.py`, 12 prompts × 512, muestreo, n_max 3); referencia MTP original con hnorm global: 2,15 tok/paso.
+
+| borrador | tok/paso | acum. pos 1 / 2 / 3 |
+|---|---|---|
+| DFlash2 Q8_0 (`-md`, n3) | 2,04 | 0,566 / 0,308 / 0,171 |
+| DFlash2 n7 | 2,19 | 0,550 / 0,284 / 0,157 / 0,091 / … |
+| CodeMTP BF16 `-md`, hnorm global / por flujo | 2,40 / 2,41 | 0,694 / 0,446 / 0,262 |
+| **CodeMTP injertado** (shard Q8_0 de `blk.40`, LM head Q6_K + d2t64) | **2,40** | 0,705 / 0,434 / 0,257 |
+
+- DFlash2: **RECHAZADO** (acepta menos que el MTP original).
+- CodeMTP como `-md` BF16: 21,3 (n1) / 20,1 (n2) / 16,2 (n3) tok/s. Cada paso de borrador lee su LM head BF16 de 970 MB.
+  Su `output`/`token_embd` coinciden con los del principal (coseno 0,9998 frente al Q6_K); solo cambia `blk.40`.
+- Injerto: `codemtp_shard.py` escribe `blk.40.*` con los nombres del principal (fusiona hc_*_down + hc_*_inject) en Q8_0.
+  El cargador acepta sustituir tensores solo si el shard lleva `shard.override_tensors = true` (parche en llama-model-loader.cpp).
+  `--shard d2t.gguf,codemtp.gguf` en una sola opción (dos `--shard` dan aviso de «solo el último»).
+
+Velocidad, modo medida (×2 cada una):
+
+| | dec corto (acept.) | pp16K | dec16K |
+|---|---|---|---|
+| mtp1 best | 29,20 / 29,18 (0,696) | 406 / 402 | 30,8 / 31,0 |
+| cmtp1 | 29,10 / 29,16 (0,712) | 406 / 406 | 30,5 / 29,5 |
+| cmtp2 | 28,56 / 28,62 (0,513) | 406 / 404 | **37,2 / 37,2** |
+| cmtp3 | 26,73 / 26,73 (0,420) | 407 / 405 | **42,8 / 39,2** |
+
+- En prosa corta, mtp1 sigue arriba: cmtp2 −2 %, cmtp3 −8 % (frente a mtp2/mtp3 originales: +2 % y +10 %).
+- En texto predecible, cmtp2 +20 % y cmtp3 +27–39 %. Por prompt, cmtp2 gana en 2 de 6 (31,8 / 31,0 frente a 27,8 / 30,4)
+  y pierde en otros 2 (26,1 / 26,0 frente a 28,9 / 28,9): depende del contenido.
+- Siguiente: profundidad adaptativa sobre CodeMTP (con más aceptación en las posiciones 2–3 el corte por τ puede compensar).
+
+### 06-dic 14:29–14:58 — CodeMTP injertado + profundidad adaptativa (queue-cmtp-adapt.sh)
+`LLAMA_SPEC_P_MIN_FROM=1`: el 1.º token siempre; los siguientes solo con p ≥ τ.
+
+| | dec corto (acept.) | dec16K |
+|---|---|---|
+| mtp1 best (×2) | 29,15 / 29,05 (0,696) | 31,0 / 30,8 |
+| **cmtp2 τ 0,50 (×2)** | **29,58 / 29,57** (0,635) | **37,3 / 37,2** |
+| cmtp3 τ 0,70 (×2) | 28,98 / 28,87 (0,620) | 40,3 / 40,1 |
+| cmtp3 τ 0,50 (×2) | 28,54 / 28,45 (0,548) | 42,8 / 37,8 |
+
+- **cmtp2 τ 0,5 gana en todo:** prosa +1,6 % (29,58 frente a 29,10; ruido ±0,1) y texto predecible +20 %.
+  Con el MTP original la misma idea perdía (28,3): ahora el 2.º token acierta más y compensa su paso de borrador.
+- cmtp3 adaptativo: el mejor en texto predecible, pero −0,7 % en prosa con τ 0,7.
+- Siguiente: barrido de τ (0,35 / 0,65) y calificación 48K de cmtp2-pf50 (queue-cmtp-qual.sh).
+
+### 06-dic 14:58–15:24 — barrido de τ y calificación 48K de cmtp2-pf50 (queue-cmtp-qual.sh)
+| | dec corto (acept.) | dec16K | pp48K | dec48K | GiB |
+|---|---|---|---|---|---|
+| cmtp2 τ 0,35 (×1) | 29,72 (0,582) | 36,6 | | | |
+| cmtp2 τ 0,65 (×1) | 29,23 (0,644) | 35,7 | | | |
+| **cmtp2 τ 0,50** (×2, --long 49152) | 29,46 / 29,62 (0,635) | 37,3 / 37,2 | 335,0 / 334,7 | 29,6 / 29,2 | 39,68 |
+| mtp1 fuse9 (control) | 29,11 (0,696) | 31,0 | 335,2 | 29,0 | 39,29 |
+
+- **cmtp2-pf50 CALIFICADO**, ahora es `best-config.json` (`patches-qwen4-cmtp.diff`, shard sha 80da99f7…).
+  Agujas 3/3 en todo; prefill igual; +0,4 GiB (Q8_0 frente a Q5_K en blk.40).
+- τ 0,35 da 29,72 en una sola pasada (+0,2 sobre τ 0,5, dentro de lo que hay que repetir); dec16K algo menor. Pendiente ×2.
+
+### 06-dic 15:37–15:49 — τ 0,35 frente a τ 0,5, intercalados (queue-tau35.sh)
+| | dec corto (acept.) | dec16K |
+|---|---|---|
+| **cmtp2 τ 0,35** (×2 + 1 de las 14:58) | **29,74 / 29,80** / 29,72 (0,582) | 37,4 / 37,6 / 36,6 |
+| cmtp2 τ 0,50 (×2) | 29,55 / 29,55 (0,635) | 37,2 / 37,4 |
+
+- τ 0,35 gana +0,2 tok/s (+0,7 %) en las tres pasadas; dec16K igual. **ACEPTADO:** `best-config.json` = `q4-cmtp2-pf35`.
+  La calificación 48K se hizo con τ 0,5 (τ solo decide cuándo proponer el 2.º token).
+
+### 06-dic 15:45 — memoria: dónde están los 39,7 GiB
+Proceso en marcha: drm-resident-gtt 25,9 GiB (pesos GPU ~23,3 + KV 64K, estados y buffers) + RssAnon 12,1 GiB.
+La PLE (`per_layer_token_embd`, 10,7 GiB, `-ot ...=CPU`) está copiada en memoria anónima: Vulkan declara
+`mmap_support = !is_integrated_gpu`, así que en la 880M el modo auto carga sin mmap. Cada token solo lee una fila de 46 KB.
+- Prueba: `--load-mode mmap` (queue-mmap.sh). Importar los pesos GPU desde el mmap (`buffer_from_host_ptr`) no ahorra en
+  marcha en una iGPU y en AMD está vetado (amdgpu revalida las páginas importadas en cada envío). Upstream: issue #31538.
