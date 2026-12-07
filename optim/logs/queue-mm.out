@@ -1,0 +1,72 @@
+22:52:54 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+22:54:00 perf default
+qwen4 mm: m=12288 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=12288,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 57 runs - 17545.72 us/
+qwen4 mm: m=2048 n=2048 k=4096 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=2048,n=2048,k=4096,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 180 runs -  5569.36 us/
+qwen4 mm: m=8192 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=8192,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  84 runs - 12002.83 us/
+qwen4 mm: m=8192 n=2048 k=256 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=8192,n=2048,k=256,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  420 runs -  2420.62 us/
+qwen4 mm: m=260 n=2048 k=8192 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=260,n=2048,k=8192,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  528 runs -  1927.68 us/
+qwen4 mm: m=512 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=512,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 1320 runs -   761.51 us/
+qwen4 mm: m=2048 n=2048 k=512 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=2048,n=2048,k=512,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 1128 runs -   897.04 us/
+  MUL_MAT(type_a=f16,type_b=f32,m=12288,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  43 runs - 23336.23 us/
+  MUL_MAT(type_a=f16,type_b=f32,m=2048,n=2048,k=4096,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  144 runs -  6979.46 us/
+  MUL_MAT(type_a=f16,type_b=f32,m=8192,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                   64 runs - 15987.72 us/
+  MUL_MAT(type_a=f16,type_b=f32,m=8192,n=2048,k=256,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                   408 runs -  2498.20 us/
+  MUL_MAT(type_a=f16,type_b=f32,m=260,n=2048,k=8192,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                   504 runs -  2015.09 us/
+  MUL_MAT(type_a=f16,type_b=f32,m=512,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  1296 runs -   773.21 us/
+  MUL_MAT(type_a=f16,type_b=f32,m=2048,n=2048,k=512,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                   744 runs -  1367.15 us/
+22:54:15 perf nocoopmat
+qwen4 mm: m=12288 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_1 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=12288,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 42 runs - 24178.45 us/
+qwen4 mm: m=2048 n=2048 k=4096 q8_0 x q8_1 -> matmul_q8_0_q8_1_1 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=2048,n=2048,k=4096,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 126 runs -  8101.72 us/
+qwen4 mm: m=8192 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_1 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=8192,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  64 runs - 15982.14 us/
+qwen4 mm: m=8192 n=2048 k=256 q8_0 x q8_1 -> matmul_q8_0_q8_1_1 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=8192,n=2048,k=256,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  288 runs -  3476.97 us/
+qwen4 mm: m=260 n=2048 k=8192 q8_0 x q8_1 -> matmul_q8_0_q8_1_1 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=260,n=2048,k=8192,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  432 runs -  2323.09 us/
+qwen4 mm: m=512 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_1 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=512,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 1176 runs -   865.99 us/
+qwen4 mm: m=2048 n=2048 k=512 q8_0 x q8_1 -> matmul_q8_0_q8_1_1 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=2048,n=2048,k=512,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 1080 runs -   940.08 us/
+22:54:23 perf nointdot
+qwen4 mm: m=12288 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=12288,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 57 runs - 17636.93 us/
+qwen4 mm: m=2048 n=2048 k=4096 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=2048,n=2048,k=4096,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 180 runs -  5584.81 us/
+qwen4 mm: m=8192 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=8192,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  84 runs - 11986.92 us/
+qwen4 mm: m=8192 n=2048 k=256 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=8192,n=2048,k=256,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  420 runs -  2425.39 us/
+qwen4 mm: m=260 n=2048 k=8192 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=260,n=2048,k=8192,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  516 runs -  1941.44 us/
+qwen4 mm: m=512 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=512,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 1320 runs -   767.14 us/
+qwen4 mm: m=2048 n=2048 k=512 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=2048,n=2048,k=512,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 1128 runs -   893.46 us/
+22:54:30 perf default2
+qwen4 mm: m=12288 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=12288,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 58 runs - 17303.98 us/
+qwen4 mm: m=2048 n=2048 k=4096 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=2048,n=2048,k=4096,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 183 runs -  5499.86 us/
+qwen4 mm: m=8192 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=8192,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  84 runs - 12024.24 us/
+qwen4 mm: m=8192 n=2048 k=256 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=8192,n=2048,k=256,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  420 runs -  2441.62 us/
+qwen4 mm: m=260 n=2048 k=8192 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=260,n=2048,k=8192,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                  516 runs -  1962.15 us/
+qwen4 mm: m=512 n=2048 k=2048 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=512,n=2048,k=2048,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 1320 runs -   765.92 us/
+qwen4 mm: m=2048 n=2048 k=512 q8_0 x q8_1 -> matmul_q8_0_q8_1_2 (quantize_y 1, dequant_x 0, aligned 0)
+  MUL_MAT(type_a=q8_0,type_b=f32,m=2048,n=2048,k=512,bs=[1,1],nr=[1,1],per=[0,1,2,3],k_v=0,o=1,src_overlap=0,m_v=0,pad=0,offset_a=0,scale_gran=0,scale_view=0):                 1128 runs -   896.55 us/
+22:54:38 QUEUE_DONE mm

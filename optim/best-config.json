@@ -1,150 +1,34 @@
 {
- "name": "q4-best-sflip",
- "launcher": "optim/serve-qwen4.sh + configs/q4-best-sflip.json (-b 2048 -ub 2048, --spec-draft-n-max 3)",
- "engine": "llama.cpp a274a39 + patches-qwen4-cmtp.diff (fuse9 d00febd + LLAMA_MTP_HNORM_GLOBAL, LLAMA_SPEC_P_MIN_FROM, shard.override_tensors en el cargador; sin commit), Vulkan Release (../llama.cpp/build) + conmutadores GGML_VK_MMV_* y GGML_VK_MMV_ID_DEDUP_N3_MIN_K (ggml-vulkan.cpp, sin commit) + prefill disperso con unión por tile (GGML_VK_FA_SPARSE_PREFILL=8192, GGML_VK_FA_SPARSE_TILE=2; ggml-vulkan.cpp, flash_attn*.comp, sin commit) + indexer QSA por filas (ggml_lightning_indexer_rows, LLAMA_QSA_INDEXER_ROWS=1) + lightning_indexer_vec.comp (por defecto) + lightning_indexer_pp.comp (indexer de prefill con la clave en registros; por defecto, GGML_VK_LI_PP_DISABLE=1 lo quita; sin commit) + listas de expertos para MUL_MAT_ID de 2-4 tokens (mmv_id_compact.comp + dispatch indirecta; por defecto, GGML_VK_DISABLE_MMV_ID_LIST=1 lo quita; commit c51d47e30, parche 0020) + FA dispersa de prefill con unión de 4 tokens en el shader flip (GGML_VK_FA_SPARSE_TILE=4; parche 0021)",
- "weights": "unsloth/Qwen4-35B-A3B-GGUF@85a51187d937d87d799be9a10fa30732ee31432c UD-Q4_K_XL + d2t/d2t-64k.gguf + cabeza MTP CodeMTP (beanscrack/Qwen4-35B-A3B-NVFP4-CodeMTP, GGUF BF16 sha aedab74c…) injertada con codemtp_shard.py en Q8_0 (~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf)",
- "env": "LLAMA_MTP_HNORM_GLOBAL=1 LLAMA_SPEC_P_MIN_FROM=1 GGML_VK_MMV_ID_DEDUP_N3_MIN_K=1024 GGML_VK_FA_SPARSE_PREFILL=8192 GGML_VK_FA_SPARSE_TILE=4 LLAMA_QSA_INDEXER_ROWS=1",
- "args": "-c 65536 -ngl 999 -np 1 -fa on --jinja -ot per_layer_token_embd=CPU --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.35 --shard optim/d2t/d2t-64k.gguf,<qwen4-drafts>/codemtp-blk40-q8.gguf --lazy-mode on",
- "measured_2026-12-06": {
-  "dec_short": [
-   29.98,
-   29.91
-  ],
-  "dec_16384": [
-   36.91,
-   37.1
-  ],
-  "pp_16384": [
-   402.7,
-   403.9
-  ],
-  "accept": 0.582,
-  "needles": "3/3 a 16K",
-  "control_lazy": {
-   "dec_short": [
-    29.59,
-    29.66,
-    29.56
-   ],
-   "dec_16384": [
-    36.72,
-    36.8,
-    36.81
-   ],
-   "pp_16384": [
-    404.4,
-    403.9,
-    402.3
-   ]
-  },
-  "greedy": "idéntico al perfil lazy (equiv_q4.py, 4/4)"
+ "name": "q4-best-mmqsmall",
+ "port": 8090,
+ "env": {
+  "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+  "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
+  "LLAMA_MTP_HNORM_GLOBAL": "1",
+  "LLAMA_SPEC_P_MIN_FROM": "1",
+  "GGML_VK_MMV_ID_DEDUP_N3_MIN_K": "1024",
+  "GGML_VK_FA_SPARSE_PREFILL": "8192",
+  "GGML_VK_FA_SPARSE_TILE": "4",
+  "LLAMA_QSA_INDEXER_ROWS": "1"
  },
- "greedy": "sin pérdida: solo cambia cómo se carga la PLE (mmap perezoso); salida idéntica",
- "trade": "frente a q4-cmtp2-pf35-lazy: prosa +1,2 %, dec16K +0,6 %, prefill igual, memoria igual. Pendiente: calificación 48K",
- "decision": "2026-12-06 21:01: A/B C-X-C-X-C aceptado | 2026-12-07: spf2 (prefill disperso, KV >= 8192, tile 2) pasa a best agéntico: pp a 32-48K +6-17 %, pp 16K y decode iguales; anterior q4-cmtp2-pf35-lazy-dd3k | 2026-12-07 05:15: spf2-idx calificado frente a dd3k (2 rondas, RAM < 60 °C por fase): pp incremental 48K +24,6 %, TTFT 48K 16,1 -> 12,9 s, pp 16K y decode iguales, greedy IGUAL | 2026-12-07 06:15: ubatch 2048 (+17-18 % de prefill agéntico, +5,6 % a 16K, TTFT 48K 11,0 s, 32,45 GiB) pasa a best | 2026-12-07 07:05: borrador de hasta 3 tokens: decode de código +6,7 %, 16K +10,7 %, prosa -4,2 % (prioridad agéntica) | 2026-12-07 09:08: indexer de prefill lipp: pp incremental 48K +8,3 %, TTFT 48K 10,5 -> 9,7 s, 32K +5,7 %, decode igual; greedy idéntico a lippoff 4/4",
- "previous": {
-  "name": "q4-cmtp2-pf35-lazy",
-  "launcher": "optim/serve-qwen4.sh + configs/q4-cmtp2-pf35-lazy.json",
-  "engine": "llama.cpp a274a39 + patches-qwen4-cmtp.diff (fuse9 d00febd + LLAMA_MTP_HNORM_GLOBAL, LLAMA_SPEC_P_MIN_FROM, shard.override_tensors en el cargador; sin commit), Vulkan Release (../llama.cpp/build)",
-  "weights": "unsloth/Qwen4-35B-A3B-GGUF@85a51187d937d87d799be9a10fa30732ee31432c UD-Q4_K_XL + d2t/d2t-64k.gguf + cabeza MTP CodeMTP (beanscrack/Qwen4-35B-A3B-NVFP4-CodeMTP, GGUF BF16 sha aedab74c…) injertada con codemtp_shard.py en Q8_0 (~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf)",
-  "env": "LLAMA_MTP_HNORM_GLOBAL=1 LLAMA_SPEC_P_MIN_FROM=1",
-  "args": "-c 65536 -ngl 999 -np 1 -fa on --jinja -ot per_layer_token_embd=CPU --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.35 --shard optim/d2t/d2t-64k.gguf,<qwen4-drafts>/codemtp-blk40-q8.gguf --lazy-mode on",
-  "measured_2026-12-06": {
-   "dec_short": [
-    29.64,
-    29.59,
-    29.6
-   ],
-   "dec_16384": [
-    36.91,
-    36.45,
-    36.86
-   ],
-   "pp_16384": [
-    406.0,
-    404.0,
-    403.7
-   ],
-   "pp_49152": 333.6,
-   "dec_49152": 35.57,
-   "accept": 0.582,
-   "mem_gib": 28.94,
-   "needles": "3/3 a 16K y 48K",
-   "control_best_mismos_bloques": {
-    "dec_short": [
-     29.77,
-     29.74,
-     29.77
-    ],
-    "dec_16384": [
-     37.34,
-     36.6,
-     37.13
-    ],
-    "dec_49152": 35.85,
-    "mem_gib": 39.67
-   }
-  },
-  "greedy": "sin pérdida: solo cambia cómo se carga la PLE (mmap perezoso); salida idéntica",
-  "trade": "frente a q4-cmtp2-pf35: −10,7 GiB (28,9 frente a 39,7) a cambio de −0,5/−0,6 % en prosa y −0,8 % a 48K",
-  "decision": "2026-12-06: el usuario elige el perfil de poca memoria como best"
- },
- "previous_lipp": {
-  "name": "q4-best-nmax3",
-  "launcher": "optim/serve-qwen4.sh + configs/q4-best-nmax3.json (-b 2048 -ub 2048, --spec-draft-n-max 3)"
- },
- "measured_2026-12-07_list": {
-  "dec_short": [
-   30.3,
-   30.21
-  ],
-  "control_listoff_dec_short": [
-   28.97,
-   28.9
-  ],
-  "accept": 0.507,
-  "agent_32768_t2_dec": [
-   37.63,
-   38.26
-  ],
-  "control_agent_32768_t2_dec": [
-   35.85,
-   34.44
-  ],
-  "pp_16384": [
-   432.3,
-   434.5
-  ],
-  "needles": "3/3"
- },
- "measured_2026-12-07_sflip": {
-  "agent_32768_t2_pp": [
-   369.3,
-   368.9
-  ],
-  "control_agent_32768_t2_pp": [
-   359.2,
-   360.5
-  ],
-  "agent_49152_t2_pp": [
-   359.4,
-   357.4
-  ],
-  "control_agent_49152_t2_pp": [
-   352.3,
-   351.3
-  ],
-  "pp_16384": [
-   443.0,
-   443.9
-  ],
-  "control_pp_16384": [
-   435.3,
-   434.4
-  ],
-  "dec_short": [
-   30.31,
-   30.39
-  ]
- }
+ "args": [
+  "-ot",
+  "per_layer_token_embd=CPU",
+  "--spec-type",
+  "draft-mtp",
+  "--spec-draft-n-max",
+  "3",
+  "--shard",
+  "~/Documentos/qwen4/optim/d2t/d2t-64k.gguf,~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf",
+  "--spec-draft-p-min",
+  "0.35",
+  "--lazy-mode",
+  "on",
+  "-b",
+  "2048",
+  "-ub",
+  "2048"
+ ],
+ "commit": "llama.cpp qwen4-opt b3167a35d + tile medio int8 en densas (sin commit)",
+ "change": "best sflip + matmul densa int8 con el tile medio 64x64 de 128 hilos en el hueco del grande (RDNA3, <=16 CU)"
 }
