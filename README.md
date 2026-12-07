@@ -1,33 +1,46 @@
 # Qwen4-35B-A3B on a Radeon 880M (llama.cpp, Vulkan)
 
 Faster local inference of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
-(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 16 llama.cpp patches and a better MTP draft head. The output does
+(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 18 llama.cpp patches and a better MTP draft head. The output does
 not change: lossless speculative decoding, same weights, same quantization.
 
-- **Decode: +41 % on short answers, +84 % after a 16K-token prompt** (vs. upstream llama.cpp with the recommended command).
-- **Memory: 29 GiB instead of 38 GiB.** The per-layer token table stays in the mmapped file.
-- **Prefill: 3–4 % slower.** This is the cost of the MTP head.
+- **Code decode: about 2× faster** in an agentic coding session at 32K–48K tokens of context.
+- **Time to first token after a 3.4K-token tool result on a 47K context: 10.5 s instead of 14.6 s.**
+  Prefill is 14 % faster at 41K and 39 % faster for incremental prefill at 48K.
+- **Memory: 34.9 GiB instead of 41.9 GiB.** The per-layer token table stays in the mmapped file.
 
 ## Results
 
-Measured on 2026-12-06. The build was made with `install.sh` from a clean checkout. Each number is the mean of 2 A/B
-rounds (upstream, this build, upstream, this build), with the server restarted for every round.
+Measured on 2026-12-07. The build was made with `install.sh` from a clean checkout. Upstream and this build ran one after
+the other, with the server restarted for each. The RAM was cooled below 60 °C before every long phase (see the note on heat).
 
 | | upstream a274a39 | this repo | change |
 |---|---:|---:|---:|
-| Decode, short prompts (tok/s, mean of 6) | 21.2 | 29.9 | **+41 %** |
-| Decode after a 16K prompt (tok/s) | 20.1 | 37.0 | **+84 %** |
-| Decode after a 41K prompt (tok/s) | 19.0 | 29.4–36.2 | +55–91 % |
-| Prefill 16K (tok/s) | 414.7 | 403.8 | −3 % |
-| Prefill 41K (tok/s) | 345.4 | 332.7 | −4 % |
-| Memory in use (GiB) | 37.9 | 29.0 | −8.9 |
-| Needle retrieval at 16K and 41K | 3/3 | 3/3 | |
+| Agentic session, 32K: prefill of the first prompt (tok/s) | 324 | 394 | **+22 %** |
+| Agentic session, 32K: incremental prefill of a 3.4K tool result (tok/s) | 261 | 344 | **+32 %** |
+| Agentic session, 32K: time to first token after the tool result | 13.2 s | 10.0 s | **−24 %** |
+| Agentic session, 32K: code decode (tok/s) | 19.4 | 37.3 | **+92 %** |
+| Agentic session, 48K: prefill of the first prompt (tok/s) | 301 | 381 | **+27 %** |
+| Agentic session, 48K: incremental prefill of a 3.4K tool result (tok/s) | 235 | 328 | **+39 %** |
+| Agentic session, 48K: time to first token after the tool result | 14.6 s | 10.5 s | **−28 %** |
+| Agentic session, 48K: code decode (tok/s) | 18.8 | 39.5 | **+110 %** |
+| Decode after a 16K prompt (tok/s) | 20.1 | 44.0 | **+119 %** |
+| Decode, short prompts, free prose (tok/s, mean of 6) | 21.2 | 28.6 | +35 % |
+| Prefill 16K (tok/s) | 414 | 429 | +3 % |
+| Prefill 41K (tok/s) | 344 | 392 | +14 % |
+| Peak memory in use (GiB) | 41.9 | 34.9 | −7.0 |
+| Needle retrieval at 16K, 41K and in the agentic sessions | 3/3 | 3/3 | |
 
 - Upstream runs the command Unsloth recommends, without MTP: `-ot per_layer_token_embd=CPU`.
-- The long-prompt decode measures 30 tokens only, so it depends on the draft acceptance of that one answer
-  (0.71–1.0 at 41K). The short-prompt row is the stable one.
-- A greedy run gives the same tokens as the reference build on 4 test prompts.
+- The agentic session sends real llama.cpp source files as `read_file` tool results, asks for C++ code (512 tokens), then
+  adds a 3.4K-token tool result to the cached context and asks for more code.
 - Speculative decoding helps most on code and long contexts. On free prose the gain is smaller.
+- A greedy run gives the same tokens as the reference build on 4 test prompts.
+- Upstream once declined the needle question at 32K ("I cannot fulfill this request") and quoted only one of the three
+  codes; at 48K it found all three.
+- **Heat.** On this laptop the DDR5 throttles at about 80 °C and loses about 40 % of its bandwidth, so every number above
+  drops by up to 40 %. A long agentic session reaches it in 2–3 minutes of continuous work, decode included. Fan at
+  maximum or a cooling pad keeps the speed.
 
 Machine: Ryzen AI 9 365 with Radeon 880M (RDNA 3.5, 12 CUs), 64 GB DDR5-5600, Fedora 44, kernel 7.3, Mesa 26.2 RADV.
 The laptop ran in its performance profile, plugged in, with other GPU users closed.
@@ -37,11 +50,16 @@ The laptop ran in its performance profile, plugged in, with other GPU users clos
 1. **MTP speculative decoding** with the model's own next-token head (`--spec-type draft-mtp`).
 2. **CodeMTP draft head.** The MTP layer (`blk.40`) is replaced with
    [beanscrack's self-distilled CodeMTP head](https://huggingface.co/beanscrack/Qwen4-35B-A3B-NVFP4-GGUF), converted
-   to Q8_0. The draft is always 1 token, plus a 2nd when its probability is ≥ 0.35.
+   to Q8_0. The draft is always 1 token, plus up to 2 more while their probability is ≥ 0.35.
 3. **64K draft vocabulary (d2t).** The draft head scores 64K frequent tokens instead of the full vocabulary.
 4. **Vulkan kernel fusions** for the small ops of Gated DeltaNet, hyper-connections and the MoE gate.
 5. **Expert dedup in the verify pass.** Each routed expert is read once for the 2–4 tokens of a verify batch.
 6. **Lazy per-layer token table.** The 10.7 GiB table is read from the mmapped file on demand (`--lazy-mode on`).
+7. **Sparse attention in prefill.** Past 8K tokens of context, prefill attention reads only the positions the indexer
+   selected, with two tokens sharing one read, instead of the whole context.
+8. **Indexer in place.** The indexer scores the pooled keys where the cache keeps them, without a copy, and uses a
+   per-key kernel for decode and MTP verify.
+9. **2048-token batches** in prefill: fewer passes over the experts.
 
 The patches are in [`patches/`](patches/), one change per patch, on top of llama.cpp `a274a39`.
 
@@ -67,6 +85,8 @@ checks that they match the reference files byte for byte. The Python tools run i
 ./serve.sh                       # OpenAI-compatible API at http://127.0.0.1:8090/v1, model "qwen4-35b-a3b"
 CTX=32768 PORT=8091 ./serve.sh   # other context size or port
 MTP=0 ./serve.sh                 # without speculative decoding
+DRAFT_MAX=2 ./serve.sh           # at most 2 draft tokens: about 4 % faster on free prose, slower on code
+UBATCH=512 ./serve.sh            # smaller prefill batches: 1.45 GiB less memory, about 17 % slower prefill at 32-48K
 LOW_MEMORY=0 ./serve.sh          # load the per-layer token table into RAM (+10.7 GiB, +0.5 % decode)
 ```
 

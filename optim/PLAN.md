@@ -911,3 +911,48 @@ que lo pedido (`document()` estima 1,25 tok/palabra): 13,9K y 37,9K reales.
 - MUL_MAT q8_0 m=12288 k=2048 (`attn_qkv_gate`): ~5,8 TFLOPS con KHR_coopmat (~33 % del pico fp16 teórico de la 880M).
 - Siguiente palanca: **indexer de prefill** (más tokens por mosaico o coopmat; objetivo 28 → ≤ 8 ms, −6 % del incremental a 40K,
   más a 64K). Después FA con unión de 4 tokens sin el block_rows doble de cm1. Las matmul genéricas quedan detrás.
+
+### 07-dic 08:20–09:09 — indexer de prefill con la clave en registros (lightning_indexer_pp.comp, queue-lipp.sh)
+Kernel nuevo para n_tokens > 4 y ≤ 8 cabezas: cada invocación guarda una clave (128 f16) en registros para 64 tokens; las
+consultas de 4–8 tokens × todas las cabezas van en 8 KB de memoria compartida y se leen por difusión; 4 tokens a la vez
+(sumas independientes, cada una en el orden de referencia). Mismas sumas que el kernel de mosaico. `GGML_VK_LI_PP_DISABLE=1`
+vuelve al de mosaico.
+- Microbench (QWEN4_IDX_PP, 4 cabezas, ubatch 2048, por filas f16): 4.096 pools 18,1 → 4,9 ms; 16.384 pools 73,1 → 19,6 ms
+  (0,48 → 1,76 TFLOPS). Lo que más pesaba: 33,8 KB de memoria compartida por grupo (1 grupo por CU). Dos claves por
+  invocación o 4 tokens sin reducir la memoria compartida fueron más lentos. test-backend-ops LIGHTNING_INDEXER OK.
+- A/B en servidor, 2 rondas intercaladas, RAM ≤ 60 °C por fase, ClamAV parado:
+
+| | lipp r1 / r2 | mosaico r1 / r2 | cambio |
+|---|---:|---:|---:|
+| 48K t2 pp incremental | 351,0 / 355,2 | 323,3 / 328,6 | **+8,3 %** |
+| 48K t2 TTFT | 9,80 / 9,68 s | 10,64 / 10,47 s | **−8 %** |
+| 32K t2 pp incremental | 357,0 / 361,1 | 337,5 / 341,8 | +5,7 % |
+| 48K t1 pp | 394,9 / 397,9 | 376,1 / 380,9 | +4,7 % |
+| 32K t1 pp | 401,7 / 405,7 | 389,7 / 392,5 | +3,2 % |
+| pp 16K | 431,3 / 438,4 | 426,1 / 429,5 | +1,6 % |
+| dec_short | 28,90 / 29,07 | 28,93 / 29,04 | igual |
+
+- **Greedy: lipp = mosaico en los 4 prompts** (logs/eq-lipp.json frente a logs/eq-lippoff.json). Los dos difieren de
+  logs/eq-ub2048.json porque esa referencia es de n_max 2: verificar 4 tokens en vez de 3 cambia el orden numérico (como
+  mtp2 frente a mtp1, sección 06-dic). **La referencia greedy del best con n_max 3 es logs/eq-lippoff.json.** La subida a
+  n_max 3 (06:15) se aceptó sin equivalencia propia.
+- Agujas: una vez 0/3 (lipp r2, 48K): el modelo se negó ("I can't provide verbatim `// build-tag` comment lines"), igual que el
+  06-dic con el kernel de mosaico. No es un fallo de recuperación.
+- **ACEPTADO: best = `q4-best-lipp`.** Fuera de la publicación de hoy por decisión del usuario: va en el siguiente parche.
+
+### 07-dic 09:13–09:49 — calificación de la publicación con los parches 0017–0018 (queue-publish2.sh)
+`install.sh` en el checkout limpio aplica 18 parches sobre a274a39 (el best sin lipp). Greedy IGUAL 4/4 frente a
+logs/eq-lippoff.json. Una sola ronda upstream / repo (el usuario pidió publicar ya; la 2.ª ronda se cortó). Las cifras del
+repo cuadran con las 2 rondas del A/B lipp (control lippoff: 48K t2 323–329, aquí 327,6).
+
+| | upstream | repo | cambio |
+|---|---:|---:|---:|
+| agente 32K t1 pp / t2 pp / TTFT / decode de código | 324 / 261 / 13,2 s / 19,4 | 394 / 344 / 10,0 s / 37,3 | +22 % / +32 % / −24 % / +92 % |
+| agente 48K t1 pp / t2 pp / TTFT / decode de código | 301 / 235 / 14,6 s / 18,8 | 381 / 328 / 10,5 s / 39,5 | +27 % / +39 % / −28 % / +110 % |
+| dec_short / dec tras 16K | 21,24 / 20,11 | 28,60 / 43,98 | +35 % / +119 % |
+| pp 16K / pp 41K | 414,3 / 344,1 | 428,7 / 392,3 | +3 % / +14 % |
+| memoria pico (GiB) | 41,94 | 34,94 | −7,0 |
+
+- Agujas 3/3 en todo el repo; upstream 1/3 en el agente 32K por negativa del modelo.
+- Incidencias: el checkout limpio tenía copias sin seguimiento de los ficheros de 81e59c9 y el `git pull` falló; la cola siguió
+  con la build vieja (el `|| {}` tras el subshell anula `set -e`). Copias verificadas idénticas, borradas y cola corregida.

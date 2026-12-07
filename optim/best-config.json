@@ -1,7 +1,7 @@
 {
- "name": "q4-best-nmax3",
- "launcher": "optim/serve-qwen4.sh + configs/q4-best-nmax3.json (-b 2048 -ub 2048, --spec-draft-n-max 3)",
- "engine": "llama.cpp a274a39 + patches-qwen4-cmtp.diff (fuse9 d00febd + LLAMA_MTP_HNORM_GLOBAL, LLAMA_SPEC_P_MIN_FROM, shard.override_tensors en el cargador; sin commit), Vulkan Release (../llama.cpp/build) + conmutadores GGML_VK_MMV_* y GGML_VK_MMV_ID_DEDUP_N3_MIN_K (ggml-vulkan.cpp, sin commit) + prefill disperso con unión por tile (GGML_VK_FA_SPARSE_PREFILL=8192, GGML_VK_FA_SPARSE_TILE=2; ggml-vulkan.cpp, flash_attn*.comp, sin commit) + indexer QSA por filas (ggml_lightning_indexer_rows, LLAMA_QSA_INDEXER_ROWS=1) + lightning_indexer_vec.comp (por defecto)",
+ "name": "q4-best-lipp",
+ "launcher": "optim/serve-qwen4.sh + configs/q4-best-lipp.json (-b 2048 -ub 2048, --spec-draft-n-max 3)",
+ "engine": "llama.cpp a274a39 + patches-qwen4-cmtp.diff (fuse9 d00febd + LLAMA_MTP_HNORM_GLOBAL, LLAMA_SPEC_P_MIN_FROM, shard.override_tensors en el cargador; sin commit), Vulkan Release (../llama.cpp/build) + conmutadores GGML_VK_MMV_* y GGML_VK_MMV_ID_DEDUP_N3_MIN_K (ggml-vulkan.cpp, sin commit) + prefill disperso con unión por tile (GGML_VK_FA_SPARSE_PREFILL=8192, GGML_VK_FA_SPARSE_TILE=2; ggml-vulkan.cpp, flash_attn*.comp, sin commit) + indexer QSA por filas (ggml_lightning_indexer_rows, LLAMA_QSA_INDEXER_ROWS=1) + lightning_indexer_vec.comp (por defecto) + lightning_indexer_pp.comp (indexer de prefill con la clave en registros; por defecto, GGML_VK_LI_PP_DISABLE=1 lo quita; sin commit)",
  "weights": "unsloth/Qwen4-35B-A3B-GGUF@85a51187d937d87d799be9a10fa30732ee31432c UD-Q4_K_XL + d2t/d2t-64k.gguf + cabeza MTP CodeMTP (beanscrack/Qwen4-35B-A3B-NVFP4-CodeMTP, GGUF BF16 sha aedab74c…) injertada con codemtp_shard.py en Q8_0 (~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf)",
  "env": "LLAMA_MTP_HNORM_GLOBAL=1 LLAMA_SPEC_P_MIN_FROM=1 GGML_VK_MMV_ID_DEDUP_N3_MIN_K=1024",
  "args": "-c 65536 -ngl 999 -np 1 -fa on --jinja -ot per_layer_token_embd=CPU --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.35 --shard optim/d2t/d2t-64k.gguf,<qwen4-drafts>/codemtp-blk40-q8.gguf --lazy-mode on",
@@ -41,7 +41,7 @@
  },
  "greedy": "sin pérdida: solo cambia cómo se carga la PLE (mmap perezoso); salida idéntica",
  "trade": "frente a q4-cmtp2-pf35-lazy: prosa +1,2 %, dec16K +0,6 %, prefill igual, memoria igual. Pendiente: calificación 48K",
- "decision": "2026-12-06 21:01: A/B C-X-C-X-C aceptado | 2026-12-07: spf2 (prefill disperso, KV >= 8192, tile 2) pasa a best agéntico: pp a 32-48K +6-17 %, pp 16K y decode iguales; anterior q4-cmtp2-pf35-lazy-dd3k | 2026-12-07 05:15: spf2-idx calificado frente a dd3k (2 rondas, RAM < 60 °C por fase): pp incremental 48K +24,6 %, TTFT 48K 16,1 -> 12,9 s, pp 16K y decode iguales, greedy IGUAL | 2026-12-07 06:15: ubatch 2048 (+17-18 % de prefill agéntico, +5,6 % a 16K, TTFT 48K 11,0 s, 32,45 GiB) pasa a best | 2026-12-07 07:05: borrador de hasta 3 tokens: decode de código +6,7 %, 16K +10,7 %, prosa -4,2 % (prioridad agéntica)",
+ "decision": "2026-12-06 21:01: A/B C-X-C-X-C aceptado | 2026-12-07: spf2 (prefill disperso, KV >= 8192, tile 2) pasa a best agéntico: pp a 32-48K +6-17 %, pp 16K y decode iguales; anterior q4-cmtp2-pf35-lazy-dd3k | 2026-12-07 05:15: spf2-idx calificado frente a dd3k (2 rondas, RAM < 60 °C por fase): pp incremental 48K +24,6 %, TTFT 48K 16,1 -> 12,9 s, pp 16K y decode iguales, greedy IGUAL | 2026-12-07 06:15: ubatch 2048 (+17-18 % de prefill agéntico, +5,6 % a 16K, TTFT 48K 11,0 s, 32,45 GiB) pasa a best | 2026-12-07 07:05: borrador de hasta 3 tokens: decode de código +6,7 %, 16K +10,7 %, prosa -4,2 % (prioridad agéntica) | 2026-12-07 09:08: indexer de prefill lipp: pp incremental 48K +8,3 %, TTFT 48K 10,5 -> 9,7 s, 32K +5,7 %, decode igual; greedy idéntico a lippoff 4/4",
  "previous": {
   "name": "q4-cmtp2-pf35-lazy",
   "launcher": "optim/serve-qwen4.sh + configs/q4-cmtp2-pf35-lazy.json",
@@ -88,5 +88,9 @@
   "greedy": "sin pérdida: solo cambia cómo se carga la PLE (mmap perezoso); salida idéntica",
   "trade": "frente a q4-cmtp2-pf35: −10,7 GiB (28,9 frente a 39,7) a cambio de −0,5/−0,6 % en prosa y −0,8 % a 48K",
   "decision": "2026-12-06: el usuario elige el perfil de poca memoria como best"
+ },
+ "previous_lipp": {
+  "name": "q4-best-nmax3",
+  "launcher": "optim/serve-qwen4.sh + configs/q4-best-nmax3.json (-b 2048 -ub 2048, --spec-draft-n-max 3)"
  }
 }

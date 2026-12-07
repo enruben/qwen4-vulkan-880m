@@ -1,0 +1,43 @@
+08:28:09 test-backend-ops LIGHTNING_INDEXER
+2/2 backends passed
+[1;32mOK[0m
+08:28:24 equiv lipp frente a ub2048
+   new: ' half-buried in eelgrass, its glass the particular green of old bottles of absin'
+prompt 3: DIFIERE en el carácter 192 de 881/862
+   ref: 'ndizaje profundo diseñada para procesar **secuencias** (texto, series temporales'
+   new: 'ndizaje profundo diseñada para procesar secuencias. Su característica fundamenta'
+hecho logs/eq-lipp.json
+08:29:15 bench q4-best-lipp
+08:29:50 healthy after 15.1 s
+08:30:20 dec_short 28.9 [28.28, 28.9, 28.98] accept 0.507
+08:31:14 pp_16384 431.3 tok/s over 13892 | dec 44.62 | needles 3/3
+08:34:37 agent_32768 t1: 31885 tok pp 401.7 | code dec 37.28 (512 tok) acc 0.791
+08:34:37 agent_32768 t2: +3430 tok (cache 32396) pp 357.0 ttft 9637 ms | code dec 32.16 (66 tok) acc 0.656 | needles 3/3
+08:38:43 agent_49152 t1: 46724 tok pp 394.9 | code dec 40.1 (512 tok) acc 0.881
+08:38:43 agent_49152 t2: +3430 tok (cache 47235) pp 351.0 ttft 9801 ms | code dec 35.26 (313 tok) acc 0.751 | needles 3/3
+08:38:44 bench q4-best-lippoff
+08:39:35 healthy after 11.0 s
+08:40:04 dec_short 28.93 [28.38, 29.07, 28.93] accept 0.507
+08:41:11 pp_16384 426.1 tok/s over 13892 | dec 43.99 | needles 3/3
+08:44:30 agent_32768 t1: 31885 tok pp 389.7 | code dec None (47 tok) acc 0.78
+08:44:30 agent_32768 t2: +3429 tok (cache 31931) pp 337.5 ttft 10188 ms | code dec 36.18 (384 tok) acc 0.76 | needles 3/3
+08:48:54 agent_49152 t1: 46724 tok pp 376.1 | code dec 34.83 (512 tok) acc 0.739
+08:48:54 agent_49152 t2: +3430 tok (cache 47235) pp 323.3 ttft 10637 ms | code dec None (58 tok) acc 0.784 | needles 3/3
+08:48:55 bench q4-best-lipp
+08:49:39 healthy after 8.5 s
+08:50:08 dec_short 29.07 [28.4, 29.28, 29.07] accept 0.507
+08:51:17 pp_16384 438.4 tok/s over 13892 | dec 40.66 | needles 3/3
+08:54:48 agent_32768 t1: 31885 tok pp 405.7 | code dec 39.82 (512 tok) acc 0.857
+08:54:48 agent_32768 t2: +3430 tok (cache 32396) pp 361.1 ttft 9527 ms | code dec 35.23 (303 tok) acc 0.733 | needles 3/3
+08:58:59 agent_49152 t1: 46724 tok pp 397.9 | code dec 39.35 (512 tok) acc 0.857
+08:58:59 agent_49152 t2: +3430 tok (cache 47235) pp 355.2 ttft 9684 ms | code dec 35.9 (114 tok) acc 0.79 | needles 0/3
+08:59:00 bench q4-best-lippoff
+08:59:43 healthy after 8.0 s
+09:00:12 dec_short 29.04 [28.36, 29.1, 29.04] accept 0.507
+09:01:18 pp_16384 429.5 tok/s over 13892 | dec 41.04 | needles 3/3
+09:04:28 agent_32768 t1: 31885 tok pp 392.5 | code dec None (47 tok) acc 0.78
+09:04:28 agent_32768 t2: +3429 tok (cache 31931) pp 341.8 ttft 10063 ms | code dec None (55 tok) acc 0.636 | needles 3/3
+09:08:45 agent_49152 t1: 46724 tok pp 380.9 | code dec 38.07 (512 tok) acc 0.828
+09:08:45 agent_49152 t2: +3430 tok (cache 47235) pp 328.6 ttft 10469 ms | code dec 34.03 (384 tok) acc 0.708 | needles 3/3
+09:08:45 QUEUE_DONE lipp
+09:08:45 telemetría parada, power-profile-auto arrancado
