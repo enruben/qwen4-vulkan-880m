@@ -1,0 +1,224 @@
+From e76a2dbbe409e08b9aa898ba68d3284f715cccb2 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <ruben@ondaloop.com>
+Date: Mon, 7 Dec 2026 18:26:49 +0100
+Subject: [PATCH 19/19] vulkan : QSA lightning indexer for prefill with the key
+ in registers
+
+For more than 4 tokens and at most 8 heads, each invocation keeps one key
+(128 f16) in registers for a tile of 64 tokens. The queries of 4-8 tokens and
+all heads sit in 8 KB of shared memory and are read by broadcast, 4 tokens at a
+time. Each score is summed in the same order as the tiled kernel, so the output
+is the same. GGML_VK_LI_PP_DISABLE=1 goes back to the tiled kernel.
+
+Radeon 880M, Qwen4-35B-A3B, 4 heads, ubatch 2048, f16 keys by rows: 4096 pools
+18.1 -> 4.9 ms, 16384 pools 73.1 -> 19.6 ms per layer. Agentic bench, 2 rounds:
+incremental prefill +8.3 % at 48K (time to first token 10.6 -> 9.7 s), +5.7 %
+at 32K, cold prefill +4.7 % at 48K, decode unchanged. Greedy output identical.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ggml/src/ggml-vulkan/ggml-vulkan-types.h      |   1 +
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          |  13 +-
+ .../vulkan-shaders/lightning_indexer_pp.comp  | 131 ++++++++++++++++++
+ .../vulkan-shaders/vulkan-shaders-gen.cpp     |   1 +
+ 4 files changed, 144 insertions(+), 2 deletions(-)
+ create mode 100644 ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_pp.comp
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index f12596ba6..c66152d97 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1066,6 +1066,7 @@ struct vk_device_struct {
+     vk_pipeline pipeline_lightning_indexer_f32[GGML_TYPE_COUNT];
+     vk_pipeline pipeline_lightning_indexer_rows_f32[GGML_TYPE_COUNT]; // TEMP (qwen4 optim): k rows by index
+     vk_pipeline pipeline_lightning_indexer_vec[2][2]; // TEMP (qwen4 optim): few tokens, [k f16][gather rows]
++    vk_pipeline pipeline_lightning_indexer_pp[2][2];  // TEMP (qwen4 optim): prefill, few heads, [k f16][gather rows]
+     // [size_idx][kda][replay] where size_idx: 0=d16, 1=d32, 2=d64, 3=d128
+     vk_pipeline pipeline_gated_delta_net[4][2][2];
+     // the same with the state store going to the recurrent cache (binding 11)
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 6914d940d..5bb8d81bc 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -4417,6 +4417,8 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+         for (uint32_t gather = 0; gather < 2; ++gather) {
+             const std::string name = std::string("lightning_indexer_vec_") + (kf16 ? "f16" : "f32") + (gather ? "_rows" : "");
+             ggml_vk_create_pipeline(device, device->pipeline_lightning_indexer_vec[kf16][gather], name.c_str(), lightning_indexer_vec_f32_len, lightning_indexer_vec_f32_data, "main", 6, sizeof(vk_op_lightning_indexer_push_constants), {1, 1, 1}, {kf16, gather}, 1, true);
++            const std::string name_pp = std::string("lightning_indexer_pp_") + (kf16 ? "f16" : "f32") + (gather ? "_rows" : "");
++            ggml_vk_create_pipeline(device, device->pipeline_lightning_indexer_pp[kf16][gather], name_pp.c_str(), lightning_indexer_pp_f32_len, lightning_indexer_pp_f32_data, "main", 6, sizeof(vk_op_lightning_indexer_push_constants), {1, 1, 1}, {kf16, gather}, 1, true);
+         }
+     }
+ 
+@@ -12300,11 +12302,18 @@ void ggml_vk_lightning_indexer(ggml_backend_vk_context * ctx, vk_context& subctx
+ 
+     // TEMP (qwen4 optim): few tokens (decode, MTP verify): one invocation per key, see lightning_indexer_vec.comp
+     static const bool li_vec_disable = getenv("GGML_VK_LI_VEC_DISABLE") != nullptr;
+-    if (!li_vec_disable && n_tokens <= 4 && n_heads <= 8 && (k->type == GGML_TYPE_F16 || k->type == GGML_TYPE_F32) &&
+-        k->nb[2] % (k->type == GGML_TYPE_F16 ? 8 : 16) == 0 && k->nb[3] % (k->type == GGML_TYPE_F16 ? 8 : 16) == 0) {
++    // TEMP (qwen4 optim): more tokens with few heads (prefill): key in registers, see lightning_indexer_pp.comp
++    static const bool li_pp_disable = getenv("GGML_VK_LI_PP_DISABLE") != nullptr;
++    const bool k_vec_ok = n_heads <= 8 && (k->type == GGML_TYPE_F16 || k->type == GGML_TYPE_F32) &&
++        k->nb[2] % (k->type == GGML_TYPE_F16 ? 8 : 16) == 0 && k->nb[3] % (k->type == GGML_TYPE_F16 ? 8 : 16) == 0;
++    if (!li_vec_disable && n_tokens <= 4 && k_vec_ok) {
+         pipeline   = ctx->device->pipeline_lightning_indexer_vec[k->type == GGML_TYPE_F16][rows != nullptr];
+         n_tiles_kv = CEIL_DIV(n_kv, 128);
+         n_tiles_t  = 1;
++    } else if (!li_pp_disable && n_tokens > 4 && k_vec_ok) {
++        pipeline   = ctx->device->pipeline_lightning_indexer_pp[k->type == GGML_TYPE_F16][rows != nullptr];
++        n_tiles_kv = CEIL_DIV(n_kv, 128);
++        n_tiles_t  = CEIL_DIV(n_tokens, 64);
+     }
+ 
+     ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_pp.comp b/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_pp.comp
+new file mode 100644
+index 000000000..d44cb2f2d
+--- /dev/null
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_pp.comp
+@@ -0,0 +1,131 @@
++#version 450
++
++// TEMP (qwen4 optim): lightning indexer for prefill ubatches with few heads. One invocation owns one key: the key row
++// sits in registers for a chunk of TCHUNK tokens, the queries of a few tokens and every head are staged in shared memory
++// and read by broadcast. Same sums as lightning_indexer.comp (f16 key and query, f32 accumulation per head).
++
++#extension GL_EXT_control_flow_attributes : require
++#extension GL_EXT_shader_16bit_storage : require
++#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
++
++#define HEAD_SIZE 128
++#define WG_SIZE   128
++#define Q_SLOTS   32  // (token, head) queries staged at once: little shared memory keeps several workgroups per CU
++#define TCHUNK    64
++#define MAX_H     8
++#define TU        4   // tokens scored together: independent sums keep the ALU busy, each in the reference order
++
++layout(constant_id = 0) const uint K_F16 = 1;        // 1: f16 keys, 0: f32 keys
++layout(constant_id = 1) const uint GATHER_ROWS = 0;  // key ik is row k_rows[ik] of k
++
++layout(local_size_x = WG_SIZE, local_size_y = 1, local_size_z = 1) in;
++
++layout(binding = 0) readonly buffer QBuf { float q[]; };
++layout(binding = 1) readonly buffer KBufF16 { f16vec4 k_f16[]; };
++layout(binding = 1) readonly buffer KBufF32 { vec4 k_f32[]; };
++layout(binding = 2) readonly buffer WBuf { float weights[]; };
++layout(binding = 3) readonly buffer MBuf { float16_t mask[]; };
++layout(binding = 4) writeonly buffer DstBuf { float dst[]; };
++layout(binding = 5) readonly buffer RowBuf { int k_rows[]; };
++
++layout(push_constant) uniform PushConstants {
++    uint n_kv;
++    uint n_heads;
++    uint n_tokens;
++    uint n_masks;
++    uint q_nb1;
++    uint q_nb2;
++    uint q_nb3;
++    uint k_nb2;
++    uint k_nb3;
++    uint w_nb1;
++    uint w_nb3;
++    uint m_nb1;
++    uint m_nb3;
++    uint d_nb1;
++    uint d_nb3;
++};
++
++shared f16vec4 q_sh[Q_SLOTS][HEAD_SIZE / 4];
++shared float   w_sh[Q_SLOTS];
++
++void main() {
++    const uint tid = gl_LocalInvocationID.x;
++    const uint s   = gl_WorkGroupID.z;
++    const uint ik  = gl_WorkGroupID.x * WG_SIZE + tid;
++    const bool valid = ik < n_kv;
++
++    f16vec4 kv[HEAD_SIZE / 4];
++    if (valid) {
++        const uint row = GATHER_ROWS != 0 ? uint(k_rows[ik]) : ik;
++        // k strides are in bytes; a vec4 of the key is 8 (f16) or 16 (f32) bytes
++        const uint kb = row * k_nb2 + s * k_nb3;
++        [[unroll]] for (uint c4 = 0; c4 < HEAD_SIZE / 4; ++c4) {
++            kv[c4] = K_F16 != 0 ? k_f16[kb / 8 + c4] : f16vec4(k_f32[kb / 16 + c4]);
++        }
++    } else {
++        [[unroll]] for (uint c4 = 0; c4 < HEAD_SIZE / 4; ++c4) {
++            kv[c4] = f16vec4(0.0);
++        }
++    }
++
++    const uint t_begin = gl_WorkGroupID.y * TCHUNK;
++    const uint t_end   = min(t_begin + TCHUNK, n_tokens);
++
++    // tokens per pass, a multiple of TU (n_heads <= MAX_H)
++    const uint BT = (Q_SLOTS / n_heads) / TU * TU;
++    for (uint tb = t_begin; tb < t_end; tb += BT) {
++        const uint nt  = min(BT, t_end - tb);
++        const uint n_q = BT * n_heads;
++
++        // the previous tokens are fully consumed; tokens past the end are staged as zeros and not written
++        barrier();
++        for (uint i = tid; i < n_q * (HEAD_SIZE / 4); i += WG_SIZE) {
++            const uint qi = i / (HEAD_SIZE / 4);
++            const uint c4 = i % (HEAD_SIZE / 4);
++            const uint tl = qi / n_heads;
++            const uint h = qi % n_heads;
++            vec4 v = vec4(0.0);
++            if (tl < nt) {
++                const uint b = h * q_nb1 + (tb + tl) * q_nb2 + s * q_nb3 + c4 * 4;
++                v = vec4(q[b], q[b + 1], q[b + 2], q[b + 3]);
++            }
++            q_sh[qi][c4] = f16vec4(v);
++        }
++        for (uint i = tid; i < n_q; i += WG_SIZE) {
++            const uint tl = i / n_heads;
++            const uint h = i % n_heads;
++            w_sh[i] = tl < nt ? weights[h + (tb + tl) * w_nb1 + s * w_nb3] : 0.0;
++        }
++        barrier();
++
++        for (uint tl0 = 0; tl0 < nt; tl0 += TU) {
++            float score[TU];
++            [[unroll]] for (uint u = 0; u < TU; ++u) {
++                score[u] = 0.0;
++            }
++            for (uint h = 0; h < n_heads; ++h) {
++                float qk[TU];
++                [[unroll]] for (uint u = 0; u < TU; ++u) {
++                    qk[u] = 0.0;
++                }
++                [[unroll]] for (uint c4 = 0; c4 < HEAD_SIZE / 4; ++c4) {
++                    const f16vec4 k4 = kv[c4];
++                    [[unroll]] for (uint u = 0; u < TU; ++u) {
++                        qk[u] += float(dot(k4, q_sh[(tl0 + u) * n_heads + h][c4]));
++                    }
++                }
++                [[unroll]] for (uint u = 0; u < TU; ++u) {
++                    score[u] += max(qk[u], 0.0) * w_sh[(tl0 + u) * n_heads + h];
++                }
++            }
++            [[unroll]] for (uint u = 0; u < TU; ++u) {
++                const uint t = tb + tl0 + u;
++                if (valid && tl0 + u < nt) {
++                    const uint mask_offset = ik + t * m_nb1 + (s % n_masks) * m_nb3;
++                    dst[ik + t * d_nb1 + s * d_nb3] = score[u] + float(mask[mask_offset]);
++                }
++            }
++        }
++    }
++}
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index d91a7034f..ea529c4c9 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -1162,6 +1162,7 @@ void process_shaders() {
+     std::map<std::string, std::string> li_dict = {{"FLOAT_TYPE", "float"}, {"FLOAT_TYPEV4", "vec4"}, {"DATA_A_IQ4_NL", "1"}};
+     string_to_spv("lightning_indexer_f32", "lightning_indexer.comp", li_dict);
+     string_to_spv("lightning_indexer_vec_f32", "lightning_indexer_vec.comp", {}); // TEMP (qwen4 optim)
++    string_to_spv("lightning_indexer_pp_f32", "lightning_indexer_pp.comp", {}); // TEMP (qwen4 optim)
+ 
+     string_to_spv("rwkv_wkv7_f32", "wkv7.comp", merge_maps(base_dict, {{"A_TYPE", "float"}}));
+ 
+-- 
+2.56.1
+

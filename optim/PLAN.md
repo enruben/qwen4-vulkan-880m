@@ -956,3 +956,42 @@ repo cuadran con las 2 rondas del A/B lipp (control lippoff: 48K t2 323–329, a
 - Agujas 3/3 en todo el repo; upstream 1/3 en el agente 32K por negativa del modelo.
 - Incidencias: el checkout limpio tenía copias sin seguimiento de los ficheros de 81e59c9 y el `git pull` falló; la cola siguió
   con la build vieja (el `|| {}` tras el subshell anula `set -e`). Copias verificadas idénticas, borradas y cola corregida.
+
+### 07-dic 19:18–20:30 — listas de expertos en la verificación MTP (MUL_MAT_ID de 2–4 tokens), parche 0020
+Palanca #2 del techo: en la verificación de 4 tokens, cada experto repetido entre tokens se leía varias veces (por token)
+o con columnas vacías (dedup). Ahora `mmv_id_compact.comp` (1 grupo de 64 hilos) agrupa los huecos (token, k) por experto
+en listas de 1–4 huecos, y una dispatch indirecta por número de columnas c lanza el mat-vec con NUM_COLS = c solo sobre los
+expertos con c huecos. Cada experto se lee una vez y ningún grupo calcula columnas vacías. Q4_K/Q5_K/Q6_K, f32 y q8_1.
+Una compactación sirve a gate, up y down con los mismos ids (tabla de hasta 4 formas, anillo de 8 huecos de lista).
+Mismo orden de suma que el pipeline por token: sin pérdida. `GGML_VK_DISABLE_MMV_ID_LIST=1` vuelve al camino anterior.
+
+- **Bug de RADV:** un índice divergente (distinto por invocación) en un array de push constants (`p.gx[shape]`) leía
+  valores falsos para shape ≥ 1. Todas las pruebas de test-backend-ops pasaban (un nodo por grafo = 1 forma) y el servidor
+  daba basura (aceptación 0). Se aisló con conmutadores (NOCACHE, ONESHAPE, DUMMY0) y se corrigió con índices constantes.
+- La primera cola (queue-list-fallida.out) se paró a mano; su ronda de control no vale.
+- El usuario avisó de que unos tests de Rails de otra sesión pudieron competir por la CPU antes de las ~19:30. Las rondas
+  r1/r2 del microbench cuadran a ±2–3 %, así que esta cola no se ve afectada. La medida informal de las 13:5x sí puede estarlo.
+- test-backend-ops: 159/159 (perf como test, n=2..4, fusión, skip, offset) y 1302/1302 MUL_MAT_ID. Greedy IGUAL 4/4 frente a
+  logs/eq-lippoff.json.
+- Microbench (µs, media r1/r2; 3 capas con los mismos ids, solapamiento 3): q4_K gate/up 207 → 176 (−15 %), q5_K gate/up
+  244 → 215 (−12 %), q5_K down 281 → 230 (−18 %), q6_K down 338 → 268 (−21 %). n=2 sin solapamiento: +3 % a +7 % (la
+  compactación no se reparte entre nodos en el test).
+- A/B en servidor, 2 rondas intercaladas (listoff = best lipp):
+
+| | listoff r1 / r2 | list r1 / r2 | cambio |
+|---|---:|---:|---:|
+| dec_short (acept. 0,507 en todas) | 28,97 / 28,90 | 30,30 / 30,21 | **+4,6 %** |
+| agente 32K t1 decode de código | 38,45 / 39,28 | 40,22 / 39,76 | +3 % |
+| agente 32K t2 decode de código | 35,85 / 34,44 | 37,63 / 38,26 | **+7 %** |
+| agente 48K t1 decode de código | 40,30 / — (48 tok) | 41,06 / 43,35 | +2 a +8 % |
+| agente 48K t2 decode de código | 34,62 / 36,62 | 36,49 / 33,58 (64 tok) | ruido |
+| dec tras 16K | 44,22 / 44,39 | 42,27 / 42,76 | −4 % (ver abajo) |
+| pp 16K / 32K t1 / 48K t1 / 48K t2 | 433 / 403 / 395 / 351 | 432 / 402 / 395 / 351 | igual |
+
+- El −4 % tras 16K es de la trayectoria muestreada (aceptación 1,0/0,97 frente a 0,861). Greedy en ese documento
+  (eq_long.py, 128 tok): list 45,3 / 45,7 / 43,7 / 40,2 frente a listoff 43,5 / 39,6 / 43,3 / 43,3 / 41,8 / 43,3.
+- **No determinismo previo en el prefill largo:** con temp 0 el primer token del documento de 16K cambia a veces ("Secret code…"
+  frente a "1. …"). listoff 1/6 ejecuciones, list 3/4 (p ≈ 0,12, no significativo). El primer token sale del prefill, donde la
+  lista no actúa; list-3 y listoff-5 dan el mismo texto alternativo carácter a carácter. La aceptación del draft varía con el
+  mismo texto (listoff 0,97 / 0,861). Pendiente: buscar el origen (prefill disperso, indexer, atomics).
+- **ACEPTADO: best = `q4-best-list`.** Commit de motor c51d47e30 (tests TEMP aparte en 196076eb2), parche 0020.
