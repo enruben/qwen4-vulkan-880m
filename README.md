@@ -1,7 +1,7 @@
 # Qwen4-35B-A3B on a Radeon 880M (llama.cpp, Vulkan)
 
 Faster local inference of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
-(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 20 llama.cpp patches and a better MTP draft head. The output does
+(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 21 llama.cpp patches and a better MTP draft head. The output does
 not change: lossless speculative decoding, same weights, same quantization.
 
 - **Code decode: about 2× faster** in an agentic coding session at 32K–48K tokens of context.
@@ -31,9 +31,9 @@ the other, with the server restarted for each. The RAM was cooled below 60 °C b
 | Peak memory in use (GiB) | 41.9 | 34.9 | −7.0 |
 | Needle retrieval at 16K, 41K and in the agentic sessions | 3/3 | 3/3 | |
 
-- The table was measured with patches 0001–0018. Patches 0019–0020 came later. In A/B runs against that build they add
-  +8 % incremental prefill at 48K (time to first token 10.6 → 9.7 s), +4.6 % short decode and +3–7 % agentic code
-  decode, with the same greedy output. See `optim/PLAN.md`.
+- The table was measured with patches 0001–0018. Patches 0019–0021 came later. In A/B runs they add +8 % and then
+  +2–3 % incremental prefill at 32–48K (time to first token at 48K 10.6 → 9.6 s), +2 % cold prefill, +4.6 % short
+  decode and +3–7 % agentic code decode, with the same greedy output. See `optim/PLAN.md`.
 - Upstream runs the command Unsloth recommends, without MTP: `-ot per_layer_token_embd=CPU`.
 - The agentic session sends real llama.cpp source files as `read_file` tool results, asks for C++ code (512 tokens), then
   adds a 3.4K-token tool result to the cached context and asks for more code.
@@ -60,7 +60,7 @@ The laptop ran in its performance profile, plugged in, with other GPU users clos
    expert is read once, and no GPU work goes to unused columns (patch 0020).
 6. **Lazy per-layer token table.** The 10.7 GiB table is read from the mmapped file on demand (`--lazy-mode on`).
 7. **Sparse attention in prefill.** Past 8K tokens of context, prefill attention reads only the positions the indexer
-   selected, with two tokens sharing one read, instead of the whole context.
+   selected, with four tokens sharing one read, instead of the whole context (patch 0021: four tokens instead of two).
 8. **Indexer in place.** The indexer scores the pooled keys where the cache keeps them, without a copy, and uses a
    per-key kernel for decode and MTP verify. In prefill, each thread keeps one key in registers (patch 0019).
 9. **2048-token batches** in prefill: fewer passes over the experts.
