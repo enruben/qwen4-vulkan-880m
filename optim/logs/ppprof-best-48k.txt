@@ -1,0 +1,84 @@
+q4-best-nmax3-ppprof frio: prompt_n 37889 (cache 13) prompt_ms 97353 (389.2 tok/s) | GPU 95811 ms en 40 grafos | RAM [52.8, 0]
+  14785.7 ms  15.4%  x   220  FLASH_ATTN_EXT
+   9860.7 ms  10.3%  x   570  MUL_MAT q8_0 m=12288 k=2048
+   7823.1 ms   8.2%  x   600  GDN_CACHE_CPY GATED_DELTA_NET
+   5706.8 ms   6.0%  x   960  MUL_MAT_ID q4_K m=512 k=2048 n_expert=256
+   4820.4 ms   5.0%  x   799  MUL_MAT q8_0 m=2048 k=4096
+   4695.0 ms   4.9%  x   220  LIGHTNING_INDEXER
+   4330.6 ms   4.5%  x  1558  MUL_MAT q8_0 m=260 k=8192
+   4326.1 ms   4.5%  x   640  MUL_MAT_ID q5_K m=512 k=2048 n_expert=256
+   4234.1 ms   4.4%  x  1580  HC_POST_GATE_RMS_NORM_MUL SCALE
+   4176.0 ms   4.4%  x  1558  MUL_MAT q8_0 m=8192 k=256
+   3948.2 ms   4.1%  x   456  MUL_MAT_ID q6_K m=2048 k=512 n_expert=256
+   2816.3 ms   2.9%  x  1640  DSV4_HC_PRE
+   2694.5 ms   2.8%  x   819  MUL
+   2520.6 ms   2.6%  x   209  MUL_MAT q8_0 m=8192 k=2048
+   2467.7 ms   2.6%  x   304  MUL_MAT_ID q5_K m=2048 k=512 n_expert=256
+   1656.4 ms   1.7%  x   841  MULTI_ADD ADD
+   1604.4 ms   1.7%  x  1976  MUL_MAT q8_0 m=512 k=2048
+   1350.1 ms   1.4%  x  1661  SIGMOID_MUL SIGMOID
+   1103.0 ms   1.2%  x  1640  GLU
+   1077.8 ms   1.1%  x   860  CONCAT
+   1066.1 ms   1.1%  x   560  CONT_SSM_CONV_SILU CONT
+    733.3 ms   0.8%  x    20  IM2COL
+    700.4 ms   0.7%  x   779  MUL_MAT q8_0 m=2048 k=512
+    662.7 ms   0.7%  x   521  CONT
+    512.9 ms   0.5%  x  1020  RMS_NORM_SCALE RMS_NORM(128,16,2048,1)
+    512.7 ms   0.5%  x   779  MUL_MAT f32 m=256 k=2048
+    505.9 ms   0.5%  x   220  TOP_K_MASK
+    436.8 ms   0.5%  x   510  RMS_NORM_MUL RMS_NORM(128,32,2048,1)
+    430.6 ms   0.4%  x    19  MUL_MAT bf16 m=8192 k=2048
+    356.8 ms   0.4%  x   209  MUL_MAT bf16 m=512 k=2048
+    321.4 ms   0.3%  x    19  MUL_MAT f16 m=1 k=4
+    211.3 ms   0.2%  x   660  ROPE
+    198.1 ms   0.2%  x    40  MUL_MAT_ID q8_0 m=512 k=2048 n_expert=256
+    194.9 ms   0.2%  x   187  RMS_NORM_MUL RMS_NORM(256,16,2048,1)
+    181.4 ms   0.2%  x   209  MUL_MAT bf16 m=128 k=2048
+    177.4 ms   0.2%  x   102  RMS_NORM_MUL RMS_NORM(2048,4,2048,1)
+    164.1 ms   0.2%  x   779  MUL_MAT f32 m=1 k=2048
+    128.9 ms   0.1%  x    19  MUL_MAT_ID q8_0 m=2048 k=512 n_expert=256
+    122.4 ms   0.1%  x    40  SSM_CONV_SILU SSM_CONV
+    121.1 ms   0.1%  x    11  TOP_K K=512 (8256,2048,1,1)
+
+q4-best-nmax3-ppprof inc: prompt_n 4992 (cache 35854) prompt_ms 15012 (332.5 tok/s) | GPU 14761 ms en 8 grafos | RAM [59.8, 30]
+   2520.0 ms  17.1%  x    44  FLASH_ATTN_EXT
+   1332.9 ms   9.0%  x    90  MUL_MAT q8_0 m=12288 k=2048
+   1248.3 ms   8.5%  x    44  LIGHTNING_INDEXER
+   1027.3 ms   7.0%  x   120  GDN_CACHE_CPY GATED_DELTA_NET
+    905.4 ms   6.1%  x   192  MUL_MAT_ID q4_K m=512 k=2048 n_expert=256
+    697.3 ms   4.7%  x   128  MUL_MAT_ID q5_K m=512 k=2048 n_expert=256
+    663.3 ms   4.5%  x   127  MUL_MAT q8_0 m=2048 k=4096
+    618.9 ms   4.2%  x    72  MUL_MAT_ID q6_K m=2048 k=512 n_expert=256
+    590.9 ms   4.0%  x   246  MUL_MAT q8_0 m=260 k=8192
+    583.4 ms   4.0%  x   316  HC_POST_GATE_RMS_NORM_MUL SCALE
+    572.9 ms   3.9%  x   246  MUL_MAT q8_0 m=8192 k=256
+    390.8 ms   2.6%  x   328  DSV4_HC_PRE
+    381.6 ms   2.6%  x    48  MUL_MAT_ID q5_K m=2048 k=512 n_expert=256
+    375.8 ms   2.5%  x   131  MUL
+    344.4 ms   2.3%  x    33  MUL_MAT q8_0 m=8192 k=2048
+    228.5 ms   1.5%  x   169  MULTI_ADD ADD
+    223.3 ms   1.5%  x   312  MUL_MAT q8_0 m=512 k=2048
+    187.1 ms   1.3%  x   333  SIGMOID_MUL SIGMOID
+    153.2 ms   1.0%  x   328  GLU
+    149.5 ms   1.0%  x   172  CONCAT
+    147.0 ms   1.0%  x   112  CONT_SSM_CONV_SILU CONT
+    132.6 ms   0.9%  x    44  TOP_K_MASK
+    105.7 ms   0.7%  x    11  TOP_K K=512 (9536,2048,1,1)
+    104.5 ms   0.7%  x    11  TOP_K K=512 (10240,2044,1,1)
+     96.9 ms   0.7%  x   123  MUL_MAT q8_0 m=2048 k=512
+     96.3 ms   0.7%  x     4  IM2COL
+     85.0 ms   0.6%  x   105  CONT
+     77.3 ms   0.5%  x   123  MUL_MAT f32 m=256 k=2048
+     57.8 ms   0.4%  x     3  MUL_MAT bf16 m=8192 k=2048
+     50.6 ms   0.3%  x    33  MUL_MAT bf16 m=512 k=2048
+     42.4 ms   0.3%  x     3  MUL_MAT f16 m=1 k=4
+     40.9 ms   0.3%  x     8  MUL_MAT_ID q8_0 m=512 k=2048 n_expert=256
+     37.8 ms   0.3%  x    11  TOP_K K=512 (9728,896,1,1)
+     32.6 ms   0.2%  x    60  RMS_NORM_SCALE RMS_NORM(128,16,2044,1)
+     31.2 ms   0.2%  x    60  RMS_NORM_SCALE RMS_NORM(128,16,2048,1)
+     29.1 ms   0.2%  x   132  ROPE
+     27.8 ms   0.2%  x    30  RMS_NORM_MUL RMS_NORM(128,32,2044,1)
+     25.8 ms   0.2%  x    30  RMS_NORM_MUL RMS_NORM(128,32,2048,1)
+     24.8 ms   0.2%  x    33  MUL_MAT bf16 m=128 k=2048
+     23.7 ms   0.2%  x     3  MUL_MAT_ID q8_0 m=2048 k=512 n_expert=256
+

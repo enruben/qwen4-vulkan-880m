@@ -51,15 +51,18 @@ if [ ! -d "$LLAMA_DIR/.git" ]; then
   git clone --filter=blob:none https://github.com/ggml-org/llama.cpp "$LLAMA_DIR"
 fi
 cd "$LLAMA_DIR"
-if git rev-parse -q --verify "refs/heads/$BRANCH" >/dev/null; then
-  echo "Branch $BRANCH already exists: skipping the patch step."
+# the branch records which patch set it was built from; a new patch set rebuilds it from the base commit
+PATCH_ID=$(cat "$HERE"/patches/*.patch | sha256sum | cut -c1-16)
+if git rev-parse -q --verify "refs/heads/$BRANCH" >/dev/null && [ "$(git config --get qwen4.patch-id || true)" = "$PATCH_ID" ]; then
+  echo "Branch $BRANCH already has these patches: skipping the patch step."
 else
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || die "$LLAMA_DIR has local changes: commit or discard them first"
   git fetch -q origin "$BASE_COMMIT" 2>/dev/null || true
-  git -c advice.detachedHead=false checkout -q "$BASE_COMMIT"
-  git checkout -q -b "$BRANCH"
+  git -c advice.detachedHead=false checkout -q -B "$BRANCH" "$BASE_COMMIT"
   say "Applying $(ls "$HERE"/patches/*.patch | wc -l) patches"
   git -c user.name=installer -c user.email=installer@localhost am -q --committer-date-is-author-date "$HERE"/patches/*.patch \
     || { git am --abort; die "a patch did not apply"; }
+  git config qwen4.patch-id "$PATCH_ID"
 fi
 
 say "Building (Vulkan, Release)"

@@ -887,3 +887,27 @@ block_rows doble de cm1, kernels de matmul de prefill (q8_0 a ~33 % del pico fp1
 - Método: antes de una cola de los lunes por la noche, comprobar `systemctl is-active clamscan-weekly.service` y pararlo o
   marcar las fases. El arreglo del servicio (override con exclusiones de pesos, CPUQuota, MemoryMax) lo lleva el usuario fuera
   del repo.
+
+### 07-dic 08:14–08:17 — perfil por op del prefill del best (queue-ppprof48.sh, logs/ppprof-best-*.txt)
+`q4-best-nmax3` con GGML_VK_PERF_LOGGER, ClamAV parado, RAM ≤ 60 °C por petición. `prof_prefill.py` acepta ahora un 3.er
+argumento: tokens de prefill incremental sobre la caché (como el t2 del bench agéntico). Los documentos salen más cortos
+que lo pedido (`document()` estima 1,25 tok/palabra): 13,9K y 37,9K reales.
+
+| % del tiempo de GPU | frío 13,9K (427 tok/s) | frío 37,9K (389) | incremental +5,0K sobre 35,9K (333) |
+|---|---:|---:|---:|
+| FLASH_ATTN_EXT (disperso, tile 2) | 11,4 | 15,4 | **17,1** |
+| LIGHTNING_INDEXER | 2,1 | 4,9 | **8,5** |
+| TOP_K + TOP_K_MASK | ~0,4 | ~0,6 | ~2,5 |
+| MUL_MAT q8_0 (densas) | ~27 | ~26 | ~26 |
+| MUL_MAT_ID (expertos) | ~19 | ~17 | ~18 |
+| GATED_DELTA_NET | 8,9 | 8,2 | 7,0 |
+| glue HC / normas / MUL / GLU / CONCAT | ~15 | ~14 | ~13 |
+
+- La atención (FA + indexer + top-k) pasa del 14 % a 14K al **28 % en el incremental a ~40K**, y sigue creciendo con el contexto.
+  Es la parte que separa el incremental (333) del frío (389).
+- FA: ~57 ms por capa y ubatch de 2.048, casi fijo con el contexto (recoge ~2.051 filas K/V por par de tokens).
+- **Indexer de prefill: 28 ms por capa y ubatch a ~9,5K pools, ≈ 0,7 TFLOPS** (4 cabezas × 128). Las matmul q8_0 densas van a
+  ~5,8 TFLOPS. Kernel escalar de mosaico (BK 64 claves × BT 8 tokens, sin coopmat): relee Q y K muchas veces.
+- MUL_MAT q8_0 m=12288 k=2048 (`attn_qkv_gate`): ~5,8 TFLOPS con KHR_coopmat (~33 % del pico fp16 teórico de la 880M).
+- Siguiente palanca: **indexer de prefill** (más tokens por mosaico o coopmat; objetivo 28 → ≤ 8 ms, −6 % del incremental a 40K,
+  más a 64K). Después FA con unión de 4 tokens sin el block_rows doble de cm1. Las matmul genéricas quedan detrás.

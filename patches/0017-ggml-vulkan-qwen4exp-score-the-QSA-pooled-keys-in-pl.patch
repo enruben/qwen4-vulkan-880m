@@ -1,0 +1,445 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <ruben@ondaloop.com>
+Date: Mon, 7 Dec 2026 08:47:57 +0100
+Subject: [PATCH 17/18] ggml, vulkan, qwen4exp : score the QSA pooled keys in
+ place by row index
+
+ggml_lightning_indexer_rows() takes the k storage and an i32 row per key, so
+the indexer reads each pooled key where the cache keeps it instead of a
+GET_ROWS copy of every pool to f32 (CPU reference and Vulkan).
+LLAMA_QSA_INDEXER_ROWS=1 uses it in qwen4exp.
+
+lightning_indexer_vec.comp handles up to 4 tokens and 8 heads (decode and MTP
+verify): one invocation per key, the key row in registers, the queries in
+shared memory, no barrier per head. Same sums as the tiled kernel.
+GGML_VK_LI_VEC_DISABLE=1 goes back to the tiled kernel.
+
+Radeon 880M, 12288 pools, 3 tokens: gather 152 us + indexer 245 us -> 97 us
+per layer; -4.4 % per MTP verify step at 40-53K. Greedy output identical.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ggml/include/ggml.h                           | 14 +++
+ ggml/src/ggml-cpu/ops.cpp                     |  6 +-
+ ggml/src/ggml-vulkan/ggml-vulkan-types.h      |  2 +
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          | 38 +++++--
+ .../vulkan-shaders/lightning_indexer.comp     |  6 +-
+ .../vulkan-shaders/lightning_indexer_vec.comp | 98 +++++++++++++++++++
+ .../vulkan-shaders/vulkan-shaders-gen.cpp     |  1 +
+ ggml/src/ggml.c                               | 36 +++++++
+ src/llama-memory-hybrid-idx.cpp               |  4 +
+ src/llama-memory-hybrid-idx.h                 |  2 +
+ src/models/qwen4exp.cpp                       | 15 ++-
+ 11 files changed, 207 insertions(+), 15 deletions(-)
+ create mode 100644 ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_vec.comp
+
+diff --git a/ggml/include/ggml.h b/ggml/include/ggml.h
+index a223d69f5..5681787b6 100644
+--- a/ggml/include/ggml.h
++++ b/ggml/include/ggml.h
+@@ -2528,6 +2528,20 @@ extern "C" {
+             struct ggml_tensor  * weights,
+             struct ggml_tensor  * mask);
+ 
++    // TEMP (qwen4 optim): as ggml_lightning_indexer, but key ik is row rows[ik] of k, so a scattered k needs no gather
++    //
++    // k:       [n_embd_idx, 1, n_rows_k, 1]  (rows may be strided)
++    // rows:    [n_kv] i32, each < n_rows_k
++    // mask:    [n_kv, n_batch, 1, 1]
++    // single stream (ne3 == 1)
++    GGML_API struct ggml_tensor * ggml_lightning_indexer_rows(
++            struct ggml_context * ctx,
++            struct ggml_tensor  * q,
++            struct ggml_tensor  * k,
++            struct ggml_tensor  * weights,
++            struct ggml_tensor  * mask,
++            struct ggml_tensor  * rows);
++
+     // DeepSeek V4 hyper-connections (ref. https://arxiv.org/pdf/2512.24880)
+     // In short these operations are replacements for the original residual connection (x = transformer(x) + x)
+     // using a richer representation through streams.
+diff --git a/ggml/src/ggml-cpu/ops.cpp b/ggml/src/ggml-cpu/ops.cpp
+index d960e94c4..ea8fd94b2 100644
+--- a/ggml/src/ggml-cpu/ops.cpp
++++ b/ggml/src/ggml-cpu/ops.cpp
+@@ -12726,6 +12726,8 @@ void ggml_compute_forward_lightning_indexer(
+     const ggml_tensor * k = dst->src[1];
+     const ggml_tensor * w = dst->src[2]; // weights
+     const ggml_tensor * m = dst->src[3]; // mask
++    const ggml_tensor * r = dst->src[4]; // optional k row of each key (ggml_lightning_indexer_rows)
++    const int32_t * k_rows = r ? (const int32_t *) r->data : nullptr;
+ 
+     GGML_ASSERT(dst->type  == GGML_TYPE_F32);
+     GGML_ASSERT(   q->type == GGML_TYPE_F32);
+@@ -12753,7 +12755,7 @@ void ggml_compute_forward_lightning_indexer(
+     const int n_head    = q->ne[1];
+     const int n_tokens  = q->ne[2];
+     const int n_stream  = q->ne[3];
+-    const int n_kv      = k->ne[2];
++    const int n_kv      = r ? (int) r->ne[0] : (int) k->ne[2];
+ 
+     ggml_to_float_t const k_to_float = ggml_get_type_traits(k->type)->to_float;
+     GGML_ASSERT((k->type == GGML_TYPE_F32 || k_to_float) && "lightning indexer: unsupported K-type");
+@@ -12778,7 +12780,7 @@ void ggml_compute_forward_lightning_indexer(
+             const ggml_fp16_t *   m_row = (ggml_fp16_t *) ((char *)   m->data + t*nbm1 + (s%nem3)*nbm3);
+             float             * dst_row =       (float *) ((char *) dst->data + t*nb1  +        s*nb3 );
+             for (int ik = ir0; ik < ir1; ++ik) {
+-                char * k_row = (char *) k->data + ik*nbk2 + s*nbk3;
++                char * k_row = (char *) k->data + (k_rows ? k_rows[ik] : ik)*nbk2 + s*nbk3;
+                 if (k_to_float) {
+                     k_to_float(k_row, k_row_f32, n_embd);
+                 } else {
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index c09455c99..f12596ba6 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1064,6 +1064,8 @@ struct vk_device_struct {
+     vk_pipeline pipeline_rwkv_wkv7_f32;
+     vk_pipeline pipeline_gated_linear_attn_f32;
+     vk_pipeline pipeline_lightning_indexer_f32[GGML_TYPE_COUNT];
++    vk_pipeline pipeline_lightning_indexer_rows_f32[GGML_TYPE_COUNT]; // TEMP (qwen4 optim): k rows by index
++    vk_pipeline pipeline_lightning_indexer_vec[2][2]; // TEMP (qwen4 optim): few tokens, [k f16][gather rows]
+     // [size_idx][kda][replay] where size_idx: 0=d16, 1=d32, 2=d64, 3=d128
+     vk_pipeline pipeline_gated_delta_net[4][2][2];
+     // the same with the state store going to the recurrent cache (binding 11)
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 58795cdaf..cbdce8e59 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -4410,7 +4410,14 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+ 
+     for (ggml_type k_type : lightning_indexer_k_types) {
+         const std::string name = "lightning_indexer_" + std::string(ggml_type_name(k_type)) + "_k_f32";
+-        ggml_vk_create_pipeline(device, device->pipeline_lightning_indexer_f32[k_type], name.c_str(), lightning_indexer_f32_len, lightning_indexer_f32_data, "main", 5, sizeof(vk_op_lightning_indexer_push_constants), {1, 1, 1}, {(uint32_t)k_type, fa_block_bytes(k_type)}, 1, true);
++        ggml_vk_create_pipeline(device, device->pipeline_lightning_indexer_f32[k_type], name.c_str(), lightning_indexer_f32_len, lightning_indexer_f32_data, "main", 6, sizeof(vk_op_lightning_indexer_push_constants), {1, 1, 1}, {(uint32_t)k_type, fa_block_bytes(k_type), 0u}, 1, true);
++        ggml_vk_create_pipeline(device, device->pipeline_lightning_indexer_rows_f32[k_type], (name + "_rows").c_str(), lightning_indexer_f32_len, lightning_indexer_f32_data, "main", 6, sizeof(vk_op_lightning_indexer_push_constants), {1, 1, 1}, {(uint32_t)k_type, fa_block_bytes(k_type), 1u}, 1, true);
++    }
++    for (uint32_t kf16 = 0; kf16 < 2; ++kf16) {
++        for (uint32_t gather = 0; gather < 2; ++gather) {
++            const std::string name = std::string("lightning_indexer_vec_") + (kf16 ? "f16" : "f32") + (gather ? "_rows" : "");
++            ggml_vk_create_pipeline(device, device->pipeline_lightning_indexer_vec[kf16][gather], name.c_str(), lightning_indexer_vec_f32_len, lightning_indexer_vec_f32_data, "main", 6, sizeof(vk_op_lightning_indexer_push_constants), {1, 1, 1}, {kf16, gather}, 1, true);
++        }
+     }
+ 
+     {
+@@ -11082,7 +11089,7 @@ static vk_pipeline ggml_vk_op_get_pipeline(ggml_backend_vk_context * ctx, const
+     case GGML_OP_LIGHTNING_INDEXER:
+         // only the k type selects a pipeline, the other types are fixed by ggml_lightning_indexer()
+         if (ggml_vk_lightning_indexer_k_type_supported(src1->type)) {
+-            return ctx->device->pipeline_lightning_indexer_f32[src1->type];
++            return dst->src[4] ? ctx->device->pipeline_lightning_indexer_rows_f32[src1->type] : ctx->device->pipeline_lightning_indexer_f32[src1->type];
+         }
+         return nullptr;
+     case GGML_OP_GATED_DELTA_NET:
+@@ -12247,17 +12254,27 @@ void ggml_vk_lightning_indexer(ggml_backend_vk_context * ctx, vk_context& subctx
+     vk_pipeline pipeline = ggml_vk_op_get_pipeline(ctx, q, k, w, dst, dst->op);
+     GGML_ASSERT(pipeline != nullptr);
+ 
+-    ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
+-
+-    const uint32_t n_kv      = k->ne[2];
++    const ggml_tensor * rows = dst->src[4]; // TEMP (qwen4 optim): key ik is row rows[ik] of k
++    const uint32_t n_kv      = rows ? rows->ne[0] : k->ne[2];
+     const uint32_t n_heads   = q->ne[1];
+     const uint32_t n_tokens  = q->ne[2];
+     const uint32_t n_streams = q->ne[3];
+     const uint32_t n_masks   = m->ne[3];
+ 
+     // one workgroup per tile of 64 keys and 8 tokens, see lightning_indexer.comp
+-    const uint32_t n_tiles_kv = CEIL_DIV(n_kv, 64);
+-    const uint32_t n_tiles_t  = CEIL_DIV(n_tokens, 8);
++    uint32_t n_tiles_kv = CEIL_DIV(n_kv, 64);
++    uint32_t n_tiles_t  = CEIL_DIV(n_tokens, 8);
++
++    // TEMP (qwen4 optim): few tokens (decode, MTP verify): one invocation per key, see lightning_indexer_vec.comp
++    static const bool li_vec_disable = getenv("GGML_VK_LI_VEC_DISABLE") != nullptr;
++    if (!li_vec_disable && n_tokens <= 4 && n_heads <= 8 && (k->type == GGML_TYPE_F16 || k->type == GGML_TYPE_F32) &&
++        k->nb[2] % (k->type == GGML_TYPE_F16 ? 8 : 16) == 0 && k->nb[3] % (k->type == GGML_TYPE_F16 ? 8 : 16) == 0) {
++        pipeline   = ctx->device->pipeline_lightning_indexer_vec[k->type == GGML_TYPE_F16][rows != nullptr];
++        n_tiles_kv = CEIL_DIV(n_kv, 128);
++        n_tiles_t  = 1;
++    }
++
++    ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
+ 
+     // q, w and dst are f32 and m is f16, so their strides are passed in elements;
+     // k may be quantized, so its strides stay in bytes
+@@ -12283,7 +12300,8 @@ void ggml_vk_lightning_indexer(ggml_backend_vk_context * ctx, vk_context& subctx
+     };
+ 
+     ggml_vk_dispatch_pipeline(ctx, subctx, pipeline,
+-        {ggml_vk_tensor_subbuffer(ctx, q), ggml_vk_tensor_subbuffer(ctx, k), ggml_vk_tensor_subbuffer(ctx, w), ggml_vk_tensor_subbuffer(ctx, m), ggml_vk_tensor_subbuffer(ctx, dst)},
++        {ggml_vk_tensor_subbuffer(ctx, q), ggml_vk_tensor_subbuffer(ctx, k), ggml_vk_tensor_subbuffer(ctx, w), ggml_vk_tensor_subbuffer(ctx, m), ggml_vk_tensor_subbuffer(ctx, dst),
++         ggml_vk_tensor_subbuffer(ctx, rows ? rows : m)},
+         pc, {n_tiles_kv, n_tiles_t, n_streams});
+ }
+ 
+@@ -18625,6 +18643,10 @@ static bool ggml_backend_vk_device_supports_op(ggml_backend_dev_t dev, const ggm
+                 const ggml_tensor * k = op->src[1];
+                 const ggml_tensor * w = op->src[2];
+                 const ggml_tensor * m = op->src[3];
++                const ggml_tensor * r = op->src[4];
++                if (r && (r->type != GGML_TYPE_I32 || (vk_tensor_offset(r) + r->view_offs) % device->properties.limits.minStorageBufferOffsetAlignment != 0)) {
++                    return false;
++                }
+ 
+                 // the q/w/m types and the shape relationships between q, k, w, m and dst
+                 // are already asserted in ggml_lightning_indexer()
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer.comp b/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer.comp
+index 56e8d1862..907b3192b 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer.comp
+@@ -12,6 +12,8 @@
+ 
+ layout(constant_id = 0) const uint FaTypeK = GGML_TYPE_F32;
+ layout(constant_id = 1) const uint FaBlockBytesK = 4;
++// TEMP (qwen4 optim): key ik is row k_rows[ik] of k (ggml_lightning_indexer_rows), so a scattered k needs no gather
++layout(constant_id = 2) const uint GATHER_ROWS = 0;
+ 
+ #include "flash_attn_dequant.glsl"
+ 
+@@ -33,6 +35,7 @@ layout(binding = 1) readonly buffer KBufBF16 { uint16_t k_bf16[]; };
+ layout(binding = 2) readonly buffer WBuf { float weights[]; };
+ layout(binding = 3) readonly buffer MBuf { float16_t mask[]; };
+ layout(binding = 4) writeonly buffer DstBuf { float dst[]; };
++layout(binding = 5) readonly buffer RowBuf { int k_rows[]; };
+ 
+ layout(push_constant) uniform PushConstants {
+     uint n_kv;
+@@ -78,7 +81,8 @@ void main() {
+ 
+         vec4 v = vec4(0.0);
+         if (ik0 + r < n_kv) {
+-            const uint k_offset = (ik0 + r) * k_nb2 + s * k_nb3;
++            const uint k_row = GATHER_ROWS != 0 ? uint(k_rows[ik0 + r]) : ik0 + r;
++            const uint k_offset = k_row * k_nb2 + s * k_nb3;
+             const uint e = k_offset / k_elem_bytes + c4 * 4;
+ 
+             if (FaTypeK == GGML_TYPE_F16) {
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_vec.comp b/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_vec.comp
+new file mode 100644
+index 000000000..92517c01c
+--- /dev/null
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_vec.comp
+@@ -0,0 +1,98 @@
++#version 450
++
++// TEMP (qwen4 optim): lightning indexer for few tokens (decode and MTP verify). One invocation scores one key against
++// every token and head: the key row is read once into registers, the queries and weights sit in shared memory, and
++// there is no barrier per head. Same sums as lightning_indexer.comp (f16 key and query, f32 accumulation per head).
++
++#extension GL_EXT_control_flow_attributes : require
++#extension GL_EXT_shader_16bit_storage : require
++#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
++
++#define HEAD_SIZE 128
++#define WG_SIZE   128
++#define MAX_T     4
++#define MAX_H     8
++
++layout(constant_id = 0) const uint K_F16 = 1;        // 1: f16 keys, 0: f32 keys
++layout(constant_id = 1) const uint GATHER_ROWS = 0;  // key ik is row k_rows[ik] of k
++
++layout(local_size_x = WG_SIZE, local_size_y = 1, local_size_z = 1) in;
++
++layout(binding = 0) readonly buffer QBuf { float q[]; };
++layout(binding = 1) readonly buffer KBufF16 { f16vec4 k_f16[]; };
++layout(binding = 1) readonly buffer KBufF32 { vec4 k_f32[]; };
++layout(binding = 2) readonly buffer WBuf { float weights[]; };
++layout(binding = 3) readonly buffer MBuf { float16_t mask[]; };
++layout(binding = 4) writeonly buffer DstBuf { float dst[]; };
++layout(binding = 5) readonly buffer RowBuf { int k_rows[]; };
++
++layout(push_constant) uniform PushConstants {
++    uint n_kv;
++    uint n_heads;
++    uint n_tokens;
++    uint n_masks;
++    uint q_nb1;
++    uint q_nb2;
++    uint q_nb3;
++    uint k_nb2;
++    uint k_nb3;
++    uint w_nb1;
++    uint w_nb3;
++    uint m_nb1;
++    uint m_nb3;
++    uint d_nb1;
++    uint d_nb3;
++};
++
++shared f16vec4 q_sh[MAX_T * MAX_H][HEAD_SIZE / 4];
++shared float   w_sh[MAX_T * MAX_H];
++
++void main() {
++    const uint tid = gl_LocalInvocationID.x;
++    const uint s   = gl_WorkGroupID.z;
++
++    // stage every (token, head) query and its weight
++    const uint n_q = n_tokens * n_heads;
++    for (uint i = tid; i < n_q * (HEAD_SIZE / 4); i += WG_SIZE) {
++        const uint qi = i / (HEAD_SIZE / 4);
++        const uint c4 = i % (HEAD_SIZE / 4);
++        const uint t = qi / n_heads;
++        const uint h = qi % n_heads;
++        const uint b = h * q_nb1 + t * q_nb2 + s * q_nb3 + c4 * 4;
++        q_sh[qi][c4] = f16vec4(vec4(q[b], q[b + 1], q[b + 2], q[b + 3]));
++    }
++    if (tid < n_q) {
++        const uint t = tid / n_heads;
++        const uint h = tid % n_heads;
++        w_sh[tid] = weights[h + t * w_nb1 + s * w_nb3];
++    }
++    barrier();
++
++    const uint ik = gl_WorkGroupID.x * WG_SIZE + tid;
++    if (ik >= n_kv) {
++        return;
++    }
++
++    const uint row = GATHER_ROWS != 0 ? uint(k_rows[ik]) : ik;
++    // k strides are in bytes; a vec4 of the key is 8 (f16) or 16 (f32) bytes
++    const uint kb = row * k_nb2 + s * k_nb3;
++
++    f16vec4 kv[HEAD_SIZE / 4];
++    [[unroll]] for (uint c4 = 0; c4 < HEAD_SIZE / 4; ++c4) {
++        kv[c4] = K_F16 != 0 ? k_f16[kb / 8 + c4] : f16vec4(k_f32[kb / 16 + c4]);
++    }
++
++    for (uint t = 0; t < n_tokens; ++t) {
++        float score = 0.0;
++        for (uint h = 0; h < n_heads; ++h) {
++            const uint qi = t * n_heads + h;
++            float qk = 0.0;
++            [[unroll]] for (uint c4 = 0; c4 < HEAD_SIZE / 4; ++c4) {
++                qk += float(dot(kv[c4], q_sh[qi][c4]));
++            }
++            score += max(qk, 0.0) * w_sh[qi];
++        }
++        const uint mask_offset = ik + t * m_nb1 + (s % n_masks) * m_nb3;
++        dst[ik + t * d_nb1 + s * d_nb3] = score + float(mask[mask_offset]);
++    }
++}
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index dcd3336d1..d91a7034f 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -1161,6 +1161,7 @@ void process_shaders() {
+     // K quant type is selected at runtime via the FaTypeK spec constant.
+     std::map<std::string, std::string> li_dict = {{"FLOAT_TYPE", "float"}, {"FLOAT_TYPEV4", "vec4"}, {"DATA_A_IQ4_NL", "1"}};
+     string_to_spv("lightning_indexer_f32", "lightning_indexer.comp", li_dict);
++    string_to_spv("lightning_indexer_vec_f32", "lightning_indexer_vec.comp", {}); // TEMP (qwen4 optim)
+ 
+     string_to_spv("rwkv_wkv7_f32", "wkv7.comp", merge_maps(base_dict, {{"A_TYPE", "float"}}));
+ 
+diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
+index dff1f3197..8fe3250f3 100644
+--- a/ggml/src/ggml.c
++++ b/ggml/src/ggml.c
+@@ -6680,6 +6680,42 @@ struct ggml_tensor * ggml_lightning_indexer(
+     return result;
+ }
+ 
++struct ggml_tensor * ggml_lightning_indexer_rows(
++        struct ggml_context * ctx,
++        struct ggml_tensor  * q,
++        struct ggml_tensor  * k,
++        struct ggml_tensor  * weights,
++        struct ggml_tensor  * mask,
++        struct ggml_tensor  * rows) {
++
++    GGML_ASSERT(       q->type == GGML_TYPE_F32);
++    GGML_ASSERT( weights->type == GGML_TYPE_F32);
++    GGML_ASSERT(    mask->type == GGML_TYPE_F16);
++    GGML_ASSERT(    rows->type == GGML_TYPE_I32);
++    GGML_ASSERT(ggml_is_vector(rows) && ggml_is_contiguous(rows));
++    GGML_ASSERT(      q->ne[0] == k->ne[0]);
++    GGML_ASSERT(   mask->ne[0] == rows->ne[0]);
++    GGML_ASSERT(      q->ne[1] == weights->ne[0]);
++    GGML_ASSERT(      k->ne[1] == 1);
++    GGML_ASSERT(   mask->ne[1] == q->ne[2]);
++    GGML_ASSERT(      q->ne[2] == weights->ne[1]);
++    GGML_ASSERT(weights->ne[2] == 1);
++    GGML_ASSERT(   mask->ne[2] == 1);
++    GGML_ASSERT(q->ne[3] == 1 && k->ne[3] == 1 && weights->ne[3] == 1 && mask->ne[3] == 1);
++
++    int64_t ne[4] = { rows->ne[0], q->ne[2], 1, 1 };
++    struct ggml_tensor * result = ggml_new_tensor(ctx, GGML_TYPE_F32, 4, ne);
++
++    result->op   = GGML_OP_LIGHTNING_INDEXER;
++    result->src[0] = q;
++    result->src[1] = k;
++    result->src[2] = weights;
++    result->src[3] = mask;
++    result->src[4] = rows;
++
++    return result;
++}
++
+ // ggml_dsv4_hc_comb
+ 
+ struct ggml_tensor * ggml_dsv4_hc_comb(
+diff --git a/src/llama-memory-hybrid-idx.cpp b/src/llama-memory-hybrid-idx.cpp
+index 3866d5980..27dbe0d13 100644
+--- a/src/llama-memory-hybrid-idx.cpp
++++ b/src/llama-memory-hybrid-idx.cpp
+@@ -609,6 +609,10 @@ ggml_tensor * llama_memory_hybrid_idx_context::kpool_access::gather_pooled(ggml_
+     return ggml_get_rows(ctx, pooled, idxs);
+ }
+ 
++ggml_tensor * llama_memory_hybrid_idx_context::kpool_access::pooled_rows() const {
++    return ggml_view_3d(ctx, pooled, pooled->ne[0], 1, pooled->ne[1], pooled->nb[1], pooled->nb[1], 0);
++}
++
+ llama_memory_hybrid_idx_context::kpool_access llama_memory_hybrid_idx_context::get_kpool_access(
+         ggml_context * ctx, int32_t il, int64_t n_embd) const {
+     GGML_ASSERT(mem != nullptr && mem->get_mem_idx() != nullptr);
+diff --git a/src/llama-memory-hybrid-idx.h b/src/llama-memory-hybrid-idx.h
+index ebd082ab5..be1859289 100644
+--- a/src/llama-memory-hybrid-idx.h
++++ b/src/llama-memory-hybrid-idx.h
+@@ -139,6 +139,8 @@ public:
+         ggml_tensor * gather_key_gate(ggml_tensor * idxs) const;
+         ggml_tensor * scatter_pooled(ggml_tensor * values, ggml_tensor * idxs) const;
+         ggml_tensor * gather_pooled(ggml_tensor * idxs) const;
++        // TEMP (qwen4 optim): the pooled half of every storage row as [n_embd, 1, n_cells], for ggml_lightning_indexer_rows
++        ggml_tensor * pooled_rows() const;
+ 
+     private:
+         friend class llama_memory_hybrid_idx_context;
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 4d339b46f..6f30a24da 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -894,9 +894,14 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
+     // scatter the fresh pooled keys into their rep rows, then gather all n_pool of them by cell:
+     // the older pools come from the rows earlier ubatches wrote
+     ggml_build_forward_expand(gf, kpool_cache.scatter_pooled(pooled_new, inp_kpool->new_pool_rep));
+-    ggml_tensor * pooled = kpool_cache.gather_pooled(inp_kpool->pool_cells);
+-    pooled = ggml_reshape_3d(ctx0, pooled, idx_dim, 1, n_pool);
+-    cb(pooled, "indexer_k", il);
++    // TEMP (qwen4 optim): LLAMA_QSA_INDEXER_ROWS=1 scores the pooled keys in place, by row index, without the gather copy
++    static const bool idx_rows = getenv("LLAMA_QSA_INDEXER_ROWS") != nullptr;
++    ggml_tensor * pooled = nullptr;
++    if (!idx_rows) {
++        pooled = kpool_cache.gather_pooled(inp_kpool->pool_cells);
++        pooled = ggml_reshape_3d(ctx0, pooled, idx_dim, 1, n_pool);
++        cb(pooled, "indexer_k", il);
++    }
+ 
+     ggml_tensor * q = build_lora_mm(model.layers[il].index_q_proj, cur);
+     q = ggml_reshape_3d(ctx0, q, idx_dim, n_idx_h, n_tokens);
+@@ -907,7 +912,9 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
+     // the reference sums the rectified head scores unweighted, scaled by 1/sqrt(head_dim),
+     // which is the lightning indexer with every head weight set to that scale
+     ggml_tensor * weights = ggml_fill(ctx0, ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, n_idx_h, n_tokens), 1.0f/sqrtf((float) idx_dim));
+-    ggml_tensor * score = ggml_lightning_indexer(ctx0, q, pooled, weights, inp_kpool->pool_mask); // [n_pool, n_tokens]
++    ggml_tensor * score = idx_rows
++        ? ggml_lightning_indexer_rows(ctx0, q, kpool_cache.pooled_rows(), weights, inp_kpool->pool_mask, inp_kpool->pool_cells)
++        : ggml_lightning_indexer(ctx0, q, pooled, weights, inp_kpool->pool_mask); // [n_pool, n_tokens]
+     cb(score, "indexer_score", il);
+ 
+     const int64_t n_top_pool = std::min<int64_t>(n_pool, hparams.indexer_top_k / kpool);
+-- 
+2.56.1
+

@@ -1,6 +1,11 @@
-{"name": "q4-clean", "port": 8090,
+{
+ "name": "q4-clean",
+ "port": 8090,
  "serve": "~/Documentos/qwen4-cleanbuild/repo/serve.sh",
- "env": {"MODEL_DIR": "~/Documentos/qwen4-cleanbuild/models"},
+ "env": {
+  "MODEL_DIR": "~/Documentos/qwen4-cleanbuild/models"
+ },
  "args": [],
- "commit": "build de install.sh en checkout limpio: llama.cpp a274a39 + patches/0001-0016; modelos con sha256 fijado",
- "change": "calificación de publicación: debe dar lo mismo que q4-cmtp2-pf35-lazy-dd3k"}
+ "commit": "build de install.sh en checkout limpio: llama.cpp a274a39 + patches/0001-0018; modelos con sha256 fijado",
+ "change": "calificación de publicación: debe dar lo mismo que q4-best-nmax3 (sin el indexer de prefill lipp)"
+}

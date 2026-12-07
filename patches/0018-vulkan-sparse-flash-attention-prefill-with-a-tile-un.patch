@@ -1,0 +1,223 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <ruben@ondaloop.com>
+Date: Mon, 7 Dec 2026 08:47:57 +0100
+Subject: [PATCH 18/18] vulkan : sparse flash-attention prefill with a tile
+ union of the selected KV
+
+GGML_VK_FA_SPARSE_PREFILL=N collapses GQA for more than 8 tokens when the mask
+carries a sparse hint and KV >= N, so a prefill ubatch reads only the selected
+KV positions instead of running dense FA over the whole context.
+GGML_VK_FA_SPARSE_TILE=T lets a tile of T tokens gather the union of their
+selected positions once (compacted per tile), each row keeping its own mask.
+
+Radeon 880M, Qwen4-35B-A3B, n=512, 2051 selected cells: 74.4 ms dense vs
+16.7 ms sparse with T=2 per layer at 49K. Agentic bench with N=8192, T=2: prefill
++6 % cold and +17 % incremental at 32K, +10 % cold at 48K, 16K unchanged.
+Greedy output identical.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../ggml-vulkan/ggml-vulkan-push-constants.h  |  1 +
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          | 45 ++++++++++++++++---
+ .../vulkan-shaders/flash_attn.comp            |  4 ++
+ .../vulkan-shaders/flash_attn_cm1.comp        | 13 ++++--
+ .../flash_attn_sparse_compact.comp            | 19 ++++++--
+ 5 files changed, 69 insertions(+), 13 deletions(-)
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+index 6debbb153..9bcb476b3 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+@@ -1024,6 +1024,7 @@ struct vk_op_flash_attn_sparse_compact_push_constants {
+     uint32_t nbm2;
+     uint32_t nbm3;
+     uint32_t n_kv_max;
++    uint32_t rows;      // mask rows per list: > 1 compacts the union of a tile of query rows
+ };
+ 
+ template <typename T> void init_pushconst_tensor_offsets(ggml_backend_vk_context * ctx, T &p, const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * src2, const ggml_tensor * src3, ggml_tensor * dst) {
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index cbdce8e59..6914d940d 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -9683,7 +9683,14 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+     vk_fa_tuning_params tuning_params = get_fa_tuning_params(ctx->device, HSK, HSV, 32, KV, k_type_eff, v_type_eff, f32acc, qk_ratio, use_kv_rows);
+     const uint32_t max_gqa = std::min(tuning_params.block_rows, 32u);
+ 
+-    if (N <= 8 && qk_ratio > 1 && qk_ratio <= max_gqa &&
++    // TEMP (qwen4 optim): GGML_VK_FA_SPARSE_PREFILL=1 also collapses GQA for more than 8 tokens when the mask carries a
++    // sparse hint, one token per workgroup as in decode, so a prefill ubatch takes the sparse gather path, not dense FA.
++    // The value is the minimum KV length for it (1 = whenever the sparse path applies); short KV stays dense.
++    static const int64_t sparse_prefill_min_kv = getenv("GGML_VK_FA_SPARSE_PREFILL") ? atoll(getenv("GGML_VK_FA_SPARSE_PREFILL")) : -1;
++    const int64_t sparse_hint_n = mask ? ggml_get_op_params_i32(dst, 4) : 0;
++    const bool sparse_hint = sparse_prefill_min_kv >= 0 && sparse_hint_n > 0 &&
++                             (int64_t) KV >= std::max<int64_t>({sparse_prefill_min_kv, 4096, 2 * sparse_hint_n});
++    if ((N <= 8 || sparse_hint) && qk_ratio > 1 && qk_ratio <= max_gqa &&
+         qk_ratio * nek2 == neq2 && nek2 == nev2 && nem2 <= 1) {
+         // grouped query attention - make the N dimension equal to gqa_ratio, reduce
+         // workgroups proportionally in y dimension. The shader will detect gqa_ratio > 1
+@@ -9759,6 +9766,31 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+         }
+     }
+ 
++    // TEMP (qwen4 optim): GGML_VK_FA_SPARSE_TILE=T: a sparse prefill tile of up to T tokens gathers the union of their
++    // selected KV positions once (compacted per tile, capacity T * n_kv_max) and each row keeps its own mask
++    static const uint32_t sparse_tile_env = getenv("GGML_VK_FA_SPARSE_TILE") ? (uint32_t) atoi(getenv("GGML_VK_FA_SPARSE_TILE")) : 0;
++    uint32_t sparse_tile = 1;
++    if (use_sparse && sparse_hint && sparse_tile_env > 1 && neq1 > 8) {
++        // no flip (it does not gather); coopmat1 doubles block_rows to 32 only from 64 rows, so ask for >= 64
++        const vk_fa_tuning_params tp_max = get_fa_tuning_params(ctx->device, HSK, HSV, std::max(64u, sparse_tile_env * gqa_ratio), KV, k_type_eff, v_type_eff, f32acc, qk_ratio, use_kv_rows, false);
++        const uint32_t t = std::min(sparse_tile_env, tp_max.block_rows / gqa_ratio);
++        const vk_fa_tuning_params tp = tp_max.block_rows == t * gqa_ratio ? tp_max :
++            get_fa_tuning_params(ctx->device, HSK, HSV, t * gqa_ratio, KV, k_type_eff, v_type_eff, f32acc, qk_ratio, use_kv_rows, false);
++        if (t > 1 && tp.block_rows == t * gqa_ratio && !tp.flip) {
++            tuning_params = tp;
++            sparse_tile = gqa_tok = t;
++            N = gqa_tok * gqa_ratio;
++            workgroups_x = (uint32_t)CEIL_DIV(neq1, gqa_tok);
++        }
++        static bool told = false;
++        if (!told) {
++            told = true;
++            GGML_LOG_INFO("ggml_vulkan: sparse FA tile: asked %u, got %u tokens (path %d, block_rows %u x %u)\n",
++                          sparse_tile_env, sparse_tile, (int) tuning_params.path, tuning_params.block_rows, tuning_params.block_cols);
++        }
++    }
++    const uint32_t sparse_cap = use_sparse ? std::min<uint32_t>(KV, sparse_tile * (uint32_t)n_kv_max) : 0;
++
+     const uint32_t q_stride = (uint32_t)(nbq1 / ggml_type_size(q->type));
+     const uint32_t q_stride_eff = gqa_ratio > 1 ? (uint32_t)(nbq2 / ggml_type_size(q->type)) : q_stride;
+     uint32_t k_stride = (uint32_t)(nbk1 / ggml_type_size(k->type));
+@@ -9927,8 +9959,8 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+     // Try to use split_k when KV is large enough to be worth the overhead.
+     // Sparse: split_kv carries n_kv_max, split_k partitions its blocks for occupancy.
+     if (use_sparse) {
+-        split_kv = (uint32_t)n_kv_max;
+-        const uint32_t total_blocks = CEIL_DIV((uint32_t)n_kv_max, Bc);
++        split_kv = sparse_cap;
++        const uint32_t total_blocks = CEIL_DIV(sparse_cap, Bc);
+         const uint32_t base_wgs = (gqa_ratio > 1 ? workgroups_x : Tr) * workgroups_y * workgroups_z;
+         if (base_wgs < shader_core_count * 2) {
+             split_k = shader_core_count * 2 / base_wgs;
+@@ -10011,7 +10043,7 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+ 
+     // Sparse index scratch reuses prealloc_y (mutually exclusive with mask opt).
+     const uint64_t sparse_idx_size = use_sparse
+-        ? sizeof(int32_t) * (uint64_t)n_kv_max * nem1 * nem2 * nem3
++        ? sizeof(int32_t) * (uint64_t)sparse_cap * nem1 * nem2 * nem3
+         : 0;
+     vk_pipeline sparse_compact_pipeline = ctx->device->fa_sparse_compact_use_subgroups
+         ? ctx->device->pipeline_fa_sparse_compact_subgroup
+@@ -10135,12 +10167,13 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+             (uint32_t)(mask->nb[1] / sizeof(ggml_fp16_t)),
+             (uint32_t)(mask->nb[2] / sizeof(ggml_fp16_t)),
+             (uint32_t)(mask->nb[3] / sizeof(ggml_fp16_t)),
+-            (uint32_t)n_kv_max,
++            sparse_cap,
++            sparse_tile,
+         };
+ 
+         ggml_vk_dispatch_pipeline(ctx, subctx, sparse_compact_pipeline,
+                                   { mask_buf, indices_buf }, sc_pc,
+-                                  { nem1, nem2, nem3 });
++                                  { CEIL_DIV(nem1, sparse_tile), nem2, nem3 });
+         ggml_vk_sync_buffers(ctx, subctx);
+     }
+ 
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
+index 3422a9606..cc5e98e30 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn.comp
+@@ -195,6 +195,10 @@ void main() {
+ 
+     [[dont_unroll]]
+     for (uint32_t j = start_j; j < end_j; ++j) {
++        // Sparse tile union: the compacted list ends with -1 padding, so stop at the first padded block
++        if (USE_SPARSE && GQA_TOK > 1 && data_kv_indices[kv_indices_base + j * Bc] < 0) {
++            break;
++        }
+         if (MASK_ENABLE) {
+             if (USE_MASK_OPT && mask_opt_idx != j / 16) {
+                 mask_opt_idx = j / 16;
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1.comp
+index 6c14e9255..2d23610ff 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1.comp
+@@ -230,6 +230,10 @@ void main() {
+ 
+     [[dont_unroll]]
+     for (uint32_t j = start_j; j < end_j; ++j) {
++        // Sparse tile union: the compacted list ends with -1 padding, so stop at the first padded block
++        if (USE_SPARSE && GQA_TOK > 1 && data_kv_indices[kv_indices_base + j * Bc] < 0) {
++            break;
++        }
+ 
+         [[unroll]] for (uint32_t idx = 0; idx < mask_cache.length(); ++idx) {
+             mask_cache[idx] = f16vec4(0);
+@@ -277,10 +281,11 @@ void main() {
+                                 m = f16vec4(0.0);
+                                 max_mask = 0.0;
+                             } else if (GQA_TOK > 1) {
+-                                m = f16vec4(data_m[fold_m_offset[0] + (j * Bc + c)],
+-                                            data_m[fold_m_offset[1] + (j * Bc + c)],
+-                                            data_m[fold_m_offset[2] + (j * Bc + c)],
+-                                            data_m[fold_m_offset[3] + (j * Bc + c)]);
++                                // mcol == j * Bc + c unless sparse, where it is the gathered KV position
++                                m = f16vec4(data_m[fold_m_offset[0] + mcol],
++                                            data_m[fold_m_offset[1] + mcol],
++                                            data_m[fold_m_offset[2] + mcol],
++                                            data_m[fold_m_offset[3] + mcol]);
+                                 max_mask = max(max(max(max(max_mask, float(m[0])), float(m[1])), float(m[2])), float(m[3]));
+                             } else if (USE_SPARSE) {
+                                 // sparse is gqa-gated (m_stride == 0): all four rows share the value
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_compact.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_compact.comp
+index 50eeebece..44ce45e02 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_compact.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_compact.comp
+@@ -23,6 +23,7 @@ layout (push_constant) uniform parameter {
+     uint nbm2;
+     uint nbm3;
+     uint n_kv_max;
++    uint rows;
+ } p;
+ 
+ #ifdef USE_SUBGROUPS
+@@ -31,12 +32,23 @@ shared uint counts_sh[NUM_SUBGROUPS];
+ shared uint scan[BLOCK_SIZE];
+ #endif
+ 
+-bool is_selected(const uint m_idx) {
++bool finite_at(const uint m_idx) {
+     const float v = float(data_m[m_idx]);
+     return !isinf(v) && !isnan(v);
+ }
+ 
+-// One workgroup per mask row: compact the finite-mask KV positions into a
++uint n_rows; // mask rows of this list (p.rows, clipped at the last tile)
++
++// Position k is selected if any row of the tile keeps it (the union of the tile's rows).
++bool is_selected(const uint m_idx) {
++    bool any = false;
++    for (uint r = 0; r < n_rows; ++r) {
++        any = any || finite_at(m_idx + r * p.nbm1);
++    }
++    return any;
++}
++
++// One workgroup per mask row (or per tile of p.rows rows, compacting their union): compact the finite-mask KV positions into a
+ // per-row index list of length n_kv_max, -1 padded, in ascending KV order so
+ // the downstream attention accumulation is deterministic.
+ // The row is split into contiguous segments, one per subgroup (or per thread
+@@ -48,7 +60,8 @@ void main() {
+     const uint i3 = gl_WorkGroupID.z;
+     const uint tid = gl_LocalInvocationIndex;
+ 
+-    const uint m_base   = i3 * p.nbm3 + i2 * p.nbm2 + i1 * p.nbm1;
++    n_rows = min(p.rows, p.nem1 - min(i1 * p.rows, p.nem1));
++    const uint m_base   = i3 * p.nbm3 + i2 * p.nbm2 + i1 * p.rows * p.nbm1;
+     const uint out_base = ((i3 * p.nem2 + i2) * p.nem1 + i1) * p.n_kv_max;
+ 
+ #ifdef USE_SUBGROUPS
+-- 
+2.56.1
+
