@@ -1,0 +1,40 @@
+02:13:17 build
+[ 98%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+02:15:32 corrección LIGHTNING_INDEXER
+  264/264 tests passed
+02:15:48 perf indexer
+  GET_ROWS(type=f16,n=128,m=16384,r=4096,be1=1,be2=1,v=0,vs0=0,offset_cols=0):                 21792 runs -    54.23 us/run -     
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=4096,nb=3,ns=1,nm=1,type_K=f32):                   15758 runs -    95.34 us/run -  12.69 MFLOP
+  LIGHTNING_INDEXER(nh=4,kv=4096,cells=16384,nb=3,type_K=f16):                 15758 runs -    97.21 us/run -  12.69 MFLOP/run - 1
+  GET_ROWS(type=f16,n=128,m=49152,r=12288,be1=1,be2=1,v=0,vs0=0,offset_cols=0):                 7264 runs -   157.72 us/run -    1
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=12288,nb=3,ns=1,nm=1,type_K=f32):                   5254 runs -   257.61 us/run -  38.08 MFLOP
+  LIGHTNING_INDEXER(nh=4,kv=12288,cells=49152,nb=3,type_K=f16):                 5254 runs -   268.94 us/run -  38.08 MFLOP/run - 1
+02:15:56 equiv idxrows
+prompt 0: IGUAL
+prompt 1: IGUAL
+prompt 2: IGUAL
+prompt 3: IGUAL
+hecho logs/eq-idxrows.json
+02:16:39 cliff q4-cmtp2-pf35-lazy-dd3k
+02:18:54 47400 largo: prompt 39906 pp 328.1 | dec 27.54 tok/s (36.1 ms/tok, acc 0.64) | GTT 27144 -> 27456 MiB
+02:19:00 47400 corto: prompt 30 pp 83.6 | dec 35.33 tok/s (28.2 ms/tok, acc 0.77) | GTT 27456 -> 28435 MiB
+02:22:01 62900 largo: prompt 52964 pp 306.5 | dec 23.66 tok/s (42.0 ms/tok, acc 0.49) | GTT 28435 -> 28513 MiB
+02:22:07 62900 corto: prompt 30 pp 78.1 | dec 35.81 tok/s (27.8 ms/tok, acc 0.81) | GTT 28513 -> 28832 MiB
+02:22:08 cliff q4-dd3k-idxrows
+02:24:19 47400 largo: prompt 39906 pp 327.9 | dec 22.82 tok/s (43.1 ms/tok, acc 0.42) | GTT 27136 -> 27448 MiB
+02:24:25 47400 corto: prompt 30 pp 82.4 | dec 36.36 tok/s (27.4 ms/tok, acc 0.82) | GTT 27448 -> 28424 MiB
+02:27:26 62900 largo: prompt 52964 pp 305.1 | dec 26.83 tok/s (37.1 ms/tok, acc 0.58) | GTT 28424 -> 28507 MiB
+02:27:32 62900 corto: prompt 30 pp 79.9 | dec 37.19 tok/s (26.8 ms/tok, acc 0.84) | GTT 28507 -> 28829 MiB
+02:27:32 cliff q4-cmtp2-pf35-lazy-dd3k
+02:30:47 47400 largo: prompt 39906 pp 224.3 | dec 13.69 tok/s (72.5 ms/tok, acc 0.55, 147.2 ms/paso) | GTT 27144 -> 27456 MiB
+02:30:58 47400 corto: prompt 30 pp 50.9 | dec 19.18 tok/s (51.9 ms/tok, acc 0.80, 132.7 ms/paso) | GTT 27456 -> 28434 MiB
+02:35:24 62900 largo: prompt 52964 pp 209.3 | dec 14.97 tok/s (66.5 ms/tok, acc 0.65, 148.4 ms/paso) | GTT 28434 -> 28512 MiB
+02:35:35 62900 corto: prompt 30 pp 49.5 | dec 19.73 tok/s (50.4 ms/tok, acc 0.84, 132.6 ms/paso) | GTT 28512 -> 28832 MiB
+02:35:35 cliff q4-dd3k-idxrows
+02:39:00 47400 largo: prompt 39906 pp 221.8 | dec 14.20 tok/s (70.0 ms/tok, acc 0.54, 141.6 ms/paso) | GTT 27136 -> 27448 MiB
+02:39:10 47400 corto: prompt 30 pp 51.7 | dec 20.40 tok/s (48.8 ms/tok, acc 0.90, 133.7 ms/paso) | GTT 27448 -> 28427 MiB
+02:43:40 62900 largo: prompt 52964 pp 206.2 | dec 14.85 tok/s (67.0 ms/tok, acc 0.61, 142.9 ms/paso) | GTT 28427 -> 28505 MiB
+02:43:51 62900 corto: prompt 30 pp 49.5 | dec 18.73 tok/s (53.1 ms/tok, acc 0.77, 132.4 ms/paso) | GTT 28505 -> 28824 MiB
+02:43:52 QUEUE_DONE idxrows

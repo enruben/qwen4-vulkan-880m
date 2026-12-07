@@ -1,0 +1,10 @@
+22:56:36 bench q4-cmtp2-pf35-lazy-dd3k --agent 8192 --agent-only
+22:57:01 RAM a 59.8 °C tras 25 s de espera
+22:57:08 healthy after 7.0 s
+22:57:09 dec_short None [] accept None
+22:58:14 agent_8192 t1: 8903 tok pp 360.0 | code dec 33.94 (512 tok) acc 0.769
+22:58:14 agent_8192 t2: +3430 tok (cache 9414) pp 318.6 ttft 10794 ms | code dec 33.62 (384 tok) acc 0.786 | needles 2/3
+ "agent_8192": {
+{"agent_8192": {"t1": {"prompt_n": 8903, "pp": 360.0, "gen_n": 512, "dec": 33.94, "accept": 0.769, "acc_pos": {"pos": [0.838, 0.667], "steps": 204}, "loop": false, "finish": "length", "head": "```cpp\n//\n// min_p_adaptive\n//\n\nstruct llama_sampler_min_p_adaptive {\n    float p_base;\n    float p_scale;\n    size_t min_keep;\n\n    ~llama_sampler_min_p_adapti"}, "t2": {"prompt_n": 3430, "cached": 9414, "prompt_ms": 10765, "pp": 318.6, "ttft_ms": 10794, "gen_n": 384, "dec": 33.62, "accept": 0.786, "acc_pos": {"pos": [0.834, 0.702], "steps": 151}, "loop": false, "finish": "length", "head": "```cpp\nenum common_sampler_type {\n    COMMON_SAMPLER_TYPE_DRY,\n    COMMON_SAMPLER_TYPE_TEMPERATURE,\n    COMMON_SAMPLER_TYPE_TOP_K,\n    COMMON_SAMPLER_TYPE_TOP_N"}, "t3": {"prompt_n": 52, "cached": 13227, "prompt_ms": 526, "finish": "length", "head": "Based on the tool results provided in the conversation:\n\n1. **Build-tag 1**: `LFXCTNCS` (found in `common/speculative.cpp`)\n2. **Build-tag 2**: `BPCDP3EI` (foun"}, "needles": "2/3"}, "ok": true, "flags": []}
+22:58:14 QUEUE_DONE agent-test
+22:58:14 telemetría parada, power-profile-auto arrancado

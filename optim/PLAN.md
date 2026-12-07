@@ -639,3 +639,237 @@ Dos niveles, como en `scripts/benchmark_kernels.py` y `scripts/benchmark_e2e.py`
   `QWEN4_MMV_OV` y `test_mul_mat_id_ov` en tests/test-backend-ops.cpp. Hay que regenerar el diff de parches antes de publicar.
 - Falta la calificación 48K de dd3k (va con el primer lote de la sesión siguiente).
 - Colas terminadas; sin servidores en marcha. Entorno de medida activo (throughput-performance + EC 3).
+
+### 06-dic 21:31–21:57 — calificación de la build publicada (queue-publish.sh, logs/queue-publish.out)
+`install.sh` en checkout limpio frente a upstream a274a39 sin parches, 2 rondas intercaladas, `--long 49152`.
+Clean = dd3k: dec_short 29,9 (upstream 21,2), dec 16K 37,0 (20,1), pp 16K 404 (415), pp 41K 333 (345), 29,0 frente a 37,9 GiB,
+agujas 3/3, equivalencia greedy IGUAL 4/4. El dec tras 41K (30 tokens) dio 36,2 y 29,4: aceptación 1,0 y 0,71, no reloj.
+Publicado en el commit 81e59c9 (README público en la raíz).
+
+### 06-dic 22:53–23:34 — bench agéntico (bench_llama.py --agent C --agent-only; queue-agent.sh, logs/queue-agent.out)
+Sesión de agente con código real (llama.cpp a274a39: sampler, speculative, batch, kv-cache, context, graph) en llamadas
+`read_file` con herramientas OpenAI. t1 en frío pide una implementación en C++ (512 tok); t2 añade un `read_file` de 3,4K tokens
+(prefill incremental sobre la caché) y pide más código (384 tok); t3 pregunta por 3 agujas `// build-tag N`.
+El modelo prefiere llamar a herramientas: con `tool_choice: none` sigue escribiendo la llamada como texto; hace falta decirle en
+el mensaje que no llame a herramientas. 2 rondas intercaladas, best dd3k frente a upstream:
+
+| | best 32K | upstream 32K | best 48K | upstream 48K |
+|---|---:|---:|---:|---:|
+| t1 pp frío | 312 | 323 | 290 | 301 |
+| t1 decode de código | 34,7 | 19,3 | 33,4 | 15,4–18,9 |
+| t1 aceptación pos 1 / 2 | 0,90 / 0,82 | | 0,89 / 0,78 | |
+| t2 pp incremental (+3,4K) | 247 | 259 | 144 | 154 |
+| t2 TTFT | 13,9 s | 13,3 s | 23,9 s | 22,4 s |
+| t2 decode de código | 33,1 | 19,2 | 17–19 | 10,3 |
+
+- En código la aceptación por posición es 0,89/0,80 (prosa 0,58 de media): repetir τ y n_max con este bench (cmtp3).
+- **Umbral a ~49K tokens**: al pasar el contexto de ~49.150 tokens el paso de decode pasa de 29 a 58 ms (también en t3) y el
+  prefill incremental cae a la mitad. Igual en upstream. Perfil por op a 46K y 53K en `queue-decprof3.sh`.
+- **El prefill no usa la ruta FA dispersa de Vulkan**: exige el colapso GQA (1 token × 8 cabezas por workgroup), que solo se
+  activa con N ≤ 8. Con N=512 la atención es densa sobre todo el contexto. Microbench (test-backend-ops QWEN4_FA_PERF, hs 256,
+  2 cabezas KV, GQA 8, 2.051 celdas elegidas por pools de 4): a 41,7K, n=512 tarda 63 ms denso y 63 ms con la pista dispersa
+  (44 ms con solape 0,95 entre tokens, por los bloques -inf); n=3 baja de 1,24 ms a 0,19–0,24 ms con la ruta dispersa.
+  Prueba: `GGML_VK_FA_SPARSE_PREFILL=1` colapsa GQA también con N > 8 si hay pista dispersa (queue-qsa2.sh).
+- Upstream (48 commits tras a274a39) ya integra nuestros parches 0001 (eh_proj 2D, a105b1924) y 0014 (hnorm global, 0a069810e).
+
+### 06–07-dic 23:40–00:27 — prefill disperso en servidor (queue-spf.sh, logs/queue-spf.out)
+`GGML_VK_FA_SPARSE_PREFILL=1` (config q4-dd3k-spf) frente al best dd3k, 2 rondas intercaladas, bench agéntico 32K y 48K.
+Correcto: test-backend-ops FA OK con y sin el conmutador; equivalencia greedy IGUAL 4/4 (logs/eq-spf.json).
+
+| | dd3k (r1 / r2) | spf (r1 / r2) | cambio |
+|---|---:|---:|---:|
+| pp 16K frío | 404,9 / 409,1 | 383,7 / 386,3 | −5,4 % |
+| 32K t1 pp frío | 312,5 / 315,3 | 321,1 / 321,5 | +2,4 % |
+| 32K t2 pp incremental / TTFT | 248 / 249 · 14,1 / 13,8 s | 287 / 288 · 12,0 / 11,9 s | +16 % · −2 s |
+| 48K t1 pp frío | 289,7 / 292,1 | 257,0* / 314,6 | +8 % (r2) |
+| 48K t2 pp incremental / TTFT | 143 / 145 · 24,1 / 23,7 s | 274 / 189 · 12,5 / 18,2 s | +60–90 % |
+| decode de código | igual (34–37; 17–18 pasado el umbral de 49K) | igual | |
+
+\* fase lenta (decode 20,5 a 46K): estado lento aleatorio, no el umbral.
+- El decode no cambia: la ruta es solo de prefill (N > 8).
+- El umbral de 49K se repite en las 4 pasadas de t2 salvo spf r1: decode 17–18 tok/s y pp incremental a la mitad. Es
+  determinista, no presión de memoria: memwatch (logs/memwatch.csv) da 0 fallos mayores y 0 swap del servidor en la fase lenta.
+- Pérdida a 16K: con KV corto la recolección por token no compensa. Variante híbrida: el valor del conmutador es ahora el
+  KV mínimo (`GGML_VK_FA_SPARSE_PREFILL=16384`); el umbral sale de un barrido de microbench (QWEN4_FA_KV=8192,12288,...).
+- t3 de agujas: una vez el modelo se negó ("no puedo revelar configuraciones internas"). Pregunta reescrita como cita de
+  comentarios de código para las notas de versión.
+
+### 07-dic 00:27–00:47 — causa del umbral de 49K (decprof3, thermal.py, QSA_UNION)
+- **Perfil por op** (prof_decode.py, best dd3k, prompt de 46K frente a 53K reales): a 53K **todas** las ops tardan ~1,8–2× más,
+  también las matmul de pesos que no dependen del contexto (MUL_MAT_VEC q8_0 m=12288 n=3: 10,0 → 19,9 ms/grafo con logger;
+  MTP n=1: 3,55 → 6,13 ms/grafo). No es una op de atención: es el ancho de banda efectivo de todo el proceso.
+- Relojes normales en la fase lenta (sclk 2,88 GHz, mclk 2800, fclk 1500, busy 100 %), potencia más baja (35–45 W): la GPU espera.
+- **No es térmico** (thermal.py, logs/queue-thermal.out): el mismo prompt de 43,8K en caché da 39,6 ms/tok con la RAM a 77 °C y
+  39,5 ms/tok a 58 °C; contexto corto 26,5–27,0 frío y 27,8 caliente. (El prompt "52K" quedó en 43,8K reales: no cruzó el umbral.)
+- No es swap del proceso: memwatch da 0 fallos mayores y 0 VmSwap del servidor en la fase lenta.
+- Hipótesis en prueba: `ttm.pages_limit` = 8.081.299 páginas (30,8 GiB, la mitad de la RAM) aunque `amdgpu.gttsize=65536`.
+  Si la GTT del proceso cruza ese límite al crecer los buffers con el contexto, TTM expulsa BOs y cada envío los revalida.
+  Prueba: queue-cliff.sh (cliff.py + logs/memwatch2.csv con gtt_used). Si se confirma, el arreglo es subir `ttm.pages_limit`
+  (parámetro de arranque o sysfs como root): necesita al usuario.
+- **Unión real de pools** (QSA_UNION, prompt de código de 38K): un tile de T tokens consecutivos lee 1,30 / 1,69 / 2,19 / 2,82 /
+  3,57 / 4,44 veces los pools de un token para T = 2 / 4 / 8 / 16 / 32 / 64. Con T=4 el tráfico K/V por token baja 2,4×; con T=8, 3,7×.
+  Implementado `GGML_VK_FA_SPARSE_TILE=T` (compactación por tile + GQA_TOK con máscara por fila; corte en el primer bloque de
+  relleno). Corrección y microbench en queue-tile.sh.
+
+### 07-dic 00:50–01:15 — microbench del prefill disperso (queue-thermal.sh, queue-tile*.sh)
+FA de un ubatch (n=512, hs 256, 2 KV, GQA 8, pista 2.051), µs por capa:
+
+| KV | denso | disperso T=1 | T=2 (cm1 16 filas) | T=4 (cm1 32 filas) |
+|---:|---:|---:|---:|---:|
+| 8.192 | 12.900 | 19.000 | 12.500 | 18.100 |
+| 16.384 | 25.600 | 20.200 | 14.300 | 19.800 |
+| 32.768 | 50.100 | 21.300 | 16.000 | 21.400 |
+| 49.152 | 74.400 | 22.100 | 16.700 | 22.400 |
+
+- El disperso por token (T=1) cuesta ~19–22 ms casi fijos: recoge 2.051 filas K/V por token (~2,1 GB por capa y ubatch).
+- T=2 (unión de 2 tokens, `GGML_VK_FA_SPARSE_TILE=2`) baja un 25–30 % más. T=4 pide 32 filas: cm1 con block_rows doble
+  es más lento y anula la ganancia. T=8 cae en la ruta flip, que no recoge índices: no se activa.
+- Cruce con el denso: ~13K para T=1, ~8K para T=2. Config spf2 = `GGML_VK_FA_SPARSE_PREFILL=8192` + `GGML_VK_FA_SPARSE_TILE=2`.
+- Corrección: test-backend-ops FLASH_ATTN_EXT 6033/6033 con T=2/4/8 y con máscara QSA (OV 0,8).
+
+### 07-dic 00:59–01:10 — el "umbral de 49K" no existe (cliff.py, logs/queue-cliff.out)
+Mismo servidor, prompts de 39,9K / 46,0K / 49,9K / 53,0K reales: decode 32,9 / 36,0 / 36,9 / 36,5 ms/tok. Sin salto.
+El prompt de 53K es el mismo que el de decprof3 (seed 62900), que fue lento: es el **estado lento aleatorio**.
+GTT 27,1–28,9 GiB, bajo el límite TTM (30,8 GiB): descartado.
+- Pista: kcompactd0 lleva 38 min de CPU desde el arranque; pgmigrate_success = 1.619 millones de páginas (~6 TB copiados);
+  compact_stall 710K. La compactación de memoria en segundo plano copia páginas y roba ancho de banda a la GPU.
+  En el bench, las fases lentas de t2 empiezan con ráfagas de 10K–30K fallos mayores (lectura perezosa del PLE).
+  Prueba: queue-slow.sh con logs/memwatch3.csv (pgmigrate, compact_migrate_scanned, ticks de kcompactd y kswapd).
+  Si se confirma: `vm.compaction_proactiveness=0` y/o menos presión de caché (root: lo decide el usuario).
+
+### 07-dic 01:24–02:13 — A/B spf2 frente a dd3k (queue-spf2.sh, logs/queue-spf2.out)
+spf2 = dd3k + `GGML_VK_FA_SPARSE_PREFILL=8192` + `GGML_VK_FA_SPARSE_TILE=2`. Greedy IGUAL 4/4 (logs/eq-spf2.json).
+El estado lento contaminó muchas fases (marcadas con *): decode de 48K a 17–27 en vez de 33–36.
+
+| | spf2 r1 / r2 | dd3k r1 / r2 | cambio (fases sanas) |
+|---|---:|---:|---:|
+| pp 16K frío | 402,3 / 392,2 | 404,8 / 395,9 | −0,9 % (ruido) |
+| 32K t1 pp | 330,5 / 325,5 | 313,3 / 306,9 | **+6 %** |
+| 32K t2 pp incremental | 290,7 / 265,2* | 248,4 / 157,9* | **+17 %** |
+| 48K t1 pp | 320,2 / 216,0* | 252,4* / 196,0* | +10 % frente a dd3k sano (290) |
+| 48K t2 pp | 193,6* / 188,8* | 224,1 / 145,7* | spf r1 sano: 274 frente a 224 (+22 %) |
+| dec_short | 30,58 / 30,21 | 30,50 / 30,31 | igual |
+
+- **ACEPTADO** como best agéntico: `q4-dd3k-spf2`. Frente a spf (T=1): pp 16K sin pérdida (402 frente a 384), 32K t1 +3 %.
+- **Estado lento** (sin resolver): episodios de minutos en los que todo el grafo va ~2× más lento con relojes normales,
+  busy 95 % y potencia 37 W en vez de 50. Descartado: térmico (RAM), umbral de posición, límite TTM, swap del proceso,
+  expulsión de VRAM (memwatch4: VRAM del servidor fija en ~100 MB), compactación (sin correlación) y otro cliente de GPU
+  (gpuwatch.log: solo bitwarden-app, ~1 ms/s). Cada vez más frecuente durante la noche. Pendiente con el usuario: probar con
+  `vm.compaction_proactiveness=0`, sin chrome/bitwarden y sin los servicios de fondo (orbit/osqueryd, contenedores), y tras reiniciar.
+
+### 07-dic 02:49–03:02 — **el estado lento es la RAM a 80 °C** (heat.py, logs/queue-heat.out)
+Decode corto greedy (misma salida y aceptación, 99/117) entre prefills de 16K que calientan la RAM, y luego en reposo:
+
+| RAM (spd5118, máx.) | 59,8 | 67 | 72 | 75,5 | 78,0 | 79,5 | **80,2** | 79,8 | 79,0 | reposo 73,8 | 62,2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| decode (tok/s) | 36,6 | 38,0 | 36,9 | 37,6 | 37,8 | 37,1 | **23,0** | 20,8 | 21,7 | 37,9 | 37,2 |
+| prefill 16K previo | | 392 | 398 | 397 | 399 | 396 | 376 | **309** | 296–303 | | |
+
+- **Estrangulamiento térmico de la DDR5**: al llegar a ~80 °C el ancho de banda cae ~40 % (decode −42 %, prefill −25 %), con
+  histéresis: sigue lento a 79 °C y se libera al bajar (a 73,8 °C ya va normal). Relojes de GPU y memoria sin cambios: es el
+  controlador de memoria. thermal.py dio negativo porque no pasó de 77,8 °C.
+- Explica todo el "estado lento aleatorio" y el "umbral de 49K": el bench encadena ~4–5 min de carga (16K, 32K, 48K) y la RAM
+  cruza 80 °C hacia el 48K. En una sesión agéntica larga pasa lo mismo: **hasta −40 % de velocidad sostenida**.
+- La RAM tarda ~2–3 min de carga continua en pasar de 60 a 80 °C, y ~30 s de reposo en bajar de 79 a 74 °C.
+- Arreglos (necesitan al usuario): ventilador al máximo durante la carga (`/sys/devices/platform/qc71_laptop/hwmon/hwmon11/pwm1_enable`
+  = 1 y `pwm1` = 255, root; ahora va en automático a PWM 130/255, ~4.000 rpm), base refrigerada, o menos tráfico de memoria
+  (el prefill disperso ya lo reduce). Método: los A/B deben enfriar a < 60 °C antes de cada fase larga (COOL_C) y marcar las
+  fases con la RAM ≥ 79 °C como contaminadas.
+- Corrige lo anotado arriba: las fases "lentas" de los A/B de spf/spf2 y de idxrows (rondas 3–4, RAM a 80 °C) son térmicas.
+
+### 07-dic 02:45–04:10 — indexer QSA de decode: por filas + vec (queue-livec.sh, queue-idx2.sh)
+- `ggml_lightning_indexer_rows` (op nuevo, src[4] = filas): el indexer lee cada clave agrupada en su fila de la caché, sin el
+  GET_ROWS de todos los pools a f32 (CPU de referencia + Vulkan). `LLAMA_QSA_INDEXER_ROWS=1` lo usa en qwen4exp.
+- `lightning_indexer_vec.comp`: para ≤ 4 tokens y ≤ 8 cabezas, un hilo por clave (fila en registros, q en compartida, sin barrera
+  por cabeza); mismas sumas que el kernel de mosaico. Por defecto en la build; `GGML_VK_LI_VEC_DISABLE=1` vuelve al de mosaico.
+- Corrección: test-backend-ops LIGHTNING_INDEXER 277/277 (casos nuevos: filas f16/f32 con n=1/3/8/512, vec con n=1..4 y 4/8
+  cabezas). Greedy IGUAL 4/4.
+- Microbench (12.288 pools, 3 tokens): gather 152 µs + indexer 245 µs = 397 µs → indexer por filas vec 97 µs (−300 µs por capa).
+- A/B greedy en servidor (cliff.py, RAM < 60 °C antes de cada prompt, 2 rondas, ms por paso de verificación con pasos reales):
+
+| ms/paso | mosaico (livecoff) | vec | vec + filas |
+|---|---:|---:|---:|
+| 40K | 80,8* / 82,3 | 79,6* / 81,0 | **77,0* / 78,7** |
+| 53K | 81,5* / 83,1 | 80,7* / 82,3 | **77,8* / 79,6** |
+| corto | 72,4 / 73,2 | 71,5 / 72,9 | 72,2 / 72,6 |
+
+  (* ronda 1 con la fórmula aproximada de pasos). **ACEPTADO: −4,4 % por paso a 40–53K**, igual en corto.
+- Nota de medida: en greedy la aceptación aún varía entre ejecuciones (0,60–0,71 con el mismo prompt): hay algún no
+  determinismo en el objetivo a contexto largo. Por eso se compara ms por paso, no tok/s.
+- Candidato combinado `q4-dd3k-spf2-idx` (spf2 + filas; vec va en la build). Calificación en queue-qual-idx.sh con
+  `COOL_PHASE_C=60` (bench_llama enfría la RAM antes de cada fase larga y guarda `ram_<fase>`).
+
+### 07-dic 04:11–05:15 — calificación de spf2-idx (queue-qual-idx.sh, logs/queue-qual-idx.out)
+`q4-dd3k-spf2-idx` frente al best anterior (dd3k con el indexer de mosaico = livecoff), 2 rondas intercaladas,
+`COOL_PHASE_C=60` (RAM ≤ 60 °C al empezar cada fase; ninguna fase estrangulada). Greedy IGUAL 4/4.
+
+| | spf2-idx r1 / r2 | best anterior r1 / r2 | cambio |
+|---|---:|---:|---:|
+| dec_short | 29,73 / 29,78 | 29,60 / 29,41 | igual |
+| pp 16K frío | 389,5 / 390,0 | 392,4 / 391,1 | −0,6 % |
+| 32K t1 pp | 324,5 / 323,9 | 307,9 / 301,0 | **+6,6 %** |
+| 32K t2 pp incremental | 274,0 / 281,2 | 239,8 / 235,7 | **+16,8 %** |
+| 48K t1 pp | 315,7 / 313,8 | 284,9 / 284,7 | **+10,5 %** |
+| 48K t2 pp incremental | 266,0 / 265,5 | 214,6 / 211,6 | **+24,6 %** |
+| 48K t2 TTFT | 12,9 / 12,9 s | 16,0 / 16,2 s | **−20 %** |
+| decode de código 48K t1 | 35,0 / 35,1 | 35,2 / 34,0 | igual (la aceptación domina) |
+| memoria | 31,0 GiB | 31,0 GiB | |
+
+- **CALIFICADO: best agéntico = `q4-dd3k-spf2-idx`** (best-config.json). El −4,4 % por paso del decode a 40–53K no se ve en
+  tok/s con muestreo: la aceptación varía ±10 % entre ejecuciones.
+- Con la RAM fría el best anterior ya no tiene "umbral": 48K t2 da 212–215, no 143. Las cifras de antes de esta noche a 48K
+  estaban estranguladas por temperatura.
+
+### 07-dic 05:16–06:14 — ubatch 1024 / 2048 (queue-ub.sh, logs/queue-ub.out)
+spf2-idx con `-b 2048 -ub N`, RAM ≤ 60 °C por fase. Greedy IGUAL 4/4 con ub2048.
+
+| | ub512 (3 pasadas) | ub1024 | ub2048 r1 / r2 | ub2048 frente a ub512 |
+|---|---:|---:|---:|---:|
+| pp 16K frío | 389,4 | 410,9 | 413,7 / 410,9 | **+5,6 %** |
+| 32K t1 pp | 323,7 | 364,2 | 380,7 / 377,0 | **+16,8 %** |
+| 32K t2 pp | 278,1 | 306,8 | 326,2 / 327,5 | **+18,3 %** |
+| 48K t1 pp | 314,4 | 352,6 | 369,3 / 366,4 | **+16,9 %** |
+| 48K t2 pp / TTFT | 265,1 / 12,9 s | 295,1 / 11,6 s | 313,0 / 310,0 · 11,0 / 11,1 s | **+17,9 %** |
+| dec_short | 29,5 | 29,9 | 29,8 / 29,5 | igual |
+| memoria | 31,0 GiB | | 32,45 GiB | +1,45 |
+
+- **ACEPTADO: best = `q4-spf2-idx-ub2048`.** Más tokens por experto en cada ubatch (MoE) y menos pasadas. La GTT llega a
+  29,99 GB frente al límite TTM de 30,8 GiB (`ttm.pages_limit`): ub4096 no cabe sin subirlo (root).
+- Frente al best de ayer (dd3k, ub512, FA densa; con la RAM fría): 48K t2 pp 213 → 311 (**+46 %**), TTFT 16,1 → 11,0 s
+  (**−32 %**); 48K t1 285 → 368 (+29 %); 32K t2 238 → 327 (+37 %); pp 16K 392 → 412 (+5 %). Decode igual.
+
+### 07-dic 06:15–07:05 — borrador de 3 tokens en el best (queue-nmax3.sh, logs/queue-nmax3.out)
+`--spec-draft-n-max 3` (p_min 0,35) frente a 2, best ub2048, 2 rondas, RAM ≤ 60 °C por fase.
+
+| | n_max 3 | n_max 2 | cambio |
+|---|---:|---:|---:|
+| decode de código (agente 32K/48K, t1+t2, 8 muestras) | 37,7 | 35,3 | **+6,7 %** |
+| decode tras 16K (texto predecible) | 43,2 / 39,8 | 37,1 / 38,0 | **+10,7 %** |
+| dec_short (prosa) | 28,37 / 28,38 | 29,55 / 29,71 | −4,2 % |
+| prefill | igual | igual | |
+
+- **ACEPTADO para el uso agéntico: best = `q4-best-nmax3`.** En prosa libre pierde un 4 % (la 3.ª posición casi no acierta).
+
+## STATUS 07-dic 07:10 — fin de la noche
+Best: `q4-best-nmax3` = dd3k + prefill disperso (KV ≥ 8192, tile 2) + indexer QSA por filas + indexer vec + `-ub 2048` +
+borrador de 3 tokens. 32,45 GiB. Frente al best de ayer, medido con la RAM fría:
+
+| métrica | ayer (dd3k) | ahora | cambio |
+|---|---:|---:|---:|
+| TTFT de 3,4K tokens sobre 47K en caché (48K t2) | 16,1 s | 10,7 s | −33 % |
+| prefill incremental 48K | 213 | 320 | +50 % |
+| prefill frío 46,7K (48K t1) | 285 | 372 | +31 % |
+| prefill incremental 32K | 238 | 335 | +41 % |
+| prefill 16K | 392 | 419 | +7 % |
+| decode de código (agente) | ~35 | ~37,7 | +7 % |
+| decode prosa | 29,6 | 28,4 | −4 % |
+
+Pendiente con el usuario (root o decisión):
+1. **RAM a 80 °C → −40 % de velocidad** (estrangulamiento térmico de la DDR5, sección 02:49). `sudo ./fan.sh max` antes de
+   sesiones largas (sin probar: necesita root) o base refrigerada. Es la palanca más grande que queda en uso sostenido.
+2. `ttm.pages_limit` (30,8 GiB) limita el ubatch a 2048: subirlo permitiría probar ub4096.
+3. Contenedores parados anoche para liberar RAM: `docker start $(cat optim/logs/stopped-containers-20261207.txt)`.
+4. Nada commiteado: cambios en llama.cpp (ggml-vulkan.cpp, flash_attn*.comp, lightning_indexer*.comp, ggml.c/h, ggml-cpu ops,
+   qwen4exp.cpp, llama-memory-hybrid-idx, test-backend-ops) y en optim/. Para publicar hay que regenerar `patches/`.
+Siguientes palancas: indexer vec con lecturas coalescentes (97 → ~40 µs/capa), FA de prefill con unión de 4 tokens sin el
+block_rows doble de cm1, kernels de matmul de prefill (q8_0 a ~33 % del pico fp16), ops pequeñas de DeltaNet (~4 ms/paso).

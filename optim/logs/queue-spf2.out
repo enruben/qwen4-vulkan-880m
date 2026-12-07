@@ -1,0 +1,40 @@
+01:24:16 equiv spf2 frente a dd3k
+prompt 0: IGUAL
+prompt 1: IGUAL
+prompt 2: IGUAL
+prompt 3: IGUAL
+hecho logs/eq-spf2.json
+01:24:58 bench q4-dd3k-spf2
+01:28:10 healthy after 7.0 s
+01:28:38 dec_short 30.58 [30.58, 31.34, 27.46] accept 0.581
+01:29:14 pp_16384 402.3 tok/s over 13892 | dec 37.24 | needles 3/3
+01:31:18 agent_32768 t1: 31885 tok pp 330.5 | code dec None (56 tok) acc 0.727
+01:31:18 agent_32768 t2: +3429 tok (cache 31940) pp 290.7 ttft 11822 ms | code dec 36.21 (384 tok) acc 0.925 | needles 3/3
+01:34:45 agent_49152 t1: 46724 tok pp 320.2 | code dec 27.42 (512 tok) acc 0.898
+01:34:45 agent_49152 t2: +3430 tok (cache 47235) pp 193.6 ttft 17768 ms | code dec 18.6 (384 tok) acc 0.832 | needles 3/3
+01:34:46 bench q4-cmtp2-pf35-lazy-dd3k
+01:37:55 healthy after 9.0 s
+01:38:23 dec_short 30.5 [30.5, 31.17, 27.55] accept 0.581
+01:38:59 pp_16384 404.8 tok/s over 13892 | dec 37.38 | needles 3/3
+01:41:14 agent_32768 t1: 31885 tok pp 313.3 | code dec 36.11 (512 tok) acc 0.919
+01:41:14 agent_32768 t2: +3430 tok (cache 32396) pp 248.4 ttft 13856 ms | code dec None (39 tok) acc 0.341 | needles 3/3
+01:45:03 agent_49152 t1: 46724 tok pp 252.4 | code dec 26.35 (512 tok) acc 0.93
+01:45:03 agent_49152 t2: +3430 tok (cache 47235) pp 224.1 ttft 15335 ms | code dec 32.74 (186 tok) acc 0.839 | needles 3/3
+01:45:04 bench q4-dd3k-spf2
+01:49:01 healthy after 7.0 s
+01:49:29 dec_short 30.21 [30.21, 30.95, 27.22] accept 0.581
+01:50:06 pp_16384 392.2 tok/s over 13892 | dec 36.39 | needles 3/3
+01:52:33 agent_32768 t1: 31885 tok pp 325.5 | code dec 34.65 (512 tok) acc 0.896
+01:52:33 agent_32768 t2: +3430 tok (cache 32396) pp 265.2 ttft 12976 ms | code dec 22.5 (384 tok) acc 0.829 | needles 3/3
+01:57:06 agent_49152 t1: 46724 tok pp 216.0 | code dec 18.87 (512 tok) acc 0.869
+01:57:06 agent_49152 t2: +3430 tok (cache 47235) pp 188.8 ttft 18229 ms | code dec 16.94 (128 tok) acc 0.758 | needles 3/3
+01:57:07 bench q4-cmtp2-pf35-lazy-dd3k
+02:04:25 healthy after 8.0 s
+02:04:54 dec_short 30.31 [30.31, 30.9, 27.23] accept 0.581
+02:05:30 pp_16384 395.9 tok/s over 13892 | dec 37.0 | needles 3/3
+02:08:01 agent_32768 t1: 31885 tok pp 306.9 | code dec 28.99 (512 tok) acc 0.856
+02:08:01 agent_32768 t2: +3430 tok (cache 32396) pp 157.9 ttft 21780 ms | code dec 15.76 (77 tok) acc 0.636 | needles 3/3
+02:13:16 agent_49152 t1: 46724 tok pp 196.0 | code dec 19.16 (512 tok) acc 0.888
+02:13:16 agent_49152 t2: +3430 tok (cache 47235) pp 145.7 ttft 23603 ms | code dec 17.11 (384 tok) acc 0.789 | needles 3/3
+02:13:17 QUEUE_DONE spf2
+02:13:17 telemetría parada, power-profile-auto arrancado

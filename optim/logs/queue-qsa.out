@@ -1,0 +1,51 @@
+23:34:03 build
+[100%] Built target llama-eval-callback
+23:34:37 QSA_UNION código 41K
+error: invalid argument: --no-warmup
+23:34:37 FA perf OV=0
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     2125 runs -   499.61 us/run - 805.31 MFLOP/run - [1;34m  1.61 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  4750 runs -   212.34 us/run - 805.31 MFLOP/run - [1;34m  3.79 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     39 runs - 25980.26 us/run - 137.44 GFLOP/run - [1;34m  5.29 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  36 runs - 27849.64 us/run - 137.44 GFLOP/run - [1;34m  4.94 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                      833 runs -  1239.56 us/run -   2.05 GFLOP/run - [1;34m  1.65 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  4263 runs -   235.80 us/run -   2.05 GFLOP/run - [1;34m  8.70 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     16 runs - 63079.88 us/run - 350.04 GFLOP/run - [1;34m  5.55 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  16 runs - 62829.56 us/run - 350.04 GFLOP/run - [1;34m  5.57 TFLOPS[0m
+23:34:48 FA perf OV=0.5
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     2000 runs -   501.38 us/run - 805.31 MFLOP/run - [1;34m  1.61 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  5000 runs -   201.99 us/run - 805.31 MFLOP/run - [1;34m  3.99 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     39 runs - 25680.31 us/run - 137.44 GFLOP/run - [1;34m  5.35 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  37 runs - 27399.59 us/run - 137.44 GFLOP/run - [1;34m  5.02 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                      833 runs -  1233.67 us/run -   2.05 GFLOP/run - [1;34m  1.66 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  4557 runs -   221.90 us/run -   2.05 GFLOP/run - [1;34m  9.24 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     17 runs - 62286.94 us/run - 350.04 GFLOP/run - [1;34m  5.62 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  17 runs - 62530.29 us/run - 350.04 GFLOP/run - [1;34m  5.60 TFLOPS[0m
+23:34:59 FA perf OV=0.8
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     2000 runs -   506.87 us/run - 805.31 MFLOP/run - [1;34m  1.59 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  5500 runs -   183.19 us/run - 805.31 MFLOP/run - [1;34m  4.40 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     39 runs - 25956.67 us/run - 137.44 GFLOP/run - [1;34m  5.29 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  37 runs - 27407.86 us/run - 137.44 GFLOP/run - [1;34m  5.01 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                      833 runs -  1240.70 us/run -   2.05 GFLOP/run - [1;34m  1.65 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  4998 runs -   201.96 us/run -   2.05 GFLOP/run - [1;34m 10.16 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     16 runs - 63384.00 us/run - 350.04 GFLOP/run - [1;34m  5.52 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  18 runs - 58778.44 us/run - 350.04 GFLOP/run - [1;34m  5.96 TFLOPS[0m
+23:35:09 FA perf OV=0.95
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     2125 runs -   499.02 us/run - 805.31 MFLOP/run - [1;34m  1.61 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  5750 runs -   174.76 us/run - 805.31 MFLOP/run - [1;34m  4.61 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     39 runs - 26098.90 us/run - 137.44 GFLOP/run - [1;34m  5.27 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  44 runs - 23034.80 us/run - 137.44 GFLOP/run - [1;34m  5.97 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                      833 runs -  1240.21 us/run -   2.05 GFLOP/run - [1;34m  1.65 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  5390 runs -   186.00 us/run -   2.05 GFLOP/run - [1;34m 11.03 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     16 runs - 63387.25 us/run - 350.04 GFLOP/run - [1;34m  5.52 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  23 runs - 44022.74 us/run - 350.04 GFLOP/run - [1;34m  7.95 TFLOPS[0m
+23:35:20 FA perf sin ruta dispersa (GGML_VK_FA_SPARSE_DISABLE)
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     2000 runs -   514.96 us/run - 805.31 MFLOP/run - [1;34m  1.56 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  1875 runs -   539.93 us/run - 805.31 MFLOP/run - [1;34m  1.49 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     39 runs - 25960.23 us/run - 137.44 GFLOP/run - [1;34m  5.29 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  35 runs - 29012.23 us/run - 137.44 GFLOP/run - [1;34m  4.74 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                      833 runs -  1243.49 us/run -   2.05 GFLOP/run - [1;34m  1.65 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=3,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                   735 runs -  1383.05 us/run -   2.05 GFLOP/run - [1;34m  1.48 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=0,q_head_padding=0,mask_heads=1,mask_padded=0):                     16 runs - 62760.94 us/run - 350.04 GFLOP/run - [1;34m  5.58 TFLOPS[0m
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=2051,q_head_padding=0,mask_heads=1,mask_padded=0):                  16 runs - 63524.69 us/run - 350.04 GFLOP/run - [1;34m  5.51 TFLOPS[0m
+23:35:30 QUEUE_DONE qsa
+23:35:30 telemetría parada, power-profile-auto arrancado

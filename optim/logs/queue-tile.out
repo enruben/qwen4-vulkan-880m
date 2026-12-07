@@ -1,0 +1,52 @@
+00:51:10 build
+[ 98%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+00:51:11 corrección FA TILE=4
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=9,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=16,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=8192,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=4096,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=2,nr23=[12,1],kv=32768,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,2],kv=16384,nb=4,n_kv_max=2048): OK
+  6033/6033 tests passed
+  6033/6033 tests passed
+00:55:10 corrección FA TILE=8
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=9,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=16,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=8192,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=4096,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=2,nr23=[12,1],kv=32768,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,2],kv=16384,nb=4,n_kv_max=2048): OK
+  6033/6033 tests passed
+  6033/6033 tests passed
+00:59:09 FA perf OV=0.8 TILE=1
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=0):                      76 runs - 13230.34 us/run -  68.72 GFLOP/run -   5.19 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=2051):                   54 runs - 19069.09 us/run -  68.72 GFLOP/run -   3.60 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     40 runs - 25570.35 us/run - 137.44 GFLOP/run -   5.37 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  50 runs - 20172.76 us/run - 137.44 GFLOP/run -   6.81 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     21 runs - 49436.57 us/run - 274.88 GFLOP/run -   5.56 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  47 runs - 21291.23 us/run - 274.88 GFLOP/run -  12.91 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=0):                     14 runs - 73440.79 us/run - 412.32 GFLOP/run -   5.61 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  46 runs - 22105.28 us/run - 412.32 GFLOP/run -  18.65 TFLOPS
+00:59:20 FA perf OV=0.8 TILE=4
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=0):                      78 runs - 12855.04 us/run -  68.72 GFLOP/run -   5.35 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=2051):                   80 runs - 12517.19 us/run -  68.72 GFLOP/run -   5.49 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     40 runs - 25466.88 us/run - 137.44 GFLOP/run -   5.40 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  70 runs - 14309.16 us/run - 137.44 GFLOP/run -   9.60 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     20 runs - 50327.80 us/run - 274.88 GFLOP/run -   5.46 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  63 runs - 15995.30 us/run - 274.88 GFLOP/run -  17.18 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=0):                     14 runs - 73217.21 us/run - 412.32 GFLOP/run -   5.63 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  61 runs - 16665.34 us/run - 412.32 GFLOP/run -  24.74 TFLOPS
+00:59:30 FA perf OV=0.8 TILE=8
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=0):                      80 runs - 12641.98 us/run -  68.72 GFLOP/run -   5.44 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=2051):                   54 runs - 19021.80 us/run -  68.72 GFLOP/run -   3.61 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     39 runs - 25869.92 us/run - 137.44 GFLOP/run -   5.31 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  50 runs - 20176.56 us/run - 137.44 GFLOP/run -   6.81 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     20 runs - 51046.60 us/run - 274.88 GFLOP/run -   5.38 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  47 runs - 21293.60 us/run - 274.88 GFLOP/run -  12.91 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=0):                     14 runs - 73538.93 us/run - 412.32 GFLOP/run -   5.61 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  46 runs - 22028.13 us/run - 412.32 GFLOP/run -  18.72 TFLOPS
+00:59:40 QUEUE_DONE tile

@@ -1,0 +1,135 @@
+23:36:20 build
+[ 98%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+23:37:22 corrección FA (con y sin SPARSE_PREFILL)
+  FLASH_ATTN_EXT(kv=8192,nb=64,n_kv_max=2051): OK
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=2051): OK
+  FLASH_ATTN_EXT(kv=4096,nb=17,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,1],kv=4096,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,2],kv=4096,nb=3,n_kv_max=768): OK
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[16,1],kv=4096,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap=
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[16,2],kv=4096,nb=2,mask=1,sinks=0,max_bias=0.000000,logit_softcap=
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,1],kv=4096,nb=1,n_kv_max=2304): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=1,nr23=[8,1],kv=4096,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=4,mask=1,sinks=0,max_bias=8.000000,logit_softcap=0
+  FLASH_ATTN_EXT(hs=128,nh=2,gqa=3,kv=4096,nb=1,n_stream=2,n_bins=33,kv_rows=0,sinks=1,type_KV=f16,logit_softc
+  FLASH_ATTN_EXT(hs=128,nh=2,gqa=3,kv=4096,nb=4,n_stream=2,n_bins=33,kv_rows=0,sinks=1,type_KV=f16,logit_softc
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[16,1],kv=4096,nb=64,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[16,1],kv=4096,nb=64,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=4096,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=8192,nb=64,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=1,nr23=[12,2],kv=8192,nb=67,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap=0
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=64,mask=1,sinks=0,max_bias=0.000000,logit_softcap=
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=8192,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=32768,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=32768,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[1,1],kv=8192,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap=0
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[1,1],kv=8192,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap=0
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=5003,nb=4,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=72,hsv=72,nh=2,nr23=[12,1],kv=32768,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=80,hsv=80,nh=2,nr23=[12,1],kv=16384,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=2,nr23=[12,1],kv=16384,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=2,nr23=[12,1],kv=32768,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=192,hsv=128,nh=2,nr23=[32,1],kv=32768,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[2,1],kv=16384,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[2,1],kv=32768,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=320,hsv=256,nh=1,nr23=[32,1],kv=65536,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=320,hsv=256,nh=1,nr23=[64,1],kv=65536,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[16,1],kv=65536,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[32,1],kv=65536,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=2,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=4,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=9,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=16,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=8192,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=4096,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=2,nr23=[12,1],kv=32768,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,2],kv=16384,nb=4,n_kv_max=2048): OK
+  6033/6033 tests passed
+  FLASH_ATTN_EXT(kv=8192,nb=64,n_kv_max=2051): OK
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=2051): OK
+  FLASH_ATTN_EXT(kv=4096,nb=17,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,1],kv=4096,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,2],kv=4096,nb=3,n_kv_max=768): OK
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[16,1],kv=4096,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap=
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[16,2],kv=4096,nb=2,mask=1,sinks=0,max_bias=0.000000,logit_softcap=
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,1],kv=4096,nb=1,n_kv_max=2304): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=1,nr23=[8,1],kv=4096,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=4,mask=1,sinks=0,max_bias=8.000000,logit_softcap=0
+  FLASH_ATTN_EXT(hs=128,nh=2,gqa=3,kv=4096,nb=1,n_stream=2,n_bins=33,kv_rows=0,sinks=1,type_KV=f16,logit_softc
+  FLASH_ATTN_EXT(hs=128,nh=2,gqa=3,kv=4096,nb=4,n_stream=2,n_bins=33,kv_rows=0,sinks=1,type_KV=f16,logit_softc
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[16,1],kv=4096,nb=64,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[16,1],kv=4096,nb=64,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=64,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=4096,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=8192,nb=64,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=1,nr23=[12,2],kv=8192,nb=67,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap=0
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=4096,nb=64,mask=1,sinks=0,max_bias=0.000000,logit_softcap=
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=8192,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=32768,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=32768,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[1,1],kv=8192,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap=0
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[1,1],kv=8192,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap=0
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=1,nr23=[8,1],kv=5003,nb=4,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=72,hsv=72,nh=2,nr23=[12,1],kv=32768,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=80,hsv=80,nh=2,nr23=[12,1],kv=16384,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=2,nr23=[12,1],kv=16384,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=2,nr23=[12,1],kv=32768,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=192,hsv=128,nh=2,nr23=[32,1],kv=32768,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[2,1],kv=16384,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[2,1],kv=32768,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=320,hsv=256,nh=1,nr23=[32,1],kv=65536,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=320,hsv=256,nh=1,nr23=[64,1],kv=65536,nb=1,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=512,hsv=512,nh=1,nr23=[16,1],kv=65536,nb=1,n_kv_max=512): OK
+  FLASH_ATTN_EXT(hsk=576,hsv=512,nh=1,nr23=[32,1],kv=65536,nb=1,mask=1,sinks=0,max_bias=0.000000,logit_softcap
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=2,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=4,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=9,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=16384,nb=16,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=8192,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,1],kv=4096,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=128,hsv=128,nh=2,nr23=[12,1],kv=32768,nb=8,n_kv_max=2048): OK
+  FLASH_ATTN_EXT(hsk=256,hsv=256,nh=2,nr23=[12,2],kv=16384,nb=4,n_kv_max=2048): OK
+  6033/6033 tests passed
+23:45:21 FA perf OV=0 SPARSE_PREFILL=0
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     40 runs - 25610.55 us/run - 137.44 GFLOP/run -   5.37 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  35 runs - 28801.09 us/run - 137.44 GFLOP/run -   4.77 TFLOPS
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=0):                     16 runs - 62578.31 us/run - 350.04 GFLOP/run -   5.59 TFLOPS
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=2051):                  16 runs - 62738.81 us/run - 350.04 GFLOP/run -   5.58 TFLOPS
+23:45:32 FA perf OV=0 SPARSE_PREFILL=1
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     39 runs - 26068.82 us/run - 137.44 GFLOP/run -   5.27 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  44 runs - 23005.32 us/run - 137.44 GFLOP/run -   5.97 TFLOPS
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=0):                     17 runs - 62207.47 us/run - 350.04 GFLOP/run -   5.63 TFLOPS
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=2051):                  36 runs - 28274.56 us/run - 350.04 GFLOP/run -  12.38 TFLOPS
+23:45:42 FA perf OV=0.8 SPARSE_PREFILL=0
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     39 runs - 25965.08 us/run - 137.44 GFLOP/run -   5.29 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  37 runs - 27214.38 us/run - 137.44 GFLOP/run -   5.05 TFLOPS
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=0):                     16 runs - 62904.31 us/run - 350.04 GFLOP/run -   5.56 TFLOPS
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=2051):                  17 runs - 58953.24 us/run - 350.04 GFLOP/run -   5.94 TFLOPS
+23:45:52 FA perf OV=0.8 SPARSE_PREFILL=1
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     40 runs - 25609.12 us/run - 137.44 GFLOP/run -   5.37 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  50 runs - 20094.84 us/run - 137.44 GFLOP/run -   6.84 TFLOPS
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=0):                     16 runs - 62553.25 us/run - 350.04 GFLOP/run -   5.60 TFLOPS
+  FLASH_ATTN_EXT(kv=41728,nb=512,n_kv_max=2051):                  47 runs - 21557.49 us/run - 350.04 GFLOP/run -  16.24 TFLOPS
+23:46:03 QSA_UNION código 41K
+./queue-qsa2.sh: línea 32: 2262953 Abortado                   (`core' generado) QSA_UNION=1 $B/llama-eval-callback -m $M -ot per_layer_token_embd=CPU -c 49152 -b 512 -ub 512 -ngl 999 -fa on -f $P > logs/qsa-union.log 2>&1
+0.11.268.053 I number of input tokens = 38382
+/home/rub/Documentos/qwen4/llama.cpp/common/common.cpp:2306: get_sub_batch: failed to add token 2073 at index 512 (error -1, n = 38382)
+23:46:16 QUEUE_DONE qsa2
+23:46:16 telemetría parada, power-profile-auto arrancado

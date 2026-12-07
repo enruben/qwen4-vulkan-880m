@@ -1,0 +1,34 @@
+02:43:53 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+02:45:29 corrección LIGHTNING_INDEXER
+  LIGHTNING_INDEXER(nh=4,kv=1088,cells=4352,nb=1,type_K=f16): OK
+  LIGHTNING_INDEXER(nh=4,kv=1088,cells=4352,nb=3,type_K=f16): OK
+  LIGHTNING_INDEXER(nh=4,kv=1088,cells=4352,nb=8,type_K=f16): OK
+  LIGHTNING_INDEXER(nh=4,kv=1088,cells=4352,nb=512,type_K=f16): OK
+  LIGHTNING_INDEXER(nh=4,kv=333,cells=4352,nb=3,type_K=f32): OK
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=1088,nb=1,ns=1,nm=1,type_K=f16): OK
+  LIGHTNING_INDEXER(hsk=128,nh=8,kv=333,nb=1,ns=1,nm=1,type_K=f32): OK
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=1088,nb=2,ns=1,nm=1,type_K=f16): OK
+  LIGHTNING_INDEXER(hsk=128,nh=8,kv=333,nb=2,ns=1,nm=1,type_K=f32): OK
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=1088,nb=3,ns=1,nm=1,type_K=f16): OK
+  LIGHTNING_INDEXER(hsk=128,nh=8,kv=333,nb=3,ns=1,nm=1,type_K=f32): OK
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=1088,nb=4,ns=1,nm=1,type_K=f16): OK
+  LIGHTNING_INDEXER(hsk=128,nh=8,kv=333,nb=4,ns=1,nm=1,type_K=f32): OK
+  277/277 tests passed
+02:45:44 perf indexer LI_VEC_DISABLE=1
+  GET_ROWS(type=f16,n=128,m=16384,r=4096,be1=1,be2=1,v=0,vs0=0,offset_cols=0):                 21792 runs -    53.27 us/run -     
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=4096,nb=3,ns=1,nm=1,type_K=f32):                   15758 runs -    95.30 us/run -  12.69 MFLOP
+  LIGHTNING_INDEXER(nh=4,kv=4096,cells=16384,nb=3,type_K=f16):                 15758 runs -    97.80 us/run -  12.69 MFLOP/run - 1
+  GET_ROWS(type=f16,n=128,m=49152,r=12288,be1=1,be2=1,v=0,vs0=0,offset_cols=0):                 7264 runs -   152.65 us/run -    1
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=12288,nb=3,ns=1,nm=1,type_K=f32):                   5254 runs -   244.78 us/run -  38.08 MFLOP
+  LIGHTNING_INDEXER(nh=4,kv=12288,cells=49152,nb=3,type_K=f16):                 5254 runs -   245.57 us/run -  38.08 MFLOP/run - 1
+02:45:52 perf indexer LI_VEC_DISABLE=0
+  GET_ROWS(type=f16,n=128,m=16384,r=4096,be1=1,be2=1,v=0,vs0=0,offset_cols=0):                 21792 runs -    53.41 us/run -     
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=4096,nb=3,ns=1,nm=1,type_K=f32):                   31516 runs -    34.74 us/run -  12.69 MFLOP
+  LIGHTNING_INDEXER(nh=4,kv=4096,cells=16384,nb=3,type_K=f16):                 31516 runs -    36.31 us/run -  12.69 MFLOP/run - 3
+  GET_ROWS(type=f16,n=128,m=49152,r=12288,be1=1,be2=1,v=0,vs0=0,offset_cols=0):                 7264 runs -   152.34 us/run -    1
+  LIGHTNING_INDEXER(hsk=128,nh=4,kv=12288,nb=3,ns=1,nm=1,type_K=f32):                  13135 runs -    93.35 us/run -  38.08 MFLOP
+  LIGHTNING_INDEXER(nh=4,kv=12288,cells=49152,nb=3,type_K=f16):                10508 runs -    97.27 us/run -  38.08 MFLOP/run - 3
+02:45:59 QUEUE_DONE livec

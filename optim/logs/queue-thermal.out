@@ -1,0 +1,78 @@
+00:36:26 térmico: dd3k, prompt de 52K
+00:38:31 inicio: RAM 58.0 °C tras 125 s
+00:38:49 a corto frío: prompt 43 (+cache 0) pp 83.7 | gen 384 dec 36.90 tok/s acc 0.832 | ms/tok 27.0 | RAM 59.0 -> 61.8 °C
+00:41:19 b largo tras prefill (caliente): prompt 43800 (+cache 13) pp 325.2 | gen 384 dec 25.11 tok/s acc 0.538 | ms/tok 39.7 | RAM 61.8 -> 76.8 °C
+00:41:35 c largo en caché, caliente: prompt 4 (+cache 43809) pp 36.7 | gen 384 dec 25.19 tok/s acc 0.538 | ms/tok 39.6 | RAM 76.8 -> 77.8 °C
+00:43:40 d enfriado: RAM 58.0 °C tras 125 s
+00:43:55 e largo en caché, frío: prompt 4 (+cache 43809) pp 35.7 | gen 384 dec 25.27 tok/s acc 0.538 | ms/tok 39.5 | RAM 58.0 -> 61.5 °C
+00:44:06 f corto frío: prompt 30 (+cache 13) pp 85.1 | gen 384 dec 37.62 tok/s acc 0.842 | ms/tok 26.5 | RAM 61.5 -> 64.0 °C
+00:46:18 g calentar: prefill largo nuevo: prompt 43769 (+cache 13) pp 331.3 | gen 3 dec 22.99 tok/s acc 0.5 | ms/tok 29.0 | RAM 64.0 -> 74.8 °C
+00:46:30 h corto caliente: prompt 30 (+cache 13) pp 89.7 | gen 384 dec 35.88 tok/s acc 0.781 | ms/tok 27.8 | RAM 74.8 -> 75.8 °C
+00:46:30 build (umbral de KV para SPARSE_PREFILL)
+[ 98%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+00:47:33 corrección FA con SPARSE_PREFILL=1
+  6033/6033 tests passed
+00:50:03 FA perf barrido KV OV=0 SPARSE_PREFILL=0
+  FLASH_ATTN_EXT(kv=4608,nb=512,n_kv_max=0):                     135 runs -  7545.17 us/run -  38.65 GFLOP/run -   5.12 TFLOPS
+  FLASH_ATTN_EXT(kv=4608,nb=512,n_kv_max=2051):                  132 runs -  7618.27 us/run -  38.65 GFLOP/run -   5.07 TFLOPS
+  FLASH_ATTN_EXT(kv=6144,nb=512,n_kv_max=0):                     106 runs -  9600.27 us/run -  51.54 GFLOP/run -   5.37 TFLOPS
+  FLASH_ATTN_EXT(kv=6144,nb=512,n_kv_max=2051):                  100 runs - 10033.22 us/run -  51.54 GFLOP/run -   5.14 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=0):                      78 runs - 12913.83 us/run -  68.72 GFLOP/run -   5.32 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=2051):                   74 runs - 13731.69 us/run -  68.72 GFLOP/run -   5.00 TFLOPS
+  FLASH_ATTN_EXT(kv=12288,nb=512,n_kv_max=0):                     53 runs - 18893.74 us/run - 103.08 GFLOP/run -   5.46 TFLOPS
+  FLASH_ATTN_EXT(kv=12288,nb=512,n_kv_max=2051):                  52 runs - 19504.27 us/run - 103.08 GFLOP/run -   5.28 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     39 runs - 25731.46 us/run - 137.44 GFLOP/run -   5.34 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  36 runs - 28056.03 us/run - 137.44 GFLOP/run -   4.90 TFLOPS
+  FLASH_ATTN_EXT(kv=24576,nb=512,n_kv_max=0):                     26 runs - 39162.96 us/run - 206.16 GFLOP/run -   5.26 TFLOPS
+  FLASH_ATTN_EXT(kv=24576,nb=512,n_kv_max=2051):                  27 runs - 38183.00 us/run - 206.16 GFLOP/run -   5.40 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     20 runs - 50055.70 us/run - 274.88 GFLOP/run -   5.49 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  20 runs - 51666.00 us/run - 274.88 GFLOP/run -   5.32 TFLOPS
+00:50:20 FA perf barrido KV OV=0 SPARSE_PREFILL=1
+  FLASH_ATTN_EXT(kv=4608,nb=512,n_kv_max=0):                     135 runs -  7507.11 us/run -  38.65 GFLOP/run -   5.15 TFLOPS
+  FLASH_ATTN_EXT(kv=4608,nb=512,n_kv_max=2051):                   66 runs - 15829.20 us/run -  38.65 GFLOP/run -   2.44 TFLOPS
+  FLASH_ATTN_EXT(kv=6144,nb=512,n_kv_max=0):                     106 runs -  9441.14 us/run -  51.54 GFLOP/run -   5.46 TFLOPS
+  FLASH_ATTN_EXT(kv=6144,nb=512,n_kv_max=2051):                   62 runs - 16602.48 us/run -  51.54 GFLOP/run -   3.10 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=0):                      78 runs - 12920.76 us/run -  68.72 GFLOP/run -   5.32 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=2051):                   58 runs - 17852.86 us/run -  68.72 GFLOP/run -   3.85 TFLOPS
+  FLASH_ATTN_EXT(kv=12288,nb=512,n_kv_max=0):                     53 runs - 19021.83 us/run - 103.08 GFLOP/run -   5.42 TFLOPS
+  FLASH_ATTN_EXT(kv=12288,nb=512,n_kv_max=2051):                  51 runs - 19831.86 us/run - 103.08 GFLOP/run -   5.20 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     39 runs - 25995.21 us/run - 137.44 GFLOP/run -   5.29 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  44 runs - 22782.09 us/run - 137.44 GFLOP/run -   6.03 TFLOPS
+  FLASH_ATTN_EXT(kv=24576,nb=512,n_kv_max=0):                     27 runs - 37801.56 us/run - 206.16 GFLOP/run -   5.45 TFLOPS
+  FLASH_ATTN_EXT(kv=24576,nb=512,n_kv_max=2051):                  39 runs - 25939.15 us/run - 206.16 GFLOP/run -   7.95 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     21 runs - 49845.71 us/run - 274.88 GFLOP/run -   5.51 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  37 runs - 27736.68 us/run - 274.88 GFLOP/run -   9.91 TFLOPS
+00:50:36 FA perf barrido KV OV=0.8 SPARSE_PREFILL=0
+  FLASH_ATTN_EXT(kv=4608,nb=512,n_kv_max=0):                     135 runs -  7489.38 us/run -  38.65 GFLOP/run -   5.16 TFLOPS
+  FLASH_ATTN_EXT(kv=4608,nb=512,n_kv_max=2051):                  135 runs -  7516.85 us/run -  38.65 GFLOP/run -   5.14 TFLOPS
+  FLASH_ATTN_EXT(kv=6144,nb=512,n_kv_max=0):                     100 runs - 10072.45 us/run -  51.54 GFLOP/run -   5.12 TFLOPS
+  FLASH_ATTN_EXT(kv=6144,nb=512,n_kv_max=2051):                  102 runs -  9962.29 us/run -  51.54 GFLOP/run -   5.17 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=0):                      78 runs - 13093.86 us/run -  68.72 GFLOP/run -   5.25 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=2051):                   74 runs - 13682.58 us/run -  68.72 GFLOP/run -   5.02 TFLOPS
+  FLASH_ATTN_EXT(kv=12288,nb=512,n_kv_max=0):                     53 runs - 19076.64 us/run - 103.08 GFLOP/run -   5.40 TFLOPS
+  FLASH_ATTN_EXT(kv=12288,nb=512,n_kv_max=2051):                  51 runs - 19677.43 us/run - 103.08 GFLOP/run -   5.24 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     39 runs - 26080.97 us/run - 137.44 GFLOP/run -   5.27 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  38 runs - 26877.08 us/run - 137.44 GFLOP/run -   5.11 TFLOPS
+  FLASH_ATTN_EXT(kv=24576,nb=512,n_kv_max=0):                     27 runs - 37801.30 us/run - 206.16 GFLOP/run -   5.45 TFLOPS
+  FLASH_ATTN_EXT(kv=24576,nb=512,n_kv_max=2051):                  27 runs - 37742.00 us/run - 206.16 GFLOP/run -   5.46 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     20 runs - 50692.10 us/run - 274.88 GFLOP/run -   5.42 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  21 runs - 48312.33 us/run - 274.88 GFLOP/run -   5.69 TFLOPS
+00:50:53 FA perf barrido KV OV=0.8 SPARSE_PREFILL=1
+  FLASH_ATTN_EXT(kv=4608,nb=512,n_kv_max=0):                     138 runs -  7354.99 us/run -  38.65 GFLOP/run -   5.26 TFLOPS
+  FLASH_ATTN_EXT(kv=4608,nb=512,n_kv_max=2051):                   57 runs - 18215.88 us/run -  38.65 GFLOP/run -   2.12 TFLOPS
+  FLASH_ATTN_EXT(kv=6144,nb=512,n_kv_max=0):                     104 runs -  9624.10 us/run -  51.54 GFLOP/run -   5.36 TFLOPS
+  FLASH_ATTN_EXT(kv=6144,nb=512,n_kv_max=2051):                   54 runs - 18731.65 us/run -  51.54 GFLOP/run -   2.75 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=0):                      76 runs - 13176.74 us/run -  68.72 GFLOP/run -   5.22 TFLOPS
+  FLASH_ATTN_EXT(kv=8192,nb=512,n_kv_max=2051):                   54 runs - 18980.76 us/run -  68.72 GFLOP/run -   3.62 TFLOPS
+  FLASH_ATTN_EXT(kv=12288,nb=512,n_kv_max=0):                     52 runs - 19267.31 us/run - 103.08 GFLOP/run -   5.35 TFLOPS
+  FLASH_ATTN_EXT(kv=12288,nb=512,n_kv_max=2051):                  51 runs - 19756.51 us/run - 103.08 GFLOP/run -   5.22 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     40 runs - 25644.08 us/run - 137.44 GFLOP/run -   5.36 TFLOPS
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  50 runs - 20212.98 us/run - 137.44 GFLOP/run -   6.80 TFLOPS
+  FLASH_ATTN_EXT(kv=24576,nb=512,n_kv_max=0):                     27 runs - 37509.41 us/run - 206.16 GFLOP/run -   5.50 TFLOPS
+  FLASH_ATTN_EXT(kv=24576,nb=512,n_kv_max=2051):                  49 runs - 20799.57 us/run - 206.16 GFLOP/run -   9.91 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     20 runs - 50877.55 us/run - 274.88 GFLOP/run -   5.40 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  48 runs - 21120.69 us/run - 274.88 GFLOP/run -  13.01 TFLOPS
+00:51:10 QUEUE_DONE thermal
+00:51:10 telemetría parada, power-profile-auto arrancado
