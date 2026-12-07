@@ -868,8 +868,22 @@ Pendiente con el usuario (root o decisión):
 1. **RAM a 80 °C → −40 % de velocidad** (estrangulamiento térmico de la DDR5, sección 02:49). `sudo ./fan.sh max` antes de
    sesiones largas (sin probar: necesita root) o base refrigerada. Es la palanca más grande que queda en uso sostenido.
 2. `ttm.pages_limit` (30,8 GiB) limita el ubatch a 2048: subirlo permitiría probar ub4096.
-3. Contenedores parados anoche para liberar RAM: `docker start $(cat optim/logs/stopped-containers-20261207.txt)`.
+3. Contenedores parados anoche: los gestiona el usuario (no rearrancar desde aquí).
 4. Nada commiteado: cambios en llama.cpp (ggml-vulkan.cpp, flash_attn*.comp, lightning_indexer*.comp, ggml.c/h, ggml-cpu ops,
    qwen4exp.cpp, llama-memory-hybrid-idx, test-backend-ops) y en optim/. Para publicar hay que regenerar `patches/`.
 Siguientes palancas: indexer vec con lecturas coalescentes (97 → ~40 µs/capa), FA de prefill con unión de 4 tokens sin el
 block_rows doble de cm1, kernels de matmul de prefill (q8_0 a ~33 % del pico fp16), ops pequeñas de DeltaNet (~4 ms/paso).
+
+### 07-dic 08:30 — el escaneo semanal de ClamAV contamina las fases tras las 03:00
+`clamscan-weekly.timer` arranca `clamscan -ri /home /tmp` cada lunes a las 03:00 (nice 15, un núcleo al 100 %, ~4,5 h,
+766 GB leídos, pico de 31,8 GB de RAM el 30-nov). Esta noche corrió desde las 03:00:23 hasta pasadas las 08:00.
+- **Efecto medido: decode −3 %.** En el reposo de heat.py (logs/queue-heat.out) el decode pasa de 37,8 a 36,6 tok/s a las
+  03:00:47, 24 s después del arranque. El best anterior (dd3k) da tras las 03:00 un 2–3 % menos que antes: prosa 30,4 → 29,5,
+  pp 16K 400 → 391, pp frío 48K 290 → 285.
+- Sin cambio de presión de memoria: memwatch4 da el mismo swap y 14–17 GiB libres antes y después de las 03:00. Causa probable
+  (sin comprobar): CPU y GPU comparten el límite de potencia del APU.
+- Los A/B siguen siendo válidos: rondas intercaladas, las dos ramas con el escaneo. La columna "ahora" del STATUS 07:10 se midió
+  con el escaneo y "ayer" sin él: las mejoras reales son algo mayores. El estrangulamiento a 80 °C (02:53–02:58) es anterior.
+- Método: antes de una cola de los lunes por la noche, comprobar `systemctl is-active clamscan-weekly.service` y pararlo o
+  marcar las fases. El arreglo del servicio (override con exclusiones de pesos, CPUQuota, MemoryMax) lo lleva el usuario fuera
+  del repo.
