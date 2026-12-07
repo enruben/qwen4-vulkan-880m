@@ -1,0 +1,52 @@
+20:42:06 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+20:42:43 corrección FA flip TILE=2
+  6033/6033 tests passed
+ggml_vulkan: sparse FA tile: asked 2, got 2 tokens (flip 1, block_rows 16 x 16)
+ggml_vulkan: sparse FA tile: asked 2, got 2 tokens (path 1, block_rows 16 x 64, flip 0)
+  6033/6033 tests passed
+20:46:40 corrección FA flip TILE=4
+  6033/6033 tests passed
+ggml_vulkan: sparse FA tile: asked 4, got 4 tokens (flip 1, block_rows 32 x 16)
+ggml_vulkan: sparse FA tile: asked 4, got 4 tokens (path 1, block_rows 32 x 64, flip 0)
+  6033/6033 tests passed
+20:50:36 corrección FA flip TILE=8
+  6033/6033 tests passed
+ggml_vulkan: sparse FA tile: asked 8, got 4 tokens (path 1, block_rows 32 x 64, flip 0)
+ggml_vulkan: sparse FA tile: asked 8, got 8 tokens (flip 1, block_rows 64 x 16)
+  6033/6033 tests passed
+20:54:34 FA perf OV=0.8 TILE=2 FLIP=0
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     39 runs - 26198.36 us/run - 137.44 GFLOP/run -   5.25 TFLOPS
+ggml_vulkan: sparse FA tile: asked 2, got 2 tokens (path 1, block_rows 16 x 64, flip 0)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  71 runs - 14253.03 us/run - 137.44 GFLOP/run -   9.64 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     21 runs - 49930.19 us/run - 274.88 GFLOP/run -   5.51 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  63 runs - 15927.84 us/run - 274.88 GFLOP/run -  17.26 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=0):                     14 runs - 73013.36 us/run - 412.32 GFLOP/run -   5.65 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  60 runs - 16677.17 us/run - 412.32 GFLOP/run -  24.72 TFLOPS
+20:54:42 FA perf OV=0.8 TILE=4 FLIP=1
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     39 runs - 25925.92 us/run - 137.44 GFLOP/run -   5.30 TFLOPS
+ggml_vulkan: sparse FA tile: asked 4, got 4 tokens (flip 1, block_rows 32 x 16)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  88 runs - 11465.69 us/run - 137.44 GFLOP/run -  11.99 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     21 runs - 49495.81 us/run - 274.88 GFLOP/run -   5.55 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  76 runs - 13257.14 us/run - 274.88 GFLOP/run -  20.73 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=0):                     14 runs - 74954.29 us/run - 412.32 GFLOP/run -   5.50 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  71 runs - 14149.04 us/run - 412.32 GFLOP/run -  29.14 TFLOPS
+20:54:50 FA perf OV=0.8 TILE=8 FLIP=1
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     40 runs - 25297.70 us/run - 137.44 GFLOP/run -   5.43 TFLOPS
+ggml_vulkan: sparse FA tile: asked 8, got 8 tokens (flip 1, block_rows 64 x 16)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  84 runs - 11949.37 us/run - 137.44 GFLOP/run -  11.50 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     20 runs - 50929.40 us/run - 274.88 GFLOP/run -   5.40 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  73 runs - 13811.25 us/run - 274.88 GFLOP/run -  19.90 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=0):                     14 runs - 73680.57 us/run - 412.32 GFLOP/run -   5.60 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  67 runs - 14989.15 us/run - 412.32 GFLOP/run -  27.51 TFLOPS
+20:54:58 FA perf OV=0.8 TILE=2 FLIP=0
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=0):                     39 runs - 25827.87 us/run - 137.44 GFLOP/run -   5.32 TFLOPS
+ggml_vulkan: sparse FA tile: asked 2, got 2 tokens (path 1, block_rows 16 x 64, flip 0)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  71 runs - 14266.73 us/run - 137.44 GFLOP/run -   9.63 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=0):                     20 runs - 52346.30 us/run - 274.88 GFLOP/run -   5.25 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  63 runs - 15935.68 us/run - 274.88 GFLOP/run -  17.25 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=0):                     14 runs - 75580.50 us/run - 412.32 GFLOP/run -   5.46 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  61 runs - 16608.21 us/run - 412.32 GFLOP/run -  24.83 TFLOPS
+20:55:07 QUEUE_DONE sflip

@@ -995,3 +995,40 @@ Mismo orden de suma que el pipeline por token: sin pérdida. `GGML_VK_DISABLE_MM
   lista no actúa; list-3 y listoff-5 dan el mismo texto alternativo carácter a carácter. La aceptación del draft varía con el
   mismo texto (listoff 0,97 / 0,861). Pendiente: buscar el origen (prefill disperso, indexer, atomics).
 - **ACEPTADO: best = `q4-best-list`.** Commit de motor c51d47e30 (tests TEMP aparte en 196076eb2), parche 0020.
+
+### 07-dic 20:40–21:50 — FA dispersa de prefill con unión de 4 tokens en el shader flip (parche 0021)
+Palanca #3 del techo. La FA dispersa es el 17 % del prefill incremental a 40K y la limita el ancho de banda: el tile de 2
+tokens lee 0,65 unidades de K/V por token, uno de 4 leería 0,42. En cm1, 4 tokens × 8 cabezas = 32 filas con block_rows doble
+derrama registros y era más lento (sección 07-dic 00:50). Cambio: el shader flip (16 filas por subgrupo, K/V en LDS) recoge
+ahora las posiciones seleccionadas (fa_kv_index ya lo hacía en la carga) y acepta filas token × cabeza (GQA_TOK): Q, máscara
+por columna recogida, corte en el primer bloque de relleno, salida y split_k por fila. Un subgrupo por cada 16 filas: T=4 →
+2 subgrupos, T=8 → 4. Sin bias ni ALiBi (el host lo exige).
+- test-backend-ops FLASH_ATTN_EXT 6033/6033 con T=2/4/8 en flip, con y sin QWEN4_FA_OV=0.8.
+- Microbench (FA de un ubatch de 512, hs 256, OV 0,8, ms por capa; control r1/r2):
+
+| KV | T=2 cm1 | T=4 flip | T=8 flip | T=4 flip Bc 32 | T=2 flip |
+|---:|---:|---:|---:|---:|---:|
+| 16K | 14,25 / 14,27 | **11,47** | 11,95 | 21,20 | 22,91 |
+| 32K | 15,93 / 15,94 | **13,26** | 13,81 | 22,79 | 25,14 |
+| 48K | 16,68 / 16,61 | **14,15** | 14,99 | 23,95 | 26,36 |
+
+- T=8 pierde frente a T=4: la unión de 8 tokens cuesta más cálculo del que ahorra en lecturas. Bc 32 (45 KB de LDS, 1 grupo
+  por CU) y T=2 en flip (1 subgrupo por grupo) se quedan sin ondas para tapar la latencia de la recogida. Separar las regiones
+  de LDS de K y V (27 → 23 KB) no cambió nada (11,44 frente a 11,47): revertido.
+- Greedy: IGUAL 4/4 frente a logs/eq-lippoff.json (prompts cortos, no llegan al disperso) y el documento de 16K
+  (eq_long.py) da 2/2 el texto de referencia de logs/eqlong-listoff-1.json, agujas 3/3.
+- A/B en servidor, 2 rondas intercaladas (control = best list, T=2 en cm1):
+
+| | list r1 / r2 | sflip r1 / r2 | cambio |
+|---|---:|---:|---:|
+| pp 16K | 435,3 / 434,4 | 443,0 / 443,9 | +2,0 % |
+| 32K t1 pp frío | 404,9 / 404,0 | 413,6 / 414,1 | +2,3 % |
+| 32K t2 pp incremental / TTFT | 359,2 / 360,5 · 9,57 / 9,54 s | 369,3 / 368,9 · 9,31 / 9,32 s | **+2,6 % / −2,6 %** |
+| 48K t1 pp frío | 396,6 / 396,0 | 405,5 / 406,0 | +2,4 % |
+| 48K t2 pp incremental / TTFT | 352,3 / 351,3 · 9,76 / 9,80 s | 359,4 / 357,4 · 9,57 / 9,63 s | +1,9 % / −1,9 % |
+| dec_short | 30,33 / 30,33 | 30,31 / 30,39 | igual |
+
+- Las dos rondas de sflip ganan a los dos controles en todas las fases de prefill. El decode no cambia (la ruta es solo N > 8).
+  La ganancia (+2–3 %) es la esperada: 17 % de FA × 15–17 % más rápida.
+- **ACEPTADO: best = `q4-best-sflip`.** Flip por defecto en la unión de tile (`GGML_VK_FA_SPARSE_FLIP_DISABLE=1` lo quita);
+  serve.sh pasa a `GGML_VK_FA_SPARSE_TILE=4`.

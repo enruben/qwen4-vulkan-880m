@@ -1,9 +1,9 @@
 {
- "name": "q4-best-list",
- "launcher": "optim/serve-qwen4.sh + configs/q4-best-list.json (-b 2048 -ub 2048, --spec-draft-n-max 3)",
- "engine": "llama.cpp a274a39 + patches-qwen4-cmtp.diff (fuse9 d00febd + LLAMA_MTP_HNORM_GLOBAL, LLAMA_SPEC_P_MIN_FROM, shard.override_tensors en el cargador; sin commit), Vulkan Release (../llama.cpp/build) + conmutadores GGML_VK_MMV_* y GGML_VK_MMV_ID_DEDUP_N3_MIN_K (ggml-vulkan.cpp, sin commit) + prefill disperso con unión por tile (GGML_VK_FA_SPARSE_PREFILL=8192, GGML_VK_FA_SPARSE_TILE=2; ggml-vulkan.cpp, flash_attn*.comp, sin commit) + indexer QSA por filas (ggml_lightning_indexer_rows, LLAMA_QSA_INDEXER_ROWS=1) + lightning_indexer_vec.comp (por defecto) + lightning_indexer_pp.comp (indexer de prefill con la clave en registros; por defecto, GGML_VK_LI_PP_DISABLE=1 lo quita; sin commit) + listas de expertos para MUL_MAT_ID de 2-4 tokens (mmv_id_compact.comp + dispatch indirecta; por defecto, GGML_VK_DISABLE_MMV_ID_LIST=1 lo quita; commit c51d47e30, parche 0020)",
+ "name": "q4-best-sflip",
+ "launcher": "optim/serve-qwen4.sh + configs/q4-best-sflip.json (-b 2048 -ub 2048, --spec-draft-n-max 3)",
+ "engine": "llama.cpp a274a39 + patches-qwen4-cmtp.diff (fuse9 d00febd + LLAMA_MTP_HNORM_GLOBAL, LLAMA_SPEC_P_MIN_FROM, shard.override_tensors en el cargador; sin commit), Vulkan Release (../llama.cpp/build) + conmutadores GGML_VK_MMV_* y GGML_VK_MMV_ID_DEDUP_N3_MIN_K (ggml-vulkan.cpp, sin commit) + prefill disperso con unión por tile (GGML_VK_FA_SPARSE_PREFILL=8192, GGML_VK_FA_SPARSE_TILE=2; ggml-vulkan.cpp, flash_attn*.comp, sin commit) + indexer QSA por filas (ggml_lightning_indexer_rows, LLAMA_QSA_INDEXER_ROWS=1) + lightning_indexer_vec.comp (por defecto) + lightning_indexer_pp.comp (indexer de prefill con la clave en registros; por defecto, GGML_VK_LI_PP_DISABLE=1 lo quita; sin commit) + listas de expertos para MUL_MAT_ID de 2-4 tokens (mmv_id_compact.comp + dispatch indirecta; por defecto, GGML_VK_DISABLE_MMV_ID_LIST=1 lo quita; commit c51d47e30, parche 0020) + FA dispersa de prefill con unión de 4 tokens en el shader flip (GGML_VK_FA_SPARSE_TILE=4; parche 0021)",
  "weights": "unsloth/Qwen4-35B-A3B-GGUF@85a51187d937d87d799be9a10fa30732ee31432c UD-Q4_K_XL + d2t/d2t-64k.gguf + cabeza MTP CodeMTP (beanscrack/Qwen4-35B-A3B-NVFP4-CodeMTP, GGUF BF16 sha aedab74c…) injertada con codemtp_shard.py en Q8_0 (~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf)",
- "env": "LLAMA_MTP_HNORM_GLOBAL=1 LLAMA_SPEC_P_MIN_FROM=1 GGML_VK_MMV_ID_DEDUP_N3_MIN_K=1024",
+ "env": "LLAMA_MTP_HNORM_GLOBAL=1 LLAMA_SPEC_P_MIN_FROM=1 GGML_VK_MMV_ID_DEDUP_N3_MIN_K=1024 GGML_VK_FA_SPARSE_PREFILL=8192 GGML_VK_FA_SPARSE_TILE=4 LLAMA_QSA_INDEXER_ROWS=1",
  "args": "-c 65536 -ngl 999 -np 1 -fa on --jinja -ot per_layer_token_embd=CPU --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.35 --shard optim/d2t/d2t-64k.gguf,<qwen4-drafts>/codemtp-blk40-q8.gguf --lazy-mode on",
  "measured_2026-12-06": {
   "dec_short": [
@@ -116,5 +116,35 @@
    434.5
   ],
   "needles": "3/3"
+ },
+ "measured_2026-12-07_sflip": {
+  "agent_32768_t2_pp": [
+   369.3,
+   368.9
+  ],
+  "control_agent_32768_t2_pp": [
+   359.2,
+   360.5
+  ],
+  "agent_49152_t2_pp": [
+   359.4,
+   357.4
+  ],
+  "control_agent_49152_t2_pp": [
+   352.3,
+   351.3
+  ],
+  "pp_16384": [
+   443.0,
+   443.9
+  ],
+  "control_pp_16384": [
+   435.3,
+   434.4
+  ],
+  "dec_short": [
+   30.31,
+   30.39
+  ]
  }
 }

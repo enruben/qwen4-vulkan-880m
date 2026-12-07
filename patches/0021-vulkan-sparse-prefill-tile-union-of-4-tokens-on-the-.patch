@@ -1,0 +1,209 @@
+From b3167a35d01fc2b27c6580cf50ea805605447d70 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <ruben@ondaloop.com>
+Date: Mon, 7 Dec 2026 21:53:33 +0100
+Subject: [PATCH 21/21] vulkan : sparse prefill tile union of 4 tokens on the flip
+ shader
+
+The flip coopmat1 shader (16 rows per subgroup, K/V staged in LDS) now runs
+the sparse prefill tile union: the K/V loads gather the selected positions,
+rows are token x head (GQA_TOK), the mask is read at the gathered column,
+the loop stops at the first padded block, and the output and split_k stores
+use the row's token and head. With 4 tokens x 8 heads the non-flip shader
+needs 32 rows and spills registers; the flip shader runs them on 2
+subgroups. The union of 4 tokens reads 0.42 instead of 0.65 K/V rows per
+token. GGML_VK_FA_SPARSE_FLIP_DISABLE=1 keeps the non-flip shader.
+
+Radeon 880M, Qwen4-35B-A3B, hs 256, GQA 8, ubatch 512: FA 14.3 -> 11.5 ms
+per layer at 16K, 16.7 -> 14.2 ms at 48K (8 tokens: 12.0 / 15.0 ms). Server
+bench, 2 rounds: prefill +2.0 % at 16K, +2.3 % cold at 32K and 48K,
+incremental +2.6 % at 32K (time to first token -2.6 %), decode unchanged.
+Greedy output identical, also on a 16K needles document.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          | 35 +++++++++++--
+ .../vulkan-shaders/flash_attn_cm1_flip.comp   | 49 +++++++++++++------
+ 2 files changed, 67 insertions(+), 17 deletions(-)
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index e24459494..a8619165f 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -9929,7 +9929,33 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+     // selected KV positions once (compacted per tile, capacity T * n_kv_max) and each row keeps its own mask
+     static const uint32_t sparse_tile_env = getenv("GGML_VK_FA_SPARSE_TILE") ? (uint32_t) atoi(getenv("GGML_VK_FA_SPARSE_TILE")) : 0;
+     uint32_t sparse_tile = 1;
+-    if (use_sparse && sparse_hint && sparse_tile_env > 1 && neq1 > 8) {
++    // The tile union runs on the flip shader when it fits (16 rows per subgroup, K/V staged in LDS): with 32 rows the
++    // non-flip shader spills registers. GGML_VK_FA_SPARSE_FLIP_DISABLE=1 keeps the non-flip shader.
++    static const bool sparse_flip_env = getenv("GGML_VK_FA_SPARSE_FLIP_DISABLE") == nullptr;
++    bool sparse_flip = false;
++    if (use_sparse && sparse_hint && sparse_flip_env && sparse_tile_env > 1 && neq1 > 8 && bias_bins == 0 && max_bias == 0.0f &&
++        (sparse_tile_env * gqa_ratio) % 16 == 0 && sparse_tile_env * gqa_ratio <= 64) {
++        vk_fa_tuning_params tf = get_fa_tuning_params(ctx->device, HSK, HSV, 64, KV, k_type_eff, v_type_eff, f32acc, qk_ratio, use_kv_rows, true);
++        if (tf.path == FA_COOPMAT1 && tf.flip && !tf.flip_direct) {
++            tf.block_rows = sparse_tile_env * gqa_ratio;
++            tf.row_split = tf.block_rows / 16;
++            tf.workgroup_size = tf.row_split * tf.subgroup_size;
++            if (ggml_vk_flash_attn_coopmat_shmem_support(ctx->device, tf, HSK, HSV, f32acc, k_type_eff, v_type_eff)) {
++                tuning_params = tf;
++                sparse_tile = gqa_tok = sparse_tile_env;
++                N = gqa_tok * gqa_ratio;
++                workgroups_x = (uint32_t)CEIL_DIV(neq1, gqa_tok);
++                sparse_flip = true;
++            }
++        }
++        static bool told_flip = false;
++        if (!told_flip) {
++            told_flip = true;
++            GGML_LOG_INFO("ggml_vulkan: sparse FA tile: asked %u, got %u tokens (flip %d, block_rows %u x %u)\n",
++                          sparse_tile_env, sparse_tile, (int) sparse_flip, tuning_params.block_rows, tuning_params.block_cols);
++        }
++    }
++    if (use_sparse && sparse_hint && sparse_tile_env > 1 && neq1 > 8 && !sparse_flip) {
+         // no flip (it does not gather); coopmat1 doubles block_rows to 32 only from 64 rows, so ask for >= 64
+         const vk_fa_tuning_params tp_max = get_fa_tuning_params(ctx->device, HSK, HSV, std::max(64u, sparse_tile_env * gqa_ratio), KV, k_type_eff, v_type_eff, f32acc, qk_ratio, use_kv_rows, false);
+         const uint32_t t = std::min(sparse_tile_env, tp_max.block_rows / gqa_ratio);
+@@ -9944,7 +9970,7 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+         static bool told = false;
+         if (!told) {
+             told = true;
+-            GGML_LOG_INFO("ggml_vulkan: sparse FA tile: asked %u, got %u tokens (path %d, block_rows %u x %u)\n",
++            GGML_LOG_INFO("ggml_vulkan: sparse FA tile: asked %u, got %u tokens (path %d, block_rows %u x %u, flip 0)\n",
+                           sparse_tile_env, sparse_tile, (int) tuning_params.path, tuning_params.block_rows, tuning_params.block_cols);
+         }
+     }
+@@ -9996,7 +10022,10 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+         // flipped coopmat1 path reads K/V rows with 16-byte loads
+         const bool kv_16b = use_dequant_kv ||
+             (((uintptr_t)k->data | (uintptr_t)v->data | nbk2_eff | nbk3_eff | nbv2_eff | nbv3_eff) % 16) == 0;
+-        if (!aligned || use_sparse || (use_kv_rows && tuning_params.flip_direct) || gqa_ratio != 1 || !kv_16b) {
++        if (sparse_flip && (!aligned || !kv_16b)) {
++            GGML_ABORT("GGML_VK_FA_SPARSE_FLIP: unaligned K/V");
++        }
++        if (!sparse_flip && (!aligned || use_sparse || (use_kv_rows && tuning_params.flip_direct) || gqa_ratio != 1 || !kv_16b)) {
+             tuning_params = get_fa_tuning_params(ctx->device, HSK, HSV, N, KV, k_type_eff, v_type_eff, f32acc, qk_ratio, use_kv_rows, false);
+             alignment = tuning_params.block_cols;
+             aligned = fa_aligned(tuning_params);
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
+index e93f203bd..809d8a927 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
+@@ -30,7 +30,7 @@ const uint32_t D_pad = HSK_pad > HSV_pad ? HSK_pad : HSV_pad;
+ 
+ // Flipped coopmat1 FA: each subgroup owns 16 Q rows and the full head dim. K/V tiles are either
+ // staged once per workgroup in LDS or, with FLIP_DIRECT, loaded by each subgroup from global memory.
+-// Requires gqa_ratio == 1, aligned KV, f16/bf16 K/V, HSK/HSV multiples of 16, Br == row_split * 16.
++// Requires gqa_ratio == 1 (or GQA_TOK > 1 with sparse KV), aligned KV, f16/bf16 K/V, HSK/HSV multiples of 16, Br == row_split * 16.
+ 
+ const uint32_t FL_LPR = SubGroupSize / 16;
+ const uint32_t FL_CPL = Bc / FL_LPR;
+@@ -125,6 +125,10 @@ uint32_t fl_next_tile(uint32_t j) {
+     while (j < end_j && fl_mask_bits(j) == MASK_OPT_ALL_NEG_INF) {
+         ++j;
+     }
++    // sparse tile union: the compacted list ends with -1 padding, so stop at the first padded block
++    if (USE_SPARSE && GQA_TOK > 1 && j < end_j && data_kv_indices[kv_indices_base + j * Bc] < 0) {
++        j = end_j;
++    }
+     return j;
+ }
+ 
+@@ -230,6 +234,11 @@ void main() {
+     const uint32_t lc = lane % FL_LPR;
+     const uint32_t row0 = i * Br + sg * 16;
+     const uint32_t myrow = row0 + lr;
++    // GQA_TOK > 1: tile row = token x head (row_tok / row_head), else rows are tokens of head iq2
++    const uint32_t frow = sg * 16 + lr;
++    const uint32_t mytok = GQA_TOK > 1 ? row_tok(frow) : myrow;
++    const uint32_t myhead = GQA_TOK > 1 ? row_head(frow) : iq2;
++    const bool myrow_ok = GQA_TOK > 1 ? row_valid(frow) : myrow < N;
+ 
+     const uint32_t ss_base = sg * 16 * fl_sstride;
+     const uint32_t a_base = sg * 16 * fl_astride;
+@@ -247,7 +256,12 @@ void main() {
+             const uint32_t d = dbase * 4 + dv;
+             if (r < 16) {
+                 FLOAT_TYPEV4 val = FLOAT_TYPEV4(0);
+-                if (d < HSK / 4 && row0 + r < N) {
++                if (GQA_TOK > 1) {
++                    const uint32_t qr = sg * 16 + r;
++                    if (d < HSK / 4 && row_valid(qr)) {
++                        val = FLOAT_TYPEV4(data_qv4[(row_tok(qr) * p.nb01 + (row_head(qr) * p.nb02 + iq3 * p.nb03) / 4) / 4 + d] * p.scale);
++                    }
++                } else if (d < HSK / 4 && row0 + r < N) {
+                     val = FLOAT_TYPEV4(data_qv4[q_offset / 4 + (row0 + r) * p.nb01 / 4 + d] * p.scale);
+                 }
+                 fl_store_a(a_base + r * fl_astride, dv, val);
+@@ -272,7 +286,7 @@ void main() {
+ 
+     float slope_v = 1.0;
+     if (p.max_bias > 0.0f) {
+-        slope_v = float(perElemOpComputeSlope(0, 0, ACC_TYPE(0), iq2));
++        slope_v = float(perElemOpComputeSlope(GQA_TOK > 1 ? frow : 0, 0, ACC_TYPE(0), iq2));
+     }
+ 
+     const uint32_t k_offset = (ik2 * p.nb12 + ik3 * p.nb13) / FaBlockBytesK;
+@@ -363,9 +377,16 @@ void main() {
+             }
+         }
+ 
+-        if (MASK_ENABLE && (mask_bits != MASK_OPT_ALL_ZERO || USE_BIAS) && myrow < p.nem1) {
+-            const uint32_t moff = m_offset + myrow * KV + j * Bc + lc * FL_CPL;
+-            if (!USE_BIAS || mask_bits != MASK_OPT_ALL_ZERO) {
++        if (MASK_ENABLE && (mask_bits != MASK_OPT_ALL_ZERO || USE_BIAS) && mytok < p.nem1) {
++            const uint32_t moff = m_offset + mytok * KV + j * Bc + lc * FL_CPL;
++            if (USE_SPARSE) {
++                // the mask column is the gathered KV position; inactive slots are masked out
++                [[unroll]] for (uint32_t k = 0; k < FL_CPL; ++k) {
++                    uint32_t mcol;
++                    const bool act = fa_mask_index(j * Bc + lc * FL_CPL + k, mcol);
++                    bv[k] += act ? float(data_m[m_offset + mytok * KV + mcol]) : float(NEG_FLT16_MAX);
++                }
++            } else if (!USE_BIAS || mask_bits != MASK_OPT_ALL_ZERO) {
+                 [[unroll]] for (uint32_t k = 0; k < FL_CPL; ++k) {
+                     bv[k] += float(data_m[moff + k]);
+                 }
+@@ -429,15 +450,15 @@ void main() {
+     float oscale = 1.0;
+     uint32_t o_row_offset;
+     if (p.k_num > 1) {
+-        o_row_offset = HSV * p.ne1 * (split_k_index + p.k_num * (myrow + p.ne2 * iq3)) / 4 + iq2 * HSV / 4;
+-        if (myrow < N && lc == 0) {
+-            const uint32_t lm_offset = HSV * p.ne1 * p.k_num * p.ne2 * p.ne3 + p.ne1 * 2 * (split_k_index + p.k_num * (myrow + p.ne2 * iq3));
+-            data_o[lm_offset + iq2] = D_TYPE(L);
+-            data_o[lm_offset + p.ne1 + iq2] = D_TYPE(M);
++        o_row_offset = HSV * p.ne1 * (split_k_index + p.k_num * (mytok + p.ne2 * iq3)) / 4 + myhead * HSV / 4;
++        if (myrow_ok && lc == 0) {
++            const uint32_t lm_offset = HSV * p.ne1 * p.k_num * p.ne2 * p.ne3 + p.ne1 * 2 * (split_k_index + p.k_num * (mytok + p.ne2 * iq3));
++            data_o[lm_offset + myhead] = D_TYPE(L);
++            data_o[lm_offset + p.ne1 + myhead] = D_TYPE(M);
+         }
+     } else {
+         if ((p.mask_n_head_log2 & SINK_ENABLE_BIT) != 0) {
+-            const float sink = float(perElemOpGetSink(0, 0u, ACC_TYPE(0), iq2));
++            const float sink = float(perElemOpGetSink(GQA_TOK > 1 ? frow : 0, 0u, ACC_TYPE(0), iq2));
+             float ms = 1.0f;
+             float vs = 1.0f;
+             if (sink > M) {
+@@ -449,7 +470,7 @@ void main() {
+             oscale = ms;
+         }
+         oscale *= (L == 0.0) ? 0.0 : (1.0 / L);
+-        o_row_offset = (iq3 * p.ne2 * p.ne1 * HSV + iq2 * HSV + myrow * p.ne1 * HSV) / 4;
++        o_row_offset = (iq3 * p.ne2 * p.ne1 * HSV + myhead * HSV + mytok * p.ne1 * HSV) / 4;
+     }
+ 
+     [[unroll]] for (uint32_t t = 0; t < HSV_pad / 16; ++t) {
+@@ -459,7 +480,7 @@ void main() {
+         [[unroll]] for (uint32_t v = 0; v < FL_OCPL / 4; ++v) {
+             const uint32_t d4 = t * 4 + lc * (FL_OCPL / 4) + v;
+             const vec4 o = vec4(sshf[ss_base + lr * fl_sstride + lc * (FL_OCPL / 4) + v]) * oscale;
+-            if (myrow < N && d4 < HSV / 4) {
++            if (myrow_ok && d4 < HSV / 4) {
+                 data_ov4[o_row_offset + d4] = D_TYPEV4(o);
+             }
+         }
+-- 
+2.56.1
+

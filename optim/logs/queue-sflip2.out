@@ -1,0 +1,39 @@
+20:55:23 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+20:55:57 corrección T=4 Bc=32
+  6033/6033 tests passed
+ggml_vulkan: sparse FA tile: asked 4, got 4 tokens (flip 1, block_rows 32 x 32)
+ggml_vulkan: sparse FA tile: asked 4, got 4 tokens (path 1, block_rows 32 x 64, flip 0)
+20:57:54 FA perf OV=0.8 TILE=2 FLIP=0 BC=0
+ggml_vulkan: sparse FA tile: asked 2, got 2 tokens (path 1, block_rows 16 x 64, flip 0)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  70 runs - 14293.69 us/run - 137.44 GFLOP/run -   9.62 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  63 runs - 15903.97 us/run - 274.88 GFLOP/run -  17.28 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  61 runs - 16648.05 us/run - 412.32 GFLOP/run -  24.77 TFLOPS
+20:58:03 FA perf OV=0.8 TILE=4 FLIP=1 BC=16
+ggml_vulkan: sparse FA tile: asked 4, got 4 tokens (flip 1, block_rows 32 x 16)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  87 runs - 11509.23 us/run - 137.44 GFLOP/run -  11.94 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  76 runs - 13265.68 us/run - 274.88 GFLOP/run -  20.72 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  71 runs - 14183.38 us/run - 412.32 GFLOP/run -  29.07 TFLOPS
+20:58:11 FA perf OV=0.8 TILE=4 FLIP=1 BC=32
+ggml_vulkan: sparse FA tile: asked 4, got 4 tokens (flip 1, block_rows 32 x 32)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  48 runs - 21201.75 us/run - 137.44 GFLOP/run -   6.48 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  44 runs - 22791.75 us/run - 274.88 GFLOP/run -  12.06 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  42 runs - 23954.26 us/run - 412.32 GFLOP/run -  17.21 TFLOPS
+20:58:19 FA perf OV=0.8 TILE=2 FLIP=1 BC=16
+ggml_vulkan: sparse FA tile: asked 2, got 2 tokens (flip 1, block_rows 16 x 16)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  44 runs - 22912.66 us/run - 137.44 GFLOP/run -   6.00 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  40 runs - 25144.38 us/run - 274.88 GFLOP/run -  10.93 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  38 runs - 26360.89 us/run - 412.32 GFLOP/run -  15.64 TFLOPS
+20:58:28 FA perf OV=0.8 TILE=2 FLIP=1 BC=32
+ggml_vulkan: sparse FA tile: asked 2, got 2 tokens (flip 1, block_rows 16 x 32)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  23 runs - 43588.70 us/run - 137.44 GFLOP/run -   3.15 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  23 runs - 45344.74 us/run - 274.88 GFLOP/run -   6.06 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  22 runs - 46376.82 us/run - 412.32 GFLOP/run -   8.89 TFLOPS
+20:58:36 FA perf OV=0.8 TILE=2 FLIP=0 BC=0
+ggml_vulkan: sparse FA tile: asked 2, got 2 tokens (path 1, block_rows 16 x 64, flip 0)
+  FLASH_ATTN_EXT(kv=16384,nb=512,n_kv_max=2051):                  70 runs - 14322.91 us/run - 137.44 GFLOP/run -   9.60 TFLOPS
+  FLASH_ATTN_EXT(kv=32768,nb=512,n_kv_max=2051):                  63 runs - 15946.70 us/run - 274.88 GFLOP/run -  17.24 TFLOPS
+  FLASH_ATTN_EXT(kv=49152,nb=512,n_kv_max=2051):                  60 runs - 16670.10 us/run - 412.32 GFLOP/run -  24.73 TFLOPS
+20:58:44 QUEUE_DONE sflip2

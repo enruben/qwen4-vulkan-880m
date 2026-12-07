@@ -31,9 +31,9 @@ export GGML_VK_MMV_ID_DEDUP_N3_MIN_K="${GGML_VK_MMV_ID_DEDUP_N3_MIN_K:-1024}"
 # 4 GiB Vulkan sub-allocation blocks: the 64K compute buffer fits in large chunks.
 export GGML_VK_SUBALLOCATION_BLOCK_SIZE="${GGML_VK_SUBALLOCATION_BLOCK_SIZE:-4294967296}"
 # Prefill: attention reads only the KV positions the indexer selected once the context passes 8K (patch 0018),
-# two tokens share one gather; the indexer scores the pooled keys in place (patch 0017).
+# four tokens share one gather on the flip shader (patch 0021); the indexer scores the pooled keys in place (patch 0017).
 export GGML_VK_FA_SPARSE_PREFILL="${GGML_VK_FA_SPARSE_PREFILL:-8192}"
-export GGML_VK_FA_SPARSE_TILE="${GGML_VK_FA_SPARSE_TILE:-2}"
+export GGML_VK_FA_SPARSE_TILE="${GGML_VK_FA_SPARSE_TILE:-4}"
 export LLAMA_QSA_INDEXER_ROWS="${LLAMA_QSA_INDEXER_ROWS:-1}"
 # 2048-token batches: fewer passes over the experts, +17 % prefill at 32-48K, +1.45 GiB. UBATCH=512 saves the memory.
 UB="${UBATCH:-2048}"
