@@ -1,0 +1,101 @@
+23:01:47 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+23:01:48 tile 128,64,64,32,32
+qwen4 mmq L tile: bs 128 bm 64 bn 64 wm 32 wn 32
+qwen4 mmq L tile: bs 128 bm 64 bn 64 wm 32 wn 32
+qwen4 mmq L tile: bs 128 bm 64 bn 64 wm 32 wn 32
+  7/7 tests passed
+  m=12288,n=2048,k=2048):                 68 runs - 14855.72 us/run - 103.08 GFLOP/run -   6.94 TFLOPS
+  m=2048,n=2048,k=4096):                 201 runs -  4994.34 us/run -  34.36 GFLOP/run -   6.88 TFLOPS
+  m=8192,n=2048,k=2048):                 102 runs -  9934.93 us/run -  68.72 GFLOP/run -   6.92 TFLOPS
+  m=8192,n=2048,k=256):                  552 runs -  1839.44 us/run -   8.59 GFLOP/run -   4.67 TFLOPS
+  m=260,n=2048,k=8192):                  672 runs -  1495.76 us/run -   8.72 GFLOP/run -   5.83 TFLOPS
+  m=512,n=2048,k=2048):                 1728 runs -   582.89 us/run -   4.29 GFLOP/run -   7.37 TFLOPS
+  m=2048,n=2048,k=512):                 1632 runs -   617.63 us/run -   4.29 GFLOP/run -   6.95 TFLOPS
+23:01:58 tile 64,32,64,32,32
+qwen4 mmq L tile: bs 64 bm 32 bn 64 wm 32 wn 32
+qwen4 mmq L tile: bs 64 bm 32 bn 64 wm 32 wn 32
+qwen4 mmq L tile: bs 64 bm 32 bn 64 wm 32 wn 32
+  7/7 tests passed
+  m=12288,n=2048,k=2048):                 63 runs - 16099.19 us/run - 103.08 GFLOP/run -   6.40 TFLOPS
+  m=2048,n=2048,k=4096):                 186 runs -  5417.28 us/run -  34.36 GFLOP/run -   6.34 TFLOPS
+  m=8192,n=2048,k=2048):                  94 runs - 10662.35 us/run -  68.72 GFLOP/run -   6.45 TFLOPS
+  m=8192,n=2048,k=256):                  528 runs -  1934.82 us/run -   8.59 GFLOP/run -   4.44 TFLOPS
+  m=260,n=2048,k=8192):                  672 runs -  1494.21 us/run -   8.72 GFLOP/run -   5.84 TFLOPS
+  m=512,n=2048,k=2048):                 1584 runs -   636.74 us/run -   4.29 GFLOP/run -   6.75 TFLOPS
+  m=2048,n=2048,k=512):                 1464 runs -   692.10 us/run -   4.29 GFLOP/run -   6.21 TFLOPS
+23:02:08 tile 64,64,32,32,32
+qwen4 mmq L tile: bs 64 bm 64 bn 32 wm 32 wn 32
+qwen4 mmq L tile: bs 64 bm 64 bn 32 wm 32 wn 32
+qwen4 mmq L tile: bs 64 bm 64 bn 32 wm 32 wn 32
+  7/7 tests passed
+  m=12288,n=2048,k=2048):                 42 runs - 24133.05 us/run - 103.08 GFLOP/run -   4.27 TFLOPS
+  m=2048,n=2048,k=4096):                 132 runs -  7654.54 us/run -  34.36 GFLOP/run -   4.49 TFLOPS
+  m=8192,n=2048,k=2048):                  62 runs - 16271.02 us/run -  68.72 GFLOP/run -   4.22 TFLOPS
+  m=8192,n=2048,k=256):                  504 runs -  2013.33 us/run -   8.59 GFLOP/run -   4.27 TFLOPS
+  m=260,n=2048,k=8192):                  564 runs -  1784.26 us/run -   8.72 GFLOP/run -   4.89 TFLOPS
+  m=512,n=2048,k=2048):                 1416 runs -   708.42 us/run -   4.29 GFLOP/run -   6.06 TFLOPS
+  m=2048,n=2048,k=512):                 1392 runs -   727.77 us/run -   4.29 GFLOP/run -   5.90 TFLOPS
+23:02:18 tile 128,32,128,32,32
+qwen4 mmq L tile: bs 128 bm 32 bn 128 wm 32 wn 32
+qwen4 mmq L tile: bs 128 bm 32 bn 128 wm 32 wn 32
+qwen4 mmq L tile: bs 128 bm 32 bn 128 wm 32 wn 32
+  7/7 tests passed
+  m=12288,n=2048,k=2048):                 62 runs - 16221.00 us/run - 103.08 GFLOP/run -   6.35 TFLOPS
+  m=2048,n=2048,k=4096):                 168 runs -  5998.97 us/run -  34.36 GFLOP/run -   5.73 TFLOPS
+  m=8192,n=2048,k=2048):                  98 runs - 10213.03 us/run -  68.72 GFLOP/run -   6.73 TFLOPS
+  m=8192,n=2048,k=256):                  516 runs -  1956.65 us/run -   8.59 GFLOP/run -   4.39 TFLOPS
+  m=260,n=2048,k=8192):                  612 runs -  1652.73 us/run -   8.72 GFLOP/run -   5.28 TFLOPS
+  m=512,n=2048,k=2048):                 1464 runs -   686.43 us/run -   4.29 GFLOP/run -   6.26 TFLOPS
+  m=2048,n=2048,k=512):                 1320 runs -   765.40 us/run -   4.29 GFLOP/run -   5.61 TFLOPS
+23:02:28 tile 128,128,32,32,32
+qwen4 mmq L tile: bs 128 bm 128 bn 32 wm 32 wn 32
+qwen4 mmq L tile: bs 128 bm 128 bn 32 wm 32 wn 32
+qwen4 mmq L tile: bs 128 bm 128 bn 32 wm 32 wn 32
+  7/7 tests passed
+  m=12288,n=2048,k=2048):                 39 runs - 25815.26 us/run - 103.08 GFLOP/run -   3.99 TFLOPS
+  m=2048,n=2048,k=4096):                 144 runs -  7054.40 us/run -  34.36 GFLOP/run -   4.87 TFLOPS
+  m=8192,n=2048,k=2048):                  58 runs - 17634.03 us/run -  68.72 GFLOP/run -   3.90 TFLOPS
+  m=8192,n=2048,k=256):                  420 runs -  2406.91 us/run -   8.59 GFLOP/run -   3.57 TFLOPS
+  m=260,n=2048,k=8192):                  480 runs -  2135.44 us/run -   8.72 GFLOP/run -   4.09 TFLOPS
+  m=512,n=2048,k=2048):                 1248 runs -   801.60 us/run -   4.29 GFLOP/run -   5.36 TFLOPS
+  m=2048,n=2048,k=512):                 1248 runs -   813.59 us/run -   4.29 GFLOP/run -   5.28 TFLOPS
+23:02:39 tile 64,64,64,64,32
+qwen4 mmq L tile: bs 64 bm 64 bn 64 wm 64 wn 32
+qwen4 mmq L tile: bs 64 bm 64 bn 64 wm 64 wn 32
+qwen4 mmq L tile: bs 64 bm 64 bn 64 wm 64 wn 32
+  7/7 tests passed
+  m=12288,n=2048,k=2048):                 64 runs - 15860.58 us/run - 103.08 GFLOP/run -   6.50 TFLOPS
+  m=2048,n=2048,k=4096):                 189 runs -  5347.82 us/run -  34.36 GFLOP/run -   6.42 TFLOPS
+  m=8192,n=2048,k=2048):                  94 runs - 10673.52 us/run -  68.72 GFLOP/run -   6.44 TFLOPS
+  m=8192,n=2048,k=256):                  516 runs -  1958.54 us/run -   8.59 GFLOP/run -   4.39 TFLOPS
+  m=260,n=2048,k=8192):                  576 runs -  1756.95 us/run -   8.72 GFLOP/run -   4.97 TFLOPS
+  m=512,n=2048,k=2048):                 1536 runs -   653.79 us/run -   4.29 GFLOP/run -   6.57 TFLOPS
+  m=2048,n=2048,k=512):                 1440 runs -   697.68 us/run -   4.29 GFLOP/run -   6.16 TFLOPS
+23:02:49 tile 64,64,64,32,64
+qwen4 mmq L tile: bs 64 bm 64 bn 64 wm 32 wn 64
+qwen4 mmq L tile: bs 64 bm 64 bn 64 wm 32 wn 64
+qwen4 mmq L tile: bs 64 bm 64 bn 64 wm 32 wn 64
+  7/7 tests passed
+  m=12288,n=2048,k=2048):                 64 runs - 15818.19 us/run - 103.08 GFLOP/run -   6.52 TFLOPS
+  m=2048,n=2048,k=4096):                 189 runs -  5328.14 us/run -  34.36 GFLOP/run -   6.45 TFLOPS
+  m=8192,n=2048,k=2048):                  96 runs - 10628.66 us/run -  68.72 GFLOP/run -   6.47 TFLOPS
+  m=8192,n=2048,k=256):                  516 runs -  1965.20 us/run -   8.59 GFLOP/run -   4.37 TFLOPS
+  m=260,n=2048,k=8192):                  576 runs -  1741.70 us/run -   8.72 GFLOP/run -   5.01 TFLOPS
+  m=512,n=2048,k=2048):                 1536 runs -   653.69 us/run -   4.29 GFLOP/run -   6.57 TFLOPS
+  m=2048,n=2048,k=512):                 1440 runs -   704.19 us/run -   4.29 GFLOP/run -   6.10 TFLOPS
+23:02:59 tile 128,64,64,32,32
+qwen4 mmq L tile: bs 128 bm 64 bn 64 wm 32 wn 32
+qwen4 mmq L tile: bs 128 bm 64 bn 64 wm 32 wn 32
+qwen4 mmq L tile: bs 128 bm 64 bn 64 wm 32 wn 32
+  7/7 tests passed
+  m=12288,n=2048,k=2048):                 68 runs - 14861.99 us/run - 103.08 GFLOP/run -   6.94 TFLOPS
+  m=2048,n=2048,k=4096):                 201 runs -  4976.46 us/run -  34.36 GFLOP/run -   6.90 TFLOPS
+  m=8192,n=2048,k=2048):                 102 runs -  9969.20 us/run -  68.72 GFLOP/run -   6.89 TFLOPS
+  m=8192,n=2048,k=256):                  552 runs -  1837.00 us/run -   8.59 GFLOP/run -   4.68 TFLOPS
+  m=260,n=2048,k=8192):                  672 runs -  1508.81 us/run -   8.72 GFLOP/run -   5.78 TFLOPS
+  m=512,n=2048,k=2048):                 1704 runs -   592.95 us/run -   4.29 GFLOP/run -   7.24 TFLOPS
+  m=2048,n=2048,k=512):                 1608 runs -   630.65 us/run -   4.29 GFLOP/run -   6.81 TFLOPS
+23:03:09 QUEUE_DONE mmtile

@@ -1032,3 +1032,52 @@ por columna recogida, corte en el primer bloque de relleno, salida y split_k por
   La ganancia (+2–3 %) es la esperada: 17 % de FA × 15–17 % más rápida.
 - **ACEPTADO: best = `q4-best-sflip`.** Flip por defecto en la unión de tile (`GGML_VK_FA_SPARSE_FLIP_DISABLE=1` lo quita);
   serve.sh pasa a `GGML_VK_FA_SPARSE_TILE=4`.
+
+### 07-dic 22:50–23:10 — palanca 4: matmul densa q8_0 del prefill (tile del shader int8 coopmat)
+- Perfil de 14K (ppprof-best-16k): las matmul densas q8_0 son el 32 % del prefill, a 3–6 TFLOPS (techo WMMA int8 ≈ fp16 ≈ 17,8).
+- Ruta actual (QWEN4_MM_TRACE): `matmul_q8_0_q8_1` del shader `mul_mmq_cm1.comp` (int8 coopmat, B cuantizada a q8_1),
+  tile L 128x128 con 512 hilos (16 warps de 32x32). Es la mejor ruta del motor: f16 coopmat va 25 % más lento, sin coopmat
+  30–40 % más lento; `GGML_VK_DISABLE_INTEGER_DOT_PRODUCT` no cambia nada (queue-mm.sh).
+- Barrido del tile L por env temporal (queue-mmtile.sh, 3 barridos, n=2048, 7/7 correctos en cada tile). TFLOPS:
+
+| tile (hilos, BMxBN, warp) | 12288x2048 | 2048x4096 | 8192x2048 | 8192x256 | 260x8192 | 512x2048 | 2048x512 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 512, 128x128, 32x32 (actual) | 5,9 | 6,2 | 5,8 | 3,5 | 4,5 | 5,6 | 4,8 |
+| 256, 128x128, 32x64 | 7,0 | 7,1 | 7,0 | 4,1 | 5,1 | 6,6 | 5,7 |
+| **128, 64x64, 32x32 (tile M)** | **6,9–7,25** | **6,9** | **6,8–6,9** | **4,7** | **5,8** | **7,35** | **6,7–6,95** |
+| 128, 64x128, 32x64 | 7,1 | 6,9 | 7,1 | 5,0 | 5,2 | 6,6 | 6,0 |
+| 64, 32x64, 32x32 | 6,4 | 6,3 | 6,5 | 4,4 | 5,8 | 6,75 | 6,2 |
+| 128, 128x128, 64x64 | 3,1 | 3,2 | 3,1 | 2,0 | 1,9 | 2,6 | 2,3 |
+| 512, 256x128, 64x32 | 1,9 | 1,9 | 1,9 | 1,9 | 1,0 | 2,6 | 2,0 |
+
+- Los tiles con warp de 64x64 o de 256 filas se hunden (registros/LDS). Gana el tile M que ya existe: grupos de 128 hilos,
+  más grupos por CU. En 12 CU el tile grande deja pocos grupos y cada barrera para 16 ondas.
+- Expertos (MUL_MAT_ID q4_K/q5_K/q6_K, 256 exp, 8 usados, n=2048): el tile M en el hueco L no cambia nada (±1 %): ya usan
+  tiles pequeños por las pocas filas por experto (queue-mmsmall.sh).
+- Cambio: en RDNA3 con ≤16 CU, las matmul densas int8 del shader cm1 (todos los tipos salvo q3_K, q6_K y nvfp4, que usan el tile _k) usan el tile M también en el hueco L.
+  `GGML_VK_MMQ_LARGE_TILE=1` deja el tile grande. Sin cambio numérico esperado: cada salida suma los bloques de K en el
+  mismo orden. Esperado en prefill: 32 % × ~22 % ≈ −7 % de tiempo.
+- 23:10–23:53 (queue-mmq-ab.sh): test-backend-ops MUL_MAT 2897/2897. Greedy corto IGUAL 4/4 frente a eq-lippoff.
+  A/B en servidor, 2 rondas intercaladas (control = mismo binario con `GGML_VK_MMQ_LARGE_TILE=1` = best sflip):
+
+| | large r1 / r2 | small r1 / r2 | cambio |
+|---|---:|---:|---:|
+| pp 16K | 445,2 / 443,0 | 475,5 / 476,8 | **+7,2 %** |
+| 32K t1 pp frío | 414,5 / 413,6 | 442,3 / 442,2 | **+6,8 %** |
+| 32K t2 pp incremental / TTFT | 372,9 / 368,7 · 9,62 / 9,33 s | 391,2 / 391,9 · 8,79 / 8,78 s | **+5,5 % / −6 %** (r2, misma caché) |
+| 48K t1 pp frío | 405,9 / 405,6 | 432,8 / 432,6 | **+6,7 %** |
+| 48K t2 pp incremental / TTFT | 366,0 / 358,6 · 10,80 / 9,59 s | 381,4 / 379,8 · 9,02 / 9,06 s | **+4–6 % / −6 %** (r2) |
+| dec_short | 30,21 / 30,41 | 30,24 / 30,30 | igual |
+
+- r1 del control tuvo otra respuesta en t1 (caché 31881/46720 frente a 32396/47235): su t2 no es comparable; uso r2.
+- Agujas: el control r2 dio 0/3 en agent_32768 t2 (respuesta de 209 tokens sin las agujas). Es el best actual, sin el
+  cambio: fallo previo de la respuesta, no del tile. El candidato dio 3/3 en todas las fases.
+- eq_long 16K: large = texto de referencia; small = la variante "1. Secret code…" que ya salió en listoff-5 y list-3
+  (no determinismo previo). Repito 3+3 intercalado para separarlos (queue-mmq-eq.sh).
+- 23:53–23:58 (queue-mmq-eq.sh): eq_long 16K, 4 por tile, intercalado. large: referencia 3/4 (la otra, "1. 369QT59Z…" =
+  list-4). small: referencia 3/4 (la otra, "1. Secret code…" = listoff-5). Misma tasa: es el no determinismo previo del
+  prefill, no el tile. Agujas 3/3 en las 8. Split-k no cambia con n=1604–2048 en ninguna forma (ggml_vk_guess_split_k).
+- **ACEPTADO: best = `q4-best-mmqsmall`** (sin env nueva: es el comportamiento por defecto en RDNA3 con ≤16 CU).
+  Prefill +6–7 % en frío, +5–6 % incremental, TTFT −6 %, decode igual.
+- Siguiente dentro de la palanca 4: el shader int8 sigue al ~40 % del techo WMMA. Pendiente de mirar: BK_STEP, carga de A
+  de q8_0 con lecturas de 16 bits (bloques de 34 B sin alinear) y el reescalado por bloque de 32 en VALU.

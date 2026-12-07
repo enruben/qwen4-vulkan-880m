@@ -1,0 +1,89 @@
+23:04:04 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+23:05:09 small L: none
+  7/7 tests passed
+  4/4 tests passed
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 57 runs - 17596.12 us/run - 103.08 GFLOP/run - 5.86 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 180 runs - 5600.07 us/run - 34.36 GFLOP/run - 6.14 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 84 runs - 12046.74 us/run - 68.72 GFLOP/run - 5.70 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 420 runs - 2437.19 us/run - 8.59 GFLOP/run - 3.52 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 516 runs - 1956.08 us/run - 8.72 GFLOP/run - 4.46 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1320 runs - 768.16 us/run - 4.29 GFLOP/run - 5.59 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1128 runs - 895.86 us/run - 4.29 GFLOP/run - 4.79 TFLOPS
+ MUL_MAT_ID(type_a=q4_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 129 runs - 7834.95
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 123 runs - 8284.09
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 105 runs - 9593.90
+ MUL_MAT_ID(type_a=q6_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 105 runs - 9780.64
+23:05:47 small L: all
+  7/7 tests passed
+  4/4 tests passed
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 68 runs - 14869.13 us/run - 103.08 GFLOP/run - 6.93 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 204 runs - 4965.62 us/run - 34.36 GFLOP/run - 6.92 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 102 runs - 9926.72 us/run - 68.72 GFLOP/run - 6.92 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 552 runs - 1828.09 us/run - 8.59 GFLOP/run - 4.70 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 672 runs - 1512.42 us/run - 8.72 GFLOP/run - 5.77 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1752 runs - 573.97 us/run - 4.29 GFLOP/run - 7.48 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1608 runs - 630.79 us/run - 4.29 GFLOP/run - 6.81 TFLOPS
+ MUL_MAT_ID(type_a=q4_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 129 runs - 7845.81
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 120 runs - 8371.84
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 105 runs - 9579.27
+ MUL_MAT_ID(type_a=q6_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 102 runs - 10100.6
+23:06:28 small L: id
+  7/7 tests passed
+  4/4 tests passed
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 58 runs - 17495.60 us/run - 103.08 GFLOP/run - 5.89 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 180 runs - 5607.57 us/run - 34.36 GFLOP/run - 6.13 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 84 runs - 12048.00 us/run - 68.72 GFLOP/run - 5.70 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 420 runs - 2436.56 us/run - 8.59 GFLOP/run - 3.53 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 516 runs - 1949.44 us/run - 8.72 GFLOP/run - 4.48 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1320 runs - 764.01 us/run - 4.29 GFLOP/run - 5.62 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1128 runs - 898.88 us/run - 4.29 GFLOP/run - 4.78 TFLOPS
+ MUL_MAT_ID(type_a=q4_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 129 runs - 7820.25
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 123 runs - 8316.02
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 108 runs - 9491.01
+ MUL_MAT_ID(type_a=q6_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 102 runs - 10034.5
+23:07:06 small L: dense
+  7/7 tests passed
+  4/4 tests passed
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 72 runs - 13949.36 us/run - 103.08 GFLOP/run - 7.39 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 219 runs - 4610.97 us/run - 34.36 GFLOP/run - 7.45 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 102 runs - 9923.73 us/run - 68.72 GFLOP/run - 6.92 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 552 runs - 1823.93 us/run - 8.59 GFLOP/run - 4.71 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 672 runs - 1501.26 us/run - 8.72 GFLOP/run - 5.81 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1728 runs - 580.52 us/run - 4.29 GFLOP/run - 7.40 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1584 runs - 635.49 us/run - 4.29 GFLOP/run - 6.76 TFLOPS
+ MUL_MAT_ID(type_a=q4_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 132 runs - 7741.87
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 123 runs - 8235.82
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 108 runs - 9512.89
+ MUL_MAT_ID(type_a=q6_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 102 runs - 10008.2
+23:07:49 small L: none
+  7/7 tests passed
+  4/4 tests passed
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 57 runs - 17581.75 us/run - 103.08 GFLOP/run - 5.86 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 180 runs - 5586.29 us/run - 34.36 GFLOP/run - 6.15 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 84 runs - 11989.40 us/run - 68.72 GFLOP/run - 5.73 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 420 runs - 2437.15 us/run - 8.59 GFLOP/run - 3.52 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 516 runs - 1957.48 us/run - 8.72 GFLOP/run - 4.46 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1320 runs - 767.26 us/run - 4.29 GFLOP/run - 5.60 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1128 runs - 898.72 us/run - 4.29 GFLOP/run - 4.78 TFLOPS
+ MUL_MAT_ID(type_a=q4_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 126 runs - 7968.09
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 123 runs - 8272.89
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 105 runs - 9672.95
+ MUL_MAT_ID(type_a=q6_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 102 runs - 9896.54
+23:08:27 small L: all
+  7/7 tests passed
+  4/4 tests passed
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 69 runs - 14527.74 us/run - 103.08 GFLOP/run - 7.10 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 207 runs - 4887.47 us/run - 34.36 GFLOP/run - 7.03 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 102 runs - 9962.80 us/run - 68.72 GFLOP/run - 6.90 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 552 runs - 1834.84 us/run - 8.59 GFLOP/run - 4.68 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 672 runs - 1498.75 us/run - 8.72 GFLOP/run - 5.82 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1752 runs - 573.52 us/run - 4.29 GFLOP/run - 7.49 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1560 runs - 644.66 us/run - 4.29 GFLOP/run - 6.66 TFLOPS
+ MUL_MAT_ID(type_a=q4_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 129 runs - 7918.23
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=1,m=512,n=2048,k=2048,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 120 runs - 8425.45
+ MUL_MAT_ID(type_a=q5_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 105 runs - 9654.45
+ MUL_MAT_ID(type_a=q6_K,n_mats=256,n_used=8,b=0,m=2048,n=2048,k=512,m_v=0,ids_offset=0,skip=0,scale_gran=0,scale_view=0): 102 runs - 10024.4
+23:09:08 QUEUE_DONE mmsmall
