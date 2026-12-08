@@ -1,5 +1,5 @@
 {
-    "name": "q4-best-plec",
+    "name": "q4-best-cc",
     "port": 8090,
     "env": {
         "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
@@ -14,7 +14,8 @@
         "LLAMA_QSA_REP_ROTATE": "1",
         "GGML_VK_LI_CL": "2",
         "LLAMA_MTP_KV_ONLY": "1",
-        "LLAMA_PLE_CONV_SSM": "1"
+        "LLAMA_PLE_CONV_SSM": "1",
+        "GGML_VK_CONV_CAT": "1"
     },
     "args": [
         "-ot",
@@ -34,6 +35,6 @@
         "-ub",
         "2048"
     ],
-    "commit": "llama.cpp qwen4-opt 6524b9c89 + MTP solo KV + SSM_CONV dilatada (sin commit)",
-    "change": "best (kvo) + conv de la PLE como una SSM_CONV dilatada, sin IM2COL ni matmul k=4 (LLAMA_PLE_CONV_SSM=1)"
+    "commit": "llama.cpp qwen4-opt efdcba624 + CONCAT del estado conv no escrito (sin commit)",
+    "change": "best (plec) + el CONCAT(ventana, x) del estado conv de las capas GDN no se escribe: la conv fusionada y el guardado leen ventana y x (GGML_VK_CONV_CAT=1)"
 }

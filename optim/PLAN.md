@@ -1374,3 +1374,38 @@ Orden kvo / ng / ng / kvo. ng = kvo + MMV_ID_LIST_MAX_N=8 + spec ngram-mod,draft
 | code dec t1 | 44.24 / 44.67 | 42.67 / 42.91 (−3.5 %) |
 | pp t1 32K | 476.5 / 476.7 | 478.2 / 478.9 |
 Conclusión: la MTP sola ya acepta 96–100 % en las 3 posiciones al copiar. El n-gram añade posiciones 4–7 con ~20 % de aceptación: no compensa y baja el decode de código. #9b rechazada. #9a se queda en el código (por defecto 4, sin efecto); solo serviría con lotes de verify >4 tokens (p. ej. MTP n_max 4).
+
+### 08-dic 22:10–22:48 — palanca #3: CONCAT del estado conv no escrito (GGML_VK_CONV_CAT=1) — ADOPTADA (23:00, best-config = q4-best-cc)
+Fusión en Vulkan (como upstream #33868): el CONCAT(ventana, x) de las capas GDN en prefill no se escribe; la conv fusionada
+(CONT_SSM_CONV_SILU) lee ventana y x, y el guardado de la cola copia de ellas. Comprueba en memoria real que nada escribe
+ventana ni x antes del último lector; si no, ruta normal. Solo con ≥ 64 tokens. test-backend-ops: 19 casos nuevos (grafo completo).
+Equivalencia: 4/4 IGUAL, eq_long 16K IGUAL (bit a bit, como se esperaba).
+| métrica | plec | cc |
+|---|---:|---:|
+| pp16K | 525.1 / 525.1 | 526.5 / 526.8 (+0.3 %) |
+| 32K t1 | 486.5 / 488.9 | 490.0 / 489.6 (+0.4 %) |
+| 48K t1 | 479.5 / 481.3 | 482.2 / 482.1 (+0.4 %) |
+| dec_short | 31.06 / 30.86 | 30.75 / 30.90 (ruido) |
+Conclusión: +0.3–0.4 % de prefill, constante (todas las cifras cc > todas las plec), salida idéntica. El plan externo
+esperaba +1.3 %. Un needles 0/3 en una t2 de cc es el fallo de muestreo ya visto antes (salida corta, ~160 tok).
+
+### 08-dic 22:55 — palanca #6 (atención dispersa desde los índices TOP_K): medida previa
+Microbench FA dispersa (hs 256, GQA 8, 2048 tokens, QWEN4_FA_OV=0.8): 45.6 ms a 16K, 52.7 ms a 41K.
+Compactación de la máscara (repetida ×5, temporal): 1.4 ms a 16K, 2.4 ms a 41K por capa y ubatch.
+De los 7 ms que sube la FA de 16K a 41K, la compactación explica ~1 ms; el resto es el flip (gather K/V y lecturas de máscara).
+Estimación de la #6: compactación + escritura de la máscara (168 MB) + lecturas de máscara en el flip ≈ 5–8 ms por capa a 41K
+→ 10 capas ≈ 50–80 ms por ubatch de ~4.4 s ≈ +1–2 % de prefill a 41K, menos a 16–32K. El plan externo decía +2.5–4 %.
+
+### 08-dic 23:20 — palanca #6: diseño (en curso, sin código aún)
+Fusión en Vulkan tras GGML_VK_FA_SPARSE_LIST=1, grafo y CPU sin cambios, salida bit a bit idéntica:
+- TOP_K_MASK diferido (como el CONCAT de la #3): no se escribe la máscara f16 [n_kv, T] (168 MB a 41K). Condiciones: keep = FILL 0,
+  único lector = la FA (use count 1 vía el reshape), nada entre medias escribe top_k/score/pool_idxs/tail/keep.
+- En la FA, si la ruta es sparse_flip (tile ≤ 4, nem2 = nem3 = 1, KV ≤ ~67K): shader nuevo fa_sparse_list.comp sustituye a la
+  compactación. Por tile: bitmaps por fila en LDS (4 × KV/32 palabras) desde las picks (misma lógica que top_k_mask.comp:
+  is_live, bloques, extra), unión ascendente → índices (mismo formato que compact, -1 de relleno, tope cap) y una máscara
+  compacta f16 [tile][fila][cap] (0 / -inf) tras los índices en prealloc_y (~34 MB).
+- flip: bit COMPACT_MASK_BIT (1<<25) en mask_n_head_log2 → lee data_m[kv_indices_base*GQA_TOK + (mytok - gqa_iq1*GQA_TOK)*split_kv + lin]
+  en lugar de data_m[m_offset + mytok*KV + mcol].
+- Si la FA no toma esa ruta: escribe la TOP_K_MASK en ese momento (ggml_vk_top_k_mask + sync) y sigue igual.
+- Sincronización: el gancho de barreras mira también las fuentes de la TOP_K_MASK diferida (como en la #3) y marca su dst como escrito.
+- Test: test-backend-ops con grafo completo TOP_K + TOP_K_MASK + FA dispersa; equivalencia greedy en servidor.

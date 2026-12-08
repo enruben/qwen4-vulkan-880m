@@ -1,7 +1,7 @@
 # Qwen4-35B-A3B on a Radeon 880M (llama.cpp, Vulkan)
 
 Faster local inference of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
-(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 27 llama.cpp patches and a better MTP draft head. Same weights, same
+(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 28 llama.cpp patches and a better MTP draft head. Same weights, same
 quantization, lossless speculative decoding. One patch (0027) computes a small convolution in f32 instead of f16: the
 greedy text changes, but the KL divergence to an f32 run stays the same.
 
@@ -35,7 +35,7 @@ the other, with the server restarted for each. The RAM was cooled below 60 °C b
 - The table was measured with patches 0001–0018. Patches 0019–0025 came later. In A/B runs they add +8 %, +2–3 %,
   +5–6 % and +2–3 % incremental prefill at 32–48K (time to first token at 32K 10.0 → 8.6 s), +2 %, +7 % and +3 % cold
   prefill, +4.6 % short decode, +3–7 % agentic code decode and +1.5 % decode at 32–48K (patches 0024–0025), with the same
-  greedy output. Patches 0026–0027 add +2.4–4.3 % and +2.2 % prefill at 16–48K. See `optim/PLAN.md`.
+  greedy output. Patches 0026–0028 add +2.4–4.3 %, +2.2 % and +0.3–0.4 % prefill at 16–48K. See `optim/PLAN.md`.
 - Upstream runs the command Unsloth recommends, without MTP: `-ot per_layer_token_embd=CPU`.
 - The agentic session sends real llama.cpp source files as `read_file` tool results, asks for C++ code (512 tokens), then
   adds a 3.4K-token tool result to the cached context and asks for more code.
@@ -81,6 +81,8 @@ The laptop ran in its performance profile, plugged in, with other GPU users clos
     keys of the MTP layer, not its attention: +2.4–4.3 % prefill, time to first token at 48K −3.4 % (patch 0026).
 14. **PLE convolution as one dilated SSM_CONV.** The per-layer-embedding conv runs as one f32 op instead of an im2col
     copy and an f16 matmul: +2.2 % prefill (patch 0027).
+15. **Conv state without the copy.** In prefill the GDN conv reads its 3-token state window and the new tokens in place,
+    instead of copying 64 MB per layer into one buffer first: +0.3–0.4 % prefill, same output (patch 0028).
 
 The patches are in [`patches/`](patches/), one change per patch, on top of llama.cpp `a274a39`.
 
