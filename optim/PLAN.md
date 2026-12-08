@@ -1311,3 +1311,66 @@ n_max 3 / 4 / 5 sobre el best (0023), p_min 0,35 desde la 2.ª posición, 2 rond
 - Prefill sin cambio: pp16K 492–495, 32K 457–460, 48K 448–451.
 - Equivalencia: 4/4 prompts cortos iguales; eq_long 16K texto idéntico al control, needles 3/3.
 - Mejora posible: claves agrupadas en un tensor contiguo (~20 µs/capa). Cambio mayor en la caché.
+
+## 08-dic 18:00–19:31 — palanca #1 del plan externo: capa MTP solo KV sin salidas (queue-kvo.sh) — ADOPTADO
+
+- Plan externo guardado en `PLAN-EXTERNO-2026-12-08.md` (revisión: #1, #2/#3 y #9a+#9b valen; #5, #8 y #4 sobrestimados).
+- Causa: `graph_mtp` calcula la capa entera (Q, indexer, top-k, FA, wo, FFN de 256 expertos, cabeza) y recorta filas
+  al final. En el prefill del MTP (`n_outputs == 0`) solo importan las escrituras de K, V y la clave del indexer:
+  169 ms por ubatch de 2048 (logs/decprof4-32k.txt:43) para nada.
+- Cambio (`LLAMA_MTP_KV_ONLY=1`, src/models/qwen4exp.cpp): con 0 salidas, graph_mtp corta tras cpy_k/cpy_v y
+  scatter_pooled. Mismos nodos de K/V que el camino completo. `build_inp_kpool(select = false)` no crea las 4 entradas
+  de selección y set_input_kpool las salta (llama-memory-hybrid-idx.cpp).
+- Dos fallos en el camino: (1) `inp_out_ids` sin consumidor no tiene buffer (assert en set_input): se crea tras el corte.
+  (2) La máscara del pool (f16, −inf) sin consumidor: el asignador da su memoria a los tokens y set_input pisa los ids
+  (GET_ROWS de token_embd con i01 = 0xFC010000). Por eso las entradas de selección no se crean en ese grafo.
+- Equivalencia: 4/4 prompts cortos IGUAL; eq_long 16K texto IGUAL, agujas 3/3 (aceptación 1,00 frente a 0,97: el
+  prefill entre procesos no es determinista, ver 08-dic 03:05).
+- A/B en servidor, 2 rondas intercaladas (rot / kvo / kvo / rot):
+
+| | best (rot) | kvo | cambio |
+|---|---:|---:|---:|
+| pp 16K | 499,6 / 500,7 | 511,4 / 513,0 | **+2,4 %** |
+| 32K t1 / t2 | 464,4–464,5 / 409,0–412,3 | 477,3–477,6 / 426,4–433,9 | **+2,8 % / +4,3 %** |
+| 48K t1 / t2 | 455,7–456,0 / 401,2–404,0 | 469,4–470,4 / 416,6–417,3 | **+3,1 % / +3,5 %** |
+| TTFT 48K t2 | 8.573 / 8.516 ms | 8.243 / 8.259 ms | −3,4 % |
+| dec_short | 30,59 / 30,52 | 31,04 / 31,01 | +1,5 % |
+| dec tras 16K | 47,3 / 47,6 | 48,0 / 48,0 | +1,2 % |
+
+- Decode de código: ruido de trayectoria (41–45 en los dos). La ganancia de decode viene del catch-up más barato.
+- best-config.json → q4-best-kvo. Diff en logs/kvo-only.diff (sin commit en qwen4-opt).
+
+## 08-dic 19:35–20:15 — palanca #2: conv de la PLE como SSM_CONV dilatada (queue-plec.sh) — PENDIENTE (no equivalente)
+
+- Cambio (`LLAMA_PLE_CONV_SSM=1`): `ggml_ssm_conv_dilated` (op param de dilatación en SSM_CONV; CPU, Vulkan y 18 tests
+  nuevos, 93/93 OK frente a CPU). La PLE pasa de IM2COL f32[4,2048,8192] + MUL_MAT f16 k=4 + CONT del permute a una
+  SSM_CONV+SILU fusionada que lee la entrada una vez.
+- A/B 2 rondas (kvo / plec / plec / kvo): pp16K 513,4–513,5 → 523,6–525,7 (+2,2 %); 32K t1 477,7–478,3 → 488,1–488,3
+  (+2,1 %); 48K t1 470,4–470,9 → 481,3–481,4 (+2,3 %); TTFT 48K t2 8.247 → 8.110 ms (−1,7 %). Decode igual.
+- **Equivalencia: 4/4 prompts cortos DIFIEREN** (carácter 38, 41, 112, 192). eq_long 16K igual. dec_short: aceptación
+  0,507 → 0,462 (trayectoria distinta).
+- Causa probable: la ruta vieja es un matmul f16 × f32 que redondea x a f16 (y en Vulkan probablemente acumula en f16);
+  la nueva multiplica y suma en f32. Es más precisa, pero no da el mismo texto. Decisión del usuario.
+
+### 08-dic 21:24–21:31 — KLD de la palanca #2 (PLE conv por SSM_CONV, f32) — ADOPTADA (08-dic 21:53, best-config = q4-best-plec)
+Base f32 (GGML_VK_DISABLE_F16=1), wiki.test, 20 chunks, ctx 2048.
+| métrica | ruido (base vs base) | vieja (im2col f16) | nueva (#2, f32) |
+|---|---:|---:|---:|
+| Mean KLD | 0.000000 | 0.018549 ± 0.000394 | 0.018512 ± 0.000396 |
+| Median KLD | 0 | 0.006210 | 0.006061 |
+| 99 % KLD | 0.00004 | 0.1996 | 0.2040 |
+| PPL(Q)/PPL(base) | 1.0007 | 1.00222 | 1.00180 |
+| Same top p | 100 % | 94.555 % | 94.497 % |
+| RMS Δp | 0.001 % | 3.712 % | 3.745 % |
+Conclusión: calidad igual (diferencias dentro de ±1σ). El KLD de 0.0185 viene del resto de rutas f16, no del conv del PLE. Decisión pendiente del usuario.
+
+### 08-dic 21:31–21:51 — palancas #9a+#9b con tarea de copia (agent 32K --edit) — RECHAZADA #9b
+Orden kvo / ng / ng / kvo. ng = kvo + MMV_ID_LIST_MAX_N=8 + spec ngram-mod,draft-mtp.
+| métrica | kvo | ng |
+|---|---:|---:|
+| copy dec (768 tok) | 47.57 / 47.85 | 46.77 / 47.93 |
+| acc copia | 0.986 / 0.988 | 0.874 / 0.882 |
+| acc pos 4–7 (n-gram) | — | 0.18–0.22 |
+| code dec t1 | 44.24 / 44.67 | 42.67 / 42.91 (−3.5 %) |
+| pp t1 32K | 476.5 / 476.7 | 478.2 / 478.9 |
+Conclusión: la MTP sola ya acepta 96–100 % en las 3 posiciones al copiar. El n-gram añade posiciones 4–7 con ~20 % de aceptación: no compensa y baja el decode de código. #9b rechazada. #9a se queda en el código (por defecto 4, sin efecto); solo serviría con lotes de verify >4 tokens (p. ej. MTP n_max 4).

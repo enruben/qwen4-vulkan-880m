@@ -40,6 +40,10 @@ export LLAMA_QSA_INDEXER_ROWS="${LLAMA_QSA_INDEXER_ROWS:-1}"
 export GGML_VK_FA_SPARSE_VERIFY="${GGML_VK_FA_SPARSE_VERIFY:-1}"
 export LLAMA_QSA_REP_ROTATE="${LLAMA_QSA_REP_ROTATE:-1}"
 export GGML_VK_LI_CL="${GGML_VK_LI_CL:-2}"
+# Prefill: a batch with no output rows only fills the MTP layer caches (patch 0026); the PLE conv runs as one dilated
+# SSM_CONV in f32 (patch 0027). +2-4 % prefill.
+export LLAMA_MTP_KV_ONLY="${LLAMA_MTP_KV_ONLY:-1}"
+export LLAMA_PLE_CONV_SSM="${LLAMA_PLE_CONV_SSM:-1}"
 # 2048-token batches: fewer passes over the experts, +17 % prefill at 32-48K, +1.45 GiB. UBATCH=512 saves the memory.
 UB="${UBATCH:-2048}"
 export LD_LIBRARY_PATH="$LLAMA_DIR/build/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

@@ -1,0 +1,43 @@
+18:51:55 equiv kvo frente a best
+prompt 0: IGUAL
+prompt 1: IGUAL
+prompt 2: IGUAL
+prompt 3: IGUAL
+18:52:35 equiv largo 16K
+logs/eqlong-rot.json accept 1.0 dec 40.44 needles 3
+logs/eqlong-kvo.json accept 0.97 dec 46.17 needles 3
+eq_long IGUAL {'accept': (1.0, 0.97), 'dec': (40.43629825437441, 46.17038159283522), 'needles': (3, 3)}
+18:53:46 bench q4-best-rot
+18:55:08 healthy after 7.5 s
+18:55:36 dec_short 30.59 [29.99, 30.92, 30.59] accept 0.507
+18:56:32 pp_16384 499.6 tok/s over 13892 | dec 47.3 | needles 3/3
+18:59:49 agent_32768 t1: 31885 tok pp 464.4 | code dec 43.53 (512 tok) acc 0.878
+18:59:49 agent_32768 t2: +3430 tok (cache 32396) pp 412.3 ttft 8344 ms | code dec 39.89 (384 tok) acc 0.788 | needles 3/3
+19:03:40 agent_49152 t1: 46724 tok pp 455.7 | code dec 43.0 (512 tok) acc 0.868
+19:03:40 agent_49152 t2: +3430 tok (cache 47235) pp 401.2 ttft 8573 ms | code dec 42.9 (65 tok) acc 0.885 | needles 0/3
+19:03:41 bench q4-best-kvo
+19:04:24 healthy after 7.5 s
+19:04:51 dec_short 31.04 [30.51, 31.56, 31.04] accept 0.507
+19:05:49 pp_16384 511.4 tok/s over 13892 | dec 47.97 | needles 3/3
+19:08:58 agent_32768 t1: 31885 tok pp 477.3 | code dec 44.8 (512 tok) acc 0.881
+19:08:58 agent_32768 t2: +3943 tok (cache 31881) pp 433.9 ttft 9113 ms | code dec 38.89 (143 tok) acc 0.729 | needles 3/3
+19:12:43 agent_49152 t1: 46724 tok pp 469.4 | code dec 43.17 (512 tok) acc 0.835
+19:12:43 agent_49152 t2: +3430 tok (cache 47235) pp 417.3 ttft 8243 ms | code dec 42.17 (257 tok) acc 0.851 | needles 3/3
+19:12:43 bench q4-best-kvo
+19:13:30 healthy after 6.5 s
+19:13:57 dec_short 31.01 [30.73, 31.51, 31.01] accept 0.507
+19:14:52 pp_16384 513.0 tok/s over 13892 | dec 48.04 | needles 3/3
+19:17:58 agent_32768 t1: 31885 tok pp 477.6 | code dec 43.12 (512 tok) acc 0.831
+19:17:58 agent_32768 t2: +3430 tok (cache 32396) pp 426.4 ttft 8073 ms | code dec 35.14 (143 tok) acc 0.626 | needles 3/3
+19:21:46 agent_49152 t1: 46724 tok pp 470.4 | code dec 42.03 (512 tok) acc 0.807
+19:21:46 agent_49152 t2: +3430 tok (cache 47235) pp 416.6 ttft 8259 ms | code dec 38.24 (384 tok) acc 0.735 | needles 3/3
+19:21:47 bench q4-best-rot
+19:22:35 healthy after 8.0 s
+19:23:03 dec_short 30.52 [30.09, 30.92, 30.52] accept 0.507
+19:24:01 pp_16384 500.7 tok/s over 13892 | dec 47.64 | needles 3/3
+19:27:13 agent_32768 t1: 31885 tok pp 464.5 | code dec 41.38 (512 tok) acc 0.807
+19:27:13 agent_32768 t2: +3430 tok (cache 32396) pp 409.0 ttft 8410 ms | code dec 39.8 (126 tok) acc 0.77 | needles 3/3
+19:31:02 agent_49152 t1: 46724 tok pp 456.0 | code dec 42.92 (512 tok) acc 0.857
+19:31:02 agent_49152 t2: +3430 tok (cache 47235) pp 404.0 ttft 8516 ms | code dec 38.12 (169 tok) acc 0.752 | needles 3/3
+19:31:02 QUEUE_DONE kvo
+19:31:02 telemetría parada, power-profile-auto arrancado
