@@ -1,8 +1,9 @@
 # Qwen4-35B-A3B on a Radeon 880M (llama.cpp, Vulkan)
 
 Faster local inference of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
-(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 25 llama.cpp patches and a better MTP draft head. The output does
-not change: lossless speculative decoding, same weights, same quantization.
+(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 27 llama.cpp patches and a better MTP draft head. Same weights, same
+quantization, lossless speculative decoding. One patch (0027) computes a small convolution in f32 instead of f16: the
+greedy text changes, but the KL divergence to an f32 run stays the same.
 
 - **Code decode: about 2× faster** in an agentic coding session at 32K–48K tokens of context.
 - **Time to first token after a 3.4K-token tool result on a 47K context: 10.5 s instead of 14.6 s.**
@@ -34,12 +35,14 @@ the other, with the server restarted for each. The RAM was cooled below 60 °C b
 - The table was measured with patches 0001–0018. Patches 0019–0025 came later. In A/B runs they add +8 %, +2–3 %,
   +5–6 % and +2–3 % incremental prefill at 32–48K (time to first token at 32K 10.0 → 8.6 s), +2 %, +7 % and +3 % cold
   prefill, +4.6 % short decode, +3–7 % agentic code decode and +1.5 % decode at 32–48K (patches 0024–0025), with the same
-  greedy output. See `optim/PLAN.md`.
+  greedy output. Patches 0026–0027 add +2.4–4.3 % and +2.2 % prefill at 16–48K. See `optim/PLAN.md`.
 - Upstream runs the command Unsloth recommends, without MTP: `-ot per_layer_token_embd=CPU`.
 - The agentic session sends real llama.cpp source files as `read_file` tool results, asks for C++ code (512 tokens), then
   adds a 3.4K-token tool result to the cached context and asks for more code.
 - Speculative decoding helps most on code and long contexts. On free prose the gain is smaller.
-- A greedy run gives the same tokens as the reference build on 4 test prompts.
+- A greedy run gives the same tokens as the reference build on 4 test prompts, up to patch 0026. With patch 0027 the
+  text differs after 40–190 characters. Its KL divergence to an f32 run (wiki.test, 20 × 2048 tokens) is 0.01851, the
+  f16 path gives 0.01855; the rest of the f16 kernels cause that divergence, not the patch.
 - Upstream once declined the needle question at 32K ("I cannot fulfill this request") and quoted only one of the three
   codes; at 48K it found all three.
 - **Heat.** On this laptop the DDR5 throttles at about 80 °C and loses about 40 % of its bandwidth, so every number above
@@ -74,6 +77,10 @@ The laptop ran in its performance profile, plugged in, with other GPU users clos
 12. **Faster MTP verify past 8K.** The 2–4 verify tokens share one sparse attention gather (patch 0024). The pooled
     indexer keys sit in rotated cache rows instead of every fourth row, so their reads spread over the DRAM channels:
     the indexer takes 55 µs per layer instead of 120 (patch 0025). Together: −1.2 ms per verify step, +1.5 % decode.
+13. **MTP layer writes only its caches in prefill.** A prefill batch with no output rows needs only the K/V and indexer
+    keys of the MTP layer, not its attention: +2.4–4.3 % prefill, time to first token at 48K −3.4 % (patch 0026).
+14. **PLE convolution as one dilated SSM_CONV.** The per-layer-embedding conv runs as one f32 op instead of an im2col
+    copy and an f16 matmul: +2.2 % prefill (patch 0027).
 
 The patches are in [`patches/`](patches/), one change per patch, on top of llama.cpp `a274a39`.
 

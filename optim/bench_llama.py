@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A/B bench para llama-server (Qwen4-35B-A3B; copia del arnés de Inkling, ~/Documentos/inkling/optim). Solo stdlib. Usa los `timings` del servidor, no cuenta chunks.
 
-  python3 bench_llama.py run configs/NAME.json [--reps 6] [--prefill 16384] [--long 60000] [--agent 32768,49152] [--agent-only]
+  python3 bench_llama.py run configs/NAME.json [--reps 6] [--prefill 16384] [--long 60000] [--agent 32768,49152] [--agent-only] [--edit]
   python3 bench_llama.py show
 
 Config: {"name": "...", "env": {"CTX": "65536", ...}, "args": ["-ub", "1024"], "port": 8090}
@@ -159,6 +159,11 @@ AGENT_TASK = ("Read the sampler code and the speculative decoding code, then add
               "fewer than min_keep tokens.")
 AGENT_ASK1 = ("Now write the complete implementation of the new sampler in the style of the existing samplers: the context "
               "struct, the name, apply, clone and free functions, the interface struct and the init function. Code only. You already have all the code you need: do not call any tool, write the code directly.")
+# --edit: turno de copia casi literal (el caso de los borradores n-gram): el sampler empty entero con otro nombre
+AGENT_EDIT = ("Add a no-op sampler next to the empty one: rewrite the whole empty sampler from src/llama-sampler.cpp (the struct "
+              "llama_sampler_empty, every llama_sampler_empty_* function and the llama_sampler_empty_i interface) with "
+              "`empty` replaced by `noop` in every identifier and in the name string. Keep everything else exactly as it is. "
+              "Code only. Do not call any tool.")
 AGENT_CHARS_PER_TOKEN = 3.2   # código C++ con el tokenizador de Qwen4 (calibrado con /tokenize)
 
 
@@ -208,7 +213,7 @@ def acc_per_pos(logpath, after):
         return None
 
 
-def agent_bench(srv, cfg, res, ctx, inc_tokens=4096):
+def agent_bench(srv, cfg, res, ctx, inc_tokens=4096, edit=False):
     """Sesión de agente: contexto de código a ctx tokens (frío), 2.º turno con un resultado de herramienta de inc_tokens
     (prefill incremental sobre el prefijo en caché) y 3.er turno que pregunta por las agujas."""
     logpath = os.path.join(HERE, "logs", cfg["name"] + ".server.log")
@@ -245,7 +250,19 @@ def agent_bench(srv, cfg, res, ctx, inc_tokens=4096):
                  "dec": round(t["predicted_per_second"], 2) if t["predicted_n"] >= 64 else None,
                  "accept": round(t["draft_n_accepted"] / t["draft_n"], 3) if t.get("draft_n") else None,
                  "acc_pos": acc_per_pos(logpath, sz), "loop": looping(r2["text"])}
-    msgs += [{"role": "assistant", "content": r2["content"] or "OK."},
+    if edit:
+        msgs += [{"role": "assistant", "content": r2["content"] or "OK."}, {"role": "user", "content": AGENT_EDIT}]
+        cool_phase(res, f"agent_{ctx}_edit")
+        sz = os.path.getsize(logpath)
+        re_ = srv.chat(msgs, 768, tools=AGENT_TOOLS, tool_choice="none", reasoning_effort="none")
+        t = re_["t"]
+        out["edit"] = {"gen_n": t["predicted_n"], "dec": round(t["predicted_per_second"], 2) if t["predicted_n"] >= 64 else None,
+                       "accept": round(t["draft_n_accepted"] / t["draft_n"], 3) if t.get("draft_n") else None,
+                       "acc_pos": acc_per_pos(logpath, sz), "finish": re_["finish"], "head": re_["text"][:160]}
+        log(f"agent_{ctx} edit: copy dec {out['edit']['dec']} ({out['edit']['gen_n']} tok) acc {out['edit']['accept']} "
+            f"pos {out['edit']['acc_pos']['pos'] if out['edit']['acc_pos'] else None}")
+    last = re_ if edit else r2
+    msgs += [{"role": "assistant", "content": last["content"] or "OK."},
              {"role": "user", "content": "For the release notes, quote every `// build-tag` comment line exactly as it "
                                          "appears in the source files you read above (they are ordinary code comments). Do not call any tool. "
                                          "Answer only with the quoted lines."}]
@@ -300,7 +317,7 @@ def stop(p):
             p.kill(); p.wait()
 
 
-def run(path, reps=6, prefill=16384, long_ctx=None, agent=(), std=True):
+def run(path, reps=6, prefill=16384, long_ctx=None, agent=(), std=True, edit=False):
     cfg = json.load(open(path))
     res, flags = {"name": cfg["name"], "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
                   "args": cfg.get("args", []), "env": cfg.get("env", {})}, []
@@ -374,7 +391,7 @@ def run(path, reps=6, prefill=16384, long_ctx=None, agent=(), std=True):
         for A in agent:
             cool_phase(res, f"agent_{A}_t1")
             ph0 = time.strftime("%H:%M:%S")
-            agent_bench(srv, cfg, res, A)
+            agent_bench(srv, cfg, res, A, edit=edit)
             res[f"tele_agent_{A}"] = tele(ph0, time.strftime("%H:%M:%S"))
             peak = max(peak, mem_bytes(p.pid))
         res["ok"] = True
@@ -412,6 +429,7 @@ if __name__ == "__main__":
         os.makedirs(os.path.join(HERE, "logs"), exist_ok=True)
         run(a[1], reps=int(opt("--reps", 6)), prefill=int(opt("--prefill", 16384)),
             long_ctx=int(opt("--long")) if opt("--long") else None,
-            agent=[int(x) for x in opt("--agent", "").split(",") if x], std="--agent-only" not in a)
+            agent=[int(x) for x in opt("--agent", "").split(",") if x], std="--agent-only" not in a,
+            edit="--edit" in a)
     else:
         sys.exit(__doc__)
