@@ -1409,3 +1409,28 @@ Fusión en Vulkan tras GGML_VK_FA_SPARSE_LIST=1, grafo y CPU sin cambios, salida
 - Si la FA no toma esa ruta: escribe la TOP_K_MASK en ese momento (ggml_vk_top_k_mask + sync) y sigue igual.
 - Sincronización: el gancho de barreras mira también las fuentes de la TOP_K_MASK diferida (como en la #3) y marca su dst como escrito.
 - Test: test-backend-ops con grafo completo TOP_K + TOP_K_MASK + FA dispersa; equivalencia greedy en servidor.
+
+### 08-dic 23:00–23:52 — palanca #6: lista dispersa desde las picks (GGML_VK_FA_SPARSE_LIST=1, queue-sl.sh) — ADOPTADA (best-config = q4-best-sl, parche 0029)
+Cambio frente al diseño: sin máscara compacta. Cada entrada de la lista lleva en los bits 27..30 las filas del tile que
+la conservan; el flip da 0 / -inf con ese bit (SPARSE_ROWBITS_BIT, 1<<25 en mask_n_head_log2). Shader nuevo
+flash_attn_sparse_list.comp (bitmaps por fila en LDS, unión ascendente, -1 de relleno, tope cap). Si la FA no toma la ruta
+flip con tile ≤ 4, escribe la TOP_K_MASK antes. test-backend-ops: 5 casos de grafo completo (64/102/128/66 tokens,
+KV 8192/10000/16384, picks solapadas y no), FLASH_ATTN_EXT 6038/6038, TOP_K_MASK 38/38. Un aborto "unaligned K/V" del
+flip en el test era del test (tensores de índices de 8 B antes de K/V), no del motor.
+Equivalencia: 4/4 IGUAL, eq_long 16K IGUAL (needles 3/3).
+
+| (cc / sl, 2 rondas) | cc | sl |
+|---|---:|---:|
+| pp16K | 526.1 / 525.5 | 529.0 / 529.6 (+0.7 %) |
+| 32K t1 | 488.5 / 488.6 | 494.5 / 494.2 (+1.2 %) |
+| 32K t2 (+3.4K) | 434.1 / 435.3 | 443.5 / 441.2 (+1.6 %) |
+| 48K t1 | 481.1 / 481.0 | 489.1 / 488.5 (+1.6 %) |
+| 48K t2 (+3.4K) | 426.1 / 423.6 | 436.0 / 433.6 (+2.4 %) |
+| dec_short | 31.03 / 30.89 | 30.92 / 30.84 (ruido) |
+Todas las cifras sl > todas las cc. El plan externo esperaba +2.5–4 %; la estimación previa +1–2 %: se cumple la estimación.
+
+### 08-dic 23:55 — palanca #10a (split-K de las mat-vec HC) — RECHAZADA sin código
+El barrido de mat-vec del 06-dic (logs/mmvtune) ya mide las dos formas con 16 variantes: q8_0 m=260 k=8192 y m=8192 k=256
+van a 28–30 µs con n=1..3 en todas (≈ 76–80 GB/s, techo ≈ 27.5 µs). wglarge/wgauto ganan ≤ 1 % en m=260; m=8192 k=256
+pierde con wglarge (+100–270 %). No hay desequilibrio de ola que arreglar. En el modelo real van a ~33–35 µs por llamada:
+la diferencia es el contexto (cachés frías, barreras), que el split-K no cambia.

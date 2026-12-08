@@ -1,0 +1,686 @@
+From f8b0559269a56bbb7d982d17b0e18f39eb33bc38 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?=
+ <129730697+enruben@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 23:52:33 +0100
+Subject: [PATCH] vulkan : the sparse prefill list from the TOP_K picks, the
+ QSA mask is not written
+
+With GGML_VK_FA_SPARSE_LIST=1 a prefill TOP_K_MASK (keep = FILL 0, f16,
+64 tokens or more) whose only reader is one flash attention is not
+written. When that attention takes the sparse flip tile path, the new
+flash_attn_sparse_list.comp builds the tile list from the mask sources:
+each row sets the bits of its kept cells (live picks, their blocks, the
+extra cells, as top_k_mask.comp) in shared memory, and the union is
+written in ascending order, -1 padded, the list the compaction makes
+from the mask. Bits 27..30 of an entry tell which tile rows keep the
+position, so the flip shader gives 0 or -inf without reading the mask
+(SPARSE_ROWBITS_BIT in mask_n_head_log2). Any other attention path
+writes the mask first. The 168 MB mask at 41K is not written, scanned
+or read. Before it skips the mask it checks on the allocated graph that
+no node up to the attention writes its sources; the barrier logic also
+checks them. test-backend-ops gets whole-graph cases.
+
+Radeon 880M, Qwen4-35B-A3B UD-Q4_K_XL, server bench, 2 rounds: prefill
++0.7 % at 16K, +1.2-1.6 % at 32K, +1.6-2.4 % at 48K. Greedy output
+identical, also on a 16K needles document.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../ggml-vulkan/ggml-vulkan-push-constants.h  |  17 ++
+ ggml/src/ggml-vulkan/ggml-vulkan-types.h      |   4 +
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          | 160 +++++++++++++++++-
+ .../vulkan-shaders/flash_attn_base.glsl       |  10 +-
+ .../vulkan-shaders/flash_attn_cm1_flip.comp   |  10 +-
+ .../flash_attn_sparse_list.comp               | 148 ++++++++++++++++
+ .../vulkan-shaders/vulkan-shaders-gen.cpp     |   1 +
+ tests/test-backend-ops.cpp                    | 113 +++++++++++++
+ 8 files changed, 459 insertions(+), 4 deletions(-)
+ create mode 100644 ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_list.comp
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+index 4f792026e..bc4321e38 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+@@ -1049,6 +1049,23 @@ struct vk_op_flash_attn_sparse_compact_push_constants {
+     uint32_t rows;      // mask rows per list: > 1 compacts the union of a tile of query rows
+ };
+ 
++// TEMP (qwen4 optim): flash_attn_sparse_list.comp, the sparse index list from the TOP_K_MASK sources
++struct vk_op_flash_attn_sparse_list_push_constants {
++    uint32_t KV;
++    uint32_t n_top;
++    uint32_t n_pick;
++    uint32_t n_blk;
++    uint32_t n_extra;
++    uint32_t has_score;
++    uint32_t nem1;
++    uint32_t rows;
++    uint32_t cap;
++    uint32_t k_offset;
++    uint32_t s_offset;
++    uint32_t b_offset;
++    uint32_t e_offset;
++};
++
+ template <typename T> void init_pushconst_tensor_offsets(ggml_backend_vk_context * ctx, T &p, const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * src2, const ggml_tensor * src3, ggml_tensor * dst) {
+     GGML_UNUSED(p);
+     GGML_UNUSED(src0);
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index c95059219..1a68e628a 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1108,6 +1108,7 @@ struct vk_device_struct {
+     std::map<std::pair<uint32_t, uint32_t>, vk_pipeline> pipeline_fa_mask_opt;
+ 
+     vk_pipeline pipeline_fa_sparse_compact;
++    vk_pipeline pipeline_fa_sparse_list;
+     vk_pipeline pipeline_fa_sparse_compact_subgroup;
+     bool fa_sparse_compact_use_subgroups;
+ 
+@@ -1458,6 +1459,9 @@ struct ggml_backend_vk_context {
+     // state store read the window and x directly (see ggml_vk_concat_defer)
+     struct deferred_concat { const ggml_tensor * concat, * w, * x, * cont, * cpy; };
+     std::vector<deferred_concat> deferred_concats;
++    // TEMP (qwen4 optim): a TOP_K_MASK not written yet, read only by the flash attention fa
++    struct deferred_mask { const ggml_tensor * tkm, * fa; };
++    std::vector<deferred_mask> deferred_masks;
+     // cache view that the fused GATED_DELTA_NET writes its state into (nullptr = not fused)
+     const ggml_tensor * fused_gdn_cache_view {};
+     // MUL_MAT_ID + MUL (router weights) in the int8 matmul epilogue of prefill
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index e8e8bf50f..0009f560e 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -3933,6 +3933,9 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             ggml_vk_create_pipeline(device, device->pipeline_fa_sparse_compact, "fa_sparse_compact", fa_sparse_compact_len, fa_sparse_compact_data, "main", 2, sizeof(vk_op_flash_attn_sparse_compact_push_constants), {1, 1, 1}, {compact_max}, 1, true);
+         }
+     }
++    if (device->properties.limits.maxComputeSharedMemorySize >= 4 * 2112 * 4 + 256 * 4) {
++        ggml_vk_create_pipeline(device, device->pipeline_fa_sparse_list, "fa_sparse_list", fa_sparse_list_len, fa_sparse_list_data, "main", 5, sizeof(vk_op_flash_attn_sparse_list_push_constants), {1, 1, 1}, {256}, 1);
++    }
+     ggml_vk_create_pipeline(device, device->pipeline_fa_kv_rows_copy, "fa_kv_rows_copy", fa_kv_rows_copy_len, fa_kv_rows_copy_data, "main", 3, 5 * sizeof(uint32_t), {256 * 8, 1, 1}, {}, 1);
+ 
+     if (device->subgroup_clustered && device->subgroup_require_full_support) {
+@@ -9773,6 +9776,8 @@ static bool ggml_vk_flash_attn_cm2_bias_stage_shmem_support(const vk_device& dev
+     return uint64_t(bias_sh) + iq_shmem + device->coopmat2_reserved_shmem <= device->properties.limits.maxComputeSharedMemorySize;
+ }
+ 
++static const ggml_backend_vk_context::deferred_mask * ggml_vk_deferred_mask_of(const ggml_backend_vk_context * ctx, const ggml_tensor * t);
++
+ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * q, const ggml_tensor * k, const ggml_tensor * v, const ggml_tensor * mask, const ggml_tensor * sinks, ggml_tensor * dst) {
+     VK_LOG_DEBUG("ggml_vk_flash_attn((" << q << ", name=" << q->name << ", type=" << q->type << ", ne0=" << q->ne[0] << ", ne1=" << q->ne[1] << ", ne2=" << q->ne[2] << ", ne3=" << q->ne[3] << ", nb0=" << q->nb[0] << ", nb1=" << q->nb[1] << ", nb2=" << q->nb[2] << ", nb3=" << q->nb[3];
+     std::cerr << "), (" << k << ", name=" << k->name << ", type=" << k->type << ", ne0=" << k->ne[0] << ", ne1=" << k->ne[1] << ", ne2=" << k->ne[2] << ", ne3=" << k->ne[3] << ", nb0=" << k->nb[0] << ", nb1=" << k->nb[1] << ", nb2=" << k->nb[2] << ", nb3=" << k->nb[3];
+@@ -10053,6 +10058,18 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+     }
+     const uint32_t sparse_cap = use_sparse ? std::min<uint32_t>(KV, sparse_tile * (uint32_t)n_kv_max) : 0;
+ 
++    // TEMP (qwen4 optim): the mask is a TOP_K_MASK not written yet (GGML_VK_FA_SPARSE_LIST=1). The flip tile path builds
++    // its list from the picks; any other path writes the mask first.
++    const ggml_backend_vk_context::deferred_mask * dmask = ggml_vk_deferred_mask_of(ctx, mask);
++    GGML_ASSERT(!dmask || dmask->fa == dst);
++    const bool sparse_list = dmask && use_sparse && sparse_flip && sparse_tile > 1 && sparse_tile <= 4 && nem2 == 1 && nem3 == 1 &&
++                             KV == dmask->tkm->ne[0] && nem1 == dmask->tkm->ne[1] && KV < (1u << 27);
++    if (dmask && !sparse_list) {
++        ggml_vk_sync_buffers(ctx, subctx);
++        ggml_vk_top_k_mask(ctx, subctx, const_cast<ggml_tensor *>(dmask->tkm));
++        ggml_vk_sync_buffers(ctx, subctx);
++    }
++
+     const uint32_t q_stride = (uint32_t)(nbq1 / ggml_type_size(q->type));
+     const uint32_t q_stride_eff = gqa_ratio > 1 ? (uint32_t)(nbq2 / ggml_type_size(q->type)) : q_stride;
+     uint32_t k_stride = (uint32_t)(nbk1 / ggml_type_size(k->type));
+@@ -10316,7 +10333,7 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+         ? ctx->device->pipeline_fa_sparse_compact_subgroup
+         : ctx->device->pipeline_fa_sparse_compact;
+     if (use_sparse) {
+-        ggml_pipeline_request_descriptor_sets(ctx, sparse_compact_pipeline, 1);
++        ggml_pipeline_request_descriptor_sets(ctx, sparse_list ? ctx->device->pipeline_fa_sparse_list : sparse_compact_pipeline, 1);
+         if (ctx->prealloc_size_y < sparse_idx_size) {
+             ctx->prealloc_size_y = sparse_idx_size;
+             ggml_vk_preallocate_buffers(ctx, subctx);
+@@ -10425,7 +10442,40 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+         ggml_vk_sync_buffers(ctx, subctx);
+     }
+ 
+-    if (use_sparse)
++    if (sparse_list)
++    {
++        const ggml_tensor * tkm    = dmask->tkm;
++        const ggml_tensor * top_k  = tkm->src[1];
++        const ggml_tensor * score  = tkm->src[2];
++        const ggml_tensor * blocks = tkm->src[3];
++        const ggml_tensor * extra  = tkm->src[4];
++        const vk_subbuffer tk_buf = ggml_vk_tensor_subbuffer(ctx, top_k, true);
++        const vk_op_flash_attn_sparse_list_push_constants sl_pc = {
++            KV,
++            (uint32_t)top_k->ne[0],
++            (uint32_t)(blocks ? blocks->ne[1] : score ? score->ne[0] : KV),
++            blocks ? (uint32_t)blocks->ne[0] : 0,
++            extra  ? (uint32_t)extra->ne[0]  : 0,
++            score  ? 1u : 0u,
++            nem1,
++            sparse_tile,
++            sparse_cap,
++            (uint32_t)(get_misalign_bytes(ctx, top_k) / ggml_type_size(top_k->type)),
++            score  ? (uint32_t)(get_misalign_bytes(ctx, score)  / ggml_type_size(score->type))  : 0,
++            blocks ? (uint32_t)(get_misalign_bytes(ctx, blocks) / ggml_type_size(blocks->type)) : 0,
++            extra  ? (uint32_t)(get_misalign_bytes(ctx, extra)  / ggml_type_size(extra->type))  : 0,
++        };
++        ggml_vk_dispatch_pipeline(ctx, subctx, ctx->device->pipeline_fa_sparse_list,
++                                  { tk_buf,
++                                    score  ? ggml_vk_tensor_subbuffer(ctx, score,  true) : tk_buf,
++                                    blocks ? ggml_vk_tensor_subbuffer(ctx, blocks, true) : tk_buf,
++                                    extra  ? ggml_vk_tensor_subbuffer(ctx, extra,  true) : tk_buf,
++                                    indices_buf }, sl_pc,
++                                  { CEIL_DIV(nem1, sparse_tile), 1, 1 });
++        ggml_vk_sync_buffers(ctx, subctx);
++        mask_n_head_log2 |= 1u << 25; // SPARSE_ROWBITS_BIT
++    }
++    else if (use_sparse)
+     {
+         const vk_op_flash_attn_sparse_compact_push_constants sc_pc = {
+             KV,
+@@ -14888,6 +14938,23 @@ static const ggml_backend_vk_context::deferred_concat * ggml_vk_deferred_concat_
+     return nullptr;
+ }
+ 
++// TEMP (qwen4 optim): the deferred TOP_K_MASK that t reads (t is the mask or a view of it), nullptr if none
++static const ggml_backend_vk_context::deferred_mask * ggml_vk_deferred_mask_of(const ggml_backend_vk_context * ctx, const ggml_tensor * t) {
++    if (ctx->deferred_masks.empty() || t == nullptr) {
++        return nullptr;
++    }
++    const ggml_tensor * root = t->view_src ? t->view_src : t;
++    if (root->op != GGML_OP_TOP_K_MASK) {
++        return nullptr;
++    }
++    for (const auto & d : ctx->deferred_masks) {
++        if (d.tkm == root) {
++            return &d;
++        }
++    }
++    return nullptr;
++}
++
+ // TEMP (qwen4 optim): GGML_VK_CONV_CAT=1. The conv state of a GDN layer in prefill is
+ //   cols = CONCAT(window [C, nw, S], x [C, T, S], dim 1);  CPY(view of the last cols of cols) -> state cache;
+ //   CONT(transpose(cols)) + SSM_CONV + SILU (fused, CONT_SSM_CONV_SILU)
+@@ -14993,6 +15060,69 @@ static void ggml_vk_cpy_deferred_concat(ggml_backend_vk_context * ctx, vk_contex
+     }
+ }
+ 
++// TEMP (qwen4 optim): GGML_VK_FA_SPARSE_LIST=1. A prefill TOP_K_MASK (keep = FILL 0, f16) read only by one sparse flash
++// attention is not written: the attention builds its sparse list from the picks (flash_attn_sparse_list.comp) instead of
++// compacting the 168 MB mask, and the list entries tell the shader which tile rows keep each position. If the attention
++// does not take that path, it writes the mask first. Checked on the allocated graph: no node between the TOP_K_MASK and
++// the attention may write its sources.
++static bool ggml_vk_top_k_mask_defer(ggml_backend_vk_context * ctx, const ggml_cgraph * cgraph, int node_idx) {
++    static const bool enabled = getenv("GGML_VK_FA_SPARSE_LIST") != nullptr && atoi(getenv("GGML_VK_FA_SPARSE_LIST")) != 0;
++    const ggml_tensor * tkm = cgraph->nodes[node_idx];
++    if (!enabled || ctx->device->disable_fusion || ctx->num_additional_fused_ops != 0 || !ctx->device->pipeline_fa_sparse_list) {
++        return false;
++    }
++    const ggml_tensor * keep = tkm->src[0];
++    if (tkm->type != GGML_TYPE_F16 || tkm->ne[1] < 64 || tkm->ne[2] != 1 || tkm->ne[3] != 1 || !ggml_is_contiguous(tkm) ||
++        tkm->ne[0] > 32 * 2112 || keep->op != GGML_OP_FILL || keep->type != GGML_TYPE_F16) {
++        return false;
++    }
++    const float keep_v = ggml_get_op_params_f32(keep, 0);
++    if (keep_v != 0.0f || std::signbit(keep_v)) {
++        return false;
++    }
++    auto of_tkm = [&](const ggml_tensor * t) { return t && (t == tkm || t->view_src == tkm); };
++    int fa_idx = -1;
++    for (int j = node_idx + 1; j < cgraph->n_nodes; ++j) {
++        const ggml_tensor * n = cgraph->nodes[j];
++        if (ggml_op_is_empty(n->op)) {
++            continue;
++        }
++        int n_reads = 0;
++        for (int s = 0; s < GGML_MAX_SRC; ++s) {
++            n_reads += of_tkm(n->src[s]) ? 1 : 0;
++        }
++        if (n_reads == 0) {
++            continue;
++        }
++        if (n->op == GGML_OP_FLASH_ATTN_EXT && fa_idx < 0 && n_reads == 1 && n->src[3] != tkm && of_tkm(n->src[3])) {
++            fa_idx = j;
++        } else {
++            return false;
++        }
++    }
++    if (fa_idx < 0) {
++        return false;
++    }
++    for (int j = node_idx + 1; j < fa_idx; ++j) {
++        const ggml_tensor * n = cgraph->nodes[j];
++        if (ggml_op_is_empty(n->op) || ggml_is_empty(n) || !n->buffer) {
++            continue;
++        }
++        for (int s = 0; s < 5; ++s) {
++            if (tkm->src[s] && ggml_vk_tensors_overlap(n, tkm->src[s], false)) {
++                return false;
++            }
++        }
++    }
++    ctx->deferred_masks.push_back({ tkm, cgraph->nodes[fa_idx] });
++    static bool logged = false;
++    if (!logged) {
++        logged = true;
++        GGML_LOG_INFO("%s: GGML_VK_FA_SPARSE_LIST: TOP_K_MASK not written (%s, %lld x %lld)\n", __func__, tkm->name, (long long) tkm->ne[0], (long long) tkm->ne[1]);
++    }
++    return true;
++}
++
+ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, int node_idx, ggml_tensor *node_begin, int node_idx_begin, bool last_node, bool almost_ready, bool submit){
+     ggml_tensor * node = cgraph->nodes[node_idx];
+     if (ggml_is_empty(node) || ggml_op_is_empty(node->op) || !node->buffer) {
+@@ -15009,6 +15139,10 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+         ggml_vk_count_fusion(ctx->device, "CONCAT_DEFERRED");
+         return false;
+     }
++    if (node->op == GGML_OP_TOP_K_MASK && ggml_vk_top_k_mask_defer(ctx, cgraph, node_idx)) {
++        ggml_vk_count_fusion(ctx->device, "TOP_K_MASK_DEFERRED");
++        return false;
++    }
+ 
+     ggml_tensor * src0 = node->src[0];
+     ggml_tensor * src1 = node->src[1];
+@@ -15098,6 +15232,18 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+                         break;
+                     }
+                 }
++                if (const auto * d = ggml_vk_deferred_mask_of(ctx, cur_node->src[j])) {
++                    // the attention reads the mask sources, and writes the mask itself if it does not take the list path
++                    GGML_ASSERT(cur_node == d->fa);
++                    bool src_written = false;
++                    for (int s = 0; s < 5; ++s) {
++                        src_written = src_written || (d->tkm->src[s] && overlaps_unsynced(d->tkm->src[s], ctx->unsynced_nodes_written));
++                    }
++                    if (src_written || overlaps_unsynced(d->tkm, ctx->unsynced_nodes_read) || overlaps_unsynced(d->tkm, ctx->unsynced_nodes_written)) {
++                        need_sync = true;
++                        break;
++                    }
++                }
+             }
+         }
+ 
+@@ -15131,6 +15277,14 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+                     ctx->unsynced_nodes_read.push_back(d->w);
+                     ctx->unsynced_nodes_read.push_back(d->x);
+                 }
++                if (const auto * d = ggml_vk_deferred_mask_of(ctx, cur_node->src[j])) {
++                    for (int s = 0; s < 5; ++s) {
++                        if (d->tkm->src[s]) {
++                            ctx->unsynced_nodes_read.push_back(d->tkm->src[s]);
++                        }
++                    }
++                    ctx->unsynced_nodes_written.push_back(d->tkm);
++                }
+             }
+         }
+     }
+@@ -15662,6 +15816,7 @@ void ggml_vk_graph_cleanup(ggml_backend_vk_context * ctx) {
+     ctx->unsynced_nodes_read.clear();
+     ctx->prealloc_x_need_sync = ctx->prealloc_y_need_sync = ctx->prealloc_split_k_need_sync = false;
+     ctx->deferred_concats.clear();
++    ctx->deferred_masks.clear();
+ 
+     ggml_vk_command_pool_cleanup(ctx->device, ctx->compute_cmd_pool);
+     if (ctx->device->async_use_transfer_queue) {
+@@ -17302,6 +17457,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+     VK_LOG_DEBUG("ggml_backend_vk_graph_compute(" << cgraph->n_nodes << " nodes)");
+     ggml_backend_vk_context * ctx = (ggml_backend_vk_context *)backend->context;
+     ctx->deferred_concats.clear();
++    ctx->deferred_masks.clear();
+ 
+     ctx->mmv_id_list_ids = nullptr;
+     ctx->device->diag_cgraph = nullptr;
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl
+index 848798895..92daf034a 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_base.glsl
+@@ -86,6 +86,10 @@ layout (push_constant) uniform parameter {
+ } p;
+ 
+ #define SINK_ENABLE_BIT (1<<24)
++// TEMP (qwen4 optim): sparse list entries carry in bits 27..30 the tile rows that keep them (flash_attn_sparse_list.comp)
++#define SPARSE_ROWBITS_BIT (1<<25)
++#define SPARSE_ROW_SHIFT 27
++#define SPARSE_COL_MASK 0x07FFFFFFu
+ #define N_LOG2_MASK 0xFFFF
+ 
+ layout (binding = 4) readonly buffer S {float data_s[];};
+@@ -279,7 +283,11 @@ bool fa_kv_index(uint lin, out uint kv_col) {
+             kv_col = 0;
+             return false;
+         }
+-        uint idx = uint(data_kv_indices[kv_indices_base + lin]);
++        const int32_t raw = data_kv_indices[kv_indices_base + lin];
++        uint idx = uint(raw);
++        if (USE_SPARSE && (p.mask_n_head_log2 & SPARSE_ROWBITS_BIT) != 0 && raw >= 0) {
++            idx &= SPARSE_COL_MASK;
++        }
+         bool valid = idx < p.n_kv_cache;
+         kv_col = valid ? idx : 0;
+         return valid;
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
+index 91141dd8e..1f6607d3f 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
+@@ -389,7 +389,15 @@ void main() {
+ 
+         if (MASK_ENABLE && (mask_bits != MASK_OPT_ALL_ZERO || USE_BIAS) && mytok < p.nem1) {
+             const uint32_t moff = m_offset + mytok * KV + j * Bc + lc * FL_CPL;
+-            if (USE_SPARSE) {
++            if (USE_SPARSE && GQA_TOK > 1 && (p.mask_n_head_log2 & SPARSE_ROWBITS_BIT) != 0) {
++                // the list entry tells which tile rows keep the position: 0 if this row does, else -inf, as in the mask
++                const uint32_t rbit = SPARSE_ROW_SHIFT + (mytok - gqa_iq1 * GQA_TOK);
++                [[unroll]] for (uint32_t k = 0; k < FL_CPL; ++k) {
++                    const uint32_t lin = j * Bc + lc * FL_CPL + k;
++                    const int32_t raw = lin < p.split_kv ? data_kv_indices[kv_indices_base + lin] : -1;
++                    bv[k] += raw < 0 ? float(NEG_FLT16_MAX) : (((uint32_t(raw) >> rbit) & 1u) != 0 ? 0.0 : uintBitsToFloat(0xFF800000u));
++                }
++            } else if (USE_SPARSE) {
+                 // the mask column is the gathered KV position; inactive slots are masked out
+                 [[unroll]] for (uint32_t k = 0; k < FL_CPL; ++k) {
+                     uint32_t mcol;
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_list.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_list.comp
+new file mode 100644
+index 000000000..2ec40724e
+--- /dev/null
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_list.comp
+@@ -0,0 +1,148 @@
++#version 450
++
++#extension GL_EXT_control_flow_attributes : enable
++
++// TEMP (qwen4 optim): the sparse index list of a prefill tile, built from the TOP_K_MASK sources instead of its mask.
++// One workgroup per tile of up to MAX_ROWS query rows. Each row sets the bits of its kept cells in a bitmap in shared
++// memory (the same cells as top_k_mask.comp: live picks, their blocks, the extra cells). The list is the union of the
++// rows in ascending order, -1 padded, at most cap entries: the list flash_attn_sparse_compact.comp makes from the
++// mask. Bits 27..30 of an entry tell which rows keep it, so the attention does not read the mask.
++
++#define MAX_ROWS 4
++#define MAX_WORDS 2112
++#define ROW_SHIFT 27
++
++layout(constant_id = 0) const uint BLOCK_SIZE = 256;
++
++layout(local_size_x_id = 0, local_size_y = 1, local_size_z = 1) in;
++
++layout(push_constant) uniform parameter
++{
++    uint KV;
++    uint n_top;
++    uint n_pick;
++    uint n_blk;   // 0: a pick is a cell
++    uint n_extra;
++    uint has_score;
++    uint nem1;
++    uint rows;
++    uint cap;
++
++    uint k_offset;
++    uint s_offset;
++    uint b_offset;
++    uint e_offset;
++} p;
++
++layout(binding = 0, std430) readonly buffer K { int data_k[]; };
++layout(binding = 1, std430) readonly buffer S { uint data_s[]; };
++layout(binding = 2, std430) readonly buffer B { int data_b[]; };
++layout(binding = 3, std430) readonly buffer E { int data_e[]; };
++layout(binding = 4, std430) writeonly buffer I { int data_i[]; };
++
++shared uint bits_sh[MAX_ROWS * MAX_WORDS];
++shared uint scan_sh[BLOCK_SIZE];
++
++uint W;
++
++void set_bit(const uint r, const int c) {
++    if (c >= 0 && uint(c) < p.KV) {
++        atomicOr(bits_sh[r * W + uint(c) / 32], 1u << (uint(c) % 32));
++    }
++}
++
++// score > -inf
++bool is_live(const uint s) {
++    return s != 0xFF800000u && (s & 0x7FFFFFFFu) <= 0x7F800000u;
++}
++
++void main() {
++    const uint tid  = gl_LocalInvocationIndex;
++    const uint tile = gl_WorkGroupID.x;
++    const uint row0 = tile * p.rows;
++    const uint n_rows = min(p.rows, p.nem1 - min(row0, p.nem1));
++    W = (p.KV + 31) / 32;
++
++    for (uint i = tid; i < n_rows * W; i += BLOCK_SIZE) {
++        bits_sh[i] = 0;
++    }
++    barrier();
++
++    for (uint r = 0; r < n_rows; ++r) {
++        const uint row = row0 + r;
++        for (uint i = tid; i < p.n_top + p.n_extra; i += BLOCK_SIZE) {
++            if (i >= p.n_top) {
++                set_bit(r, data_e[p.e_offset + row*p.n_extra + (i - p.n_top)]);
++                continue;
++            }
++            const int pk = data_k[p.k_offset + row*p.n_top + i];
++            if (pk < 0 || uint(pk) >= p.n_pick) {
++                continue;
++            }
++            if (p.has_score != 0 && !is_live(data_s[p.s_offset + row*p.n_pick + uint(pk)])) {
++                continue;
++            }
++            if (p.n_blk == 0) {
++                set_bit(r, pk);
++                continue;
++            }
++            for (uint k = 0; k < p.n_blk; ++k) {
++                set_bit(r, data_b[p.b_offset + uint(pk)*p.n_blk + k]);
++            }
++        }
++    }
++    barrier();
++
++    // contiguous word segments, one per thread, so one scan gives the slots in ascending order
++    const uint seg   = (W + BLOCK_SIZE - 1) / BLOCK_SIZE;
++    const uint begin = min(tid * seg, W);
++    const uint end   = min(begin + seg, W);
++
++    uint count = 0;
++    for (uint w = begin; w < end; ++w) {
++        uint u = 0;
++        for (uint r = 0; r < n_rows; ++r) {
++            u |= bits_sh[r * W + w];
++        }
++        count += bitCount(u);
++    }
++
++    // Hillis-Steele inclusive prefix sum of the per-thread counts
++    scan_sh[tid] = count;
++    barrier();
++    for (uint off = 1; off < BLOCK_SIZE; off <<= 1) {
++        uint add = 0;
++        if (tid >= off) {
++            add = scan_sh[tid - off];
++        }
++        barrier();
++        scan_sh[tid] += add;
++        barrier();
++    }
++
++    const uint total    = scan_sh[BLOCK_SIZE - 1];
++    const uint out_base = tile * p.cap;
++    uint slot = scan_sh[tid] - count;
++    for (uint w = begin; w < end && slot < p.cap; ++w) {
++        uint rw[MAX_ROWS];
++        uint u = 0;
++        [[unroll]] for (uint r = 0; r < MAX_ROWS; ++r) {
++            rw[r] = r < n_rows ? bits_sh[r * W + w] : 0u;
++            u |= rw[r];
++        }
++        while (u != 0 && slot < p.cap) {
++            const uint b = findLSB(u);
++            u &= u - 1;
++            uint rm = 0;
++            [[unroll]] for (uint r = 0; r < MAX_ROWS; ++r) {
++                rm |= ((rw[r] >> b) & 1u) << r;
++            }
++            data_i[out_base + slot] = int((w * 32 + b) | (rm << ROW_SHIFT));
++            ++slot;
++        }
++    }
++
++    for (uint s = min(total, p.cap) + tid; s < p.cap; s += BLOCK_SIZE) {
++        data_i[out_base + s] = -1;
++    }
++}
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index c78315251..c5c799df5 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -992,6 +992,7 @@ void process_shaders() {
+ 
+     string_to_spv("fa_sparse_compact", "flash_attn_sparse_compact.comp", {});
+     string_to_spv("fa_sparse_compact_subgroup", "flash_attn_sparse_compact.comp", {{"USE_SUBGROUPS", "1"}});
++    string_to_spv("fa_sparse_list", "flash_attn_sparse_list.comp", {});
+     string_to_spv("fa_kv_rows_copy", "flash_attn_kv_rows_copy.comp", {});
+ 
+     string_to_spv("quantize_q8_1", "quantize_q8_1.comp", {});
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index 7a1dec6a5..5265fb386 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -11806,6 +11806,112 @@ struct test_top_k_mask : public test_case {
+     }
+ };
+ 
++// TEMP (qwen4 optim): QSA selection as the qwen4exp graph builds it, TOP_K_MASK (keep = FILL 0) read only by a sparse
++// flash attention. Vulkan with GGML_VK_FA_SPARSE_LIST=1 (and GGML_VK_FA_SPARSE_PREFILL=1 GGML_VK_FA_SPARSE_TILE=4) does
++// not write the mask and builds the sparse list from the picks.
++struct test_fa_sparse_list : public test_case {
++    const int64_t n_kv;
++    const int64_t n_pool;  // pools of 4 cells
++    const int64_t n_top;
++    const int64_t n_extra;
++    const int64_t nt;      // tokens
++    const int64_t hs;
++    const int64_t nh_kv;
++    const int64_t gqa;
++    const bool    overlap; // the tokens pick mostly the same pools, as neighbours do
++
++    std::string vars() override {
++        return VARS_TO_STR9(n_kv, n_pool, n_top, n_extra, nt, hs, nh_kv, gqa, overlap);
++    }
++
++    bool run_whole_graph() override { return true; }
++
++    test_fa_sparse_list(int64_t n_kv = 8192, int64_t n_pool = 2048, int64_t n_top = 512, int64_t n_extra = 3, int64_t nt = 64,
++            int64_t hs = 256, int64_t nh_kv = 2, int64_t gqa = 8, bool overlap = true)
++        : n_kv(n_kv), n_pool(n_pool), n_top(n_top), n_extra(n_extra), nt(nt), hs(hs), nh_kv(nh_kv), gqa(gqa), overlap(overlap) {}
++
++    ggml_tensor * build_graph(ggml_context * ctx) override {
++        // q, k and v first: the flip path needs 16-byte aligned K/V, and the index tensors can end at 8 bytes
++        ggml_tensor * q = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, hs, nt, nh_kv*gqa, 1);
++        ggml_tensor * k = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, hs, n_kv, nh_kv, 1);
++        ggml_tensor * v = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, hs, n_kv, nh_kv, 1);
++        ggml_tensor * keep = ggml_fill(ctx, ggml_new_tensor_1d(ctx, GGML_TYPE_F16, n_kv), 0.0f);
++        ggml_tensor * top_k = ggml_new_tensor_2d(ctx, GGML_TYPE_I32, n_top, nt);
++        ggml_set_name(top_k, "top_k");
++        ggml_tensor * score = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, n_pool, nt);
++        ggml_set_name(score, "score");
++        ggml_tensor * blocks = ggml_new_tensor_2d(ctx, GGML_TYPE_I32, 4, n_pool);
++        ggml_set_name(blocks, "blocks");
++        ggml_tensor * extra = ggml_new_tensor_2d(ctx, GGML_TYPE_I32, n_extra, nt);
++        ggml_set_name(extra, "extra");
++
++        ggml_tensor * sel = ggml_top_k_mask(ctx, keep, top_k, score, blocks, extra);
++        ggml_tensor * m = ggml_reshape_4d(ctx, sel, n_kv, nt, 1, 1);
++
++        ggml_tensor * out = ggml_flash_attn_ext(ctx, q, k, v, m, 1.0f/sqrtf((float) hs), 0.0f, 0.0f);
++        ggml_flash_attn_ext_set_n_kv_max(out, 4*n_top + n_extra);
++        ggml_prec_set_acc(out, GGML_PREC_F32);
++        ggml_set_name(out, "out");
++        return out;
++    }
++
++    void initialize_tensors(ggml_context * ctx) override {
++        std::mt19937 gen(0x5157);
++        for (ggml_tensor * t = ggml_get_first_tensor(ctx); t != NULL; t = ggml_get_next_tensor(ctx, t)) {
++            if (strcmp(t->name, "top_k") == 0) {
++                std::vector<int32_t> data(ggml_nelements(t));
++                std::vector<int32_t> order(n_pool);
++                for (int64_t i = 0; i < n_pool; ++i) {
++                    order[i] = i;
++                }
++                std::shuffle(order.begin(), order.end(), gen);
++                for (int64_t r = 0; r < nt; ++r) {
++                    if (!overlap) {
++                        std::shuffle(order.begin(), order.end(), gen);
++                    }
++                    for (int64_t j = 0; j < n_top; ++j) {
++                        // neighbours share most picks, a few differ; some picks fall out of range
++                        int32_t pk = order[j];
++                        if (overlap && gen() % 8 == 0) {
++                            pk = order[n_top + gen() % (n_pool - n_top)];
++                        }
++                        if (gen() % 64 == 0) {
++                            pk = gen() % 2 ? -1 : (int32_t) n_pool;
++                        }
++                        data[r*n_top + j] = pk;
++                    }
++                }
++                ggml_backend_tensor_set(t, data.data(), 0, data.size()*sizeof(int32_t));
++            } else if (strcmp(t->name, "score") == 0) {
++                std::vector<float> data(ggml_nelements(t));
++                std::uniform_real_distribution<float> dis(0.0f, 1.0f);
++                for (auto & s : data) {
++                    s = gen() % 8 == 0 ? -INFINITY : dis(gen);
++                }
++                ggml_backend_tensor_set(t, data.data(), 0, data.size()*sizeof(float));
++            } else if (strcmp(t->name, "blocks") == 0) {
++                // pool p holds cells 4p..4p+3, cells past n_kv are the n_kv sentinel
++                std::vector<int32_t> data(ggml_nelements(t));
++                for (int64_t i = 0; i < (int64_t) data.size(); ++i) {
++                    data[i] = i < n_kv ? (int32_t) i : (int32_t) n_kv;
++                }
++                ggml_backend_tensor_set(t, data.data(), 0, data.size()*sizeof(int32_t));
++            } else if (strcmp(t->name, "extra") == 0) {
++                // the tail: the last cells, one sentinel now and then; every row keeps at least one cell
++                std::vector<int32_t> data(ggml_nelements(t));
++                for (int64_t r = 0; r < nt; ++r) {
++                    for (int64_t j = 0; j < n_extra; ++j) {
++                        data[r*n_extra + j] = j > 0 && gen() % 4 == 0 ? (int32_t) n_kv : (int32_t) (n_kv - 1 - j - (r % 3));
++                    }
++                }
++                ggml_backend_tensor_set(t, data.data(), 0, data.size()*sizeof(int32_t));
++            } else {
++                init_tensor_uniform(t);
++            }
++        }
++    }
++};
++
+ // Deserializable generic test case
+ struct input_tensor {
+     ggml_type type;
+@@ -12699,6 +12805,13 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+         }
+     }
+ 
++    // TEMP (qwen4 optim): QSA selection read by a sparse flash attention
++    test_cases.emplace_back(new test_fa_sparse_list());
++    test_cases.emplace_back(new test_fa_sparse_list(8192, 2048, 512, 3, 102));
++    test_cases.emplace_back(new test_fa_sparse_list(8192, 2048, 512, 3, 64, 256, 2, 8, false));
++    test_cases.emplace_back(new test_fa_sparse_list(16384, 4096, 512, 3, 128));
++    test_cases.emplace_back(new test_fa_sparse_list(10000, 2500, 512, 3, 66));
++
+     for (ggml_type type : {GGML_TYPE_F16, GGML_TYPE_F32}) {
+         // blocks with extra cells and scores (k-pool)
+         test_cases.emplace_back(new test_top_k_mask(type));
+-- 
+2.56.1
+

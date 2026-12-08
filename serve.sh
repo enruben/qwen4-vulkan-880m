@@ -46,6 +46,8 @@ export LLAMA_MTP_KV_ONLY="${LLAMA_MTP_KV_ONLY:-1}"
 export LLAMA_PLE_CONV_SSM="${LLAMA_PLE_CONV_SSM:-1}"
 # Prefill: the GDN conv reads its state window and the new tokens in place, without the CONCAT copy (patch 0028).
 export GGML_VK_CONV_CAT="${GGML_VK_CONV_CAT:-1}"
+# Prefill: the sparse attention builds its token list from the indexer picks, without the 168 MB QSA mask (patch 0029).
+export GGML_VK_FA_SPARSE_LIST="${GGML_VK_FA_SPARSE_LIST:-1}"
 # 2048-token batches: fewer passes over the experts, +17 % prefill at 32-48K, +1.45 GiB. UBATCH=512 saves the memory.
 UB="${UBATCH:-2048}"
 export LD_LIBRARY_PATH="$LLAMA_DIR/build/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
