@@ -1,0 +1,372 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+index be8b87b57..4f792026e 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+@@ -871,6 +871,8 @@ struct vk_op_ssm_conv_push_constants {
+     uint32_t nc, ncs, nr, n_t, n_s;
+     uint32_t nb00;
+     uint32_t dil;
++    uint32_t split_nw;      // > 0: the first split_nw time steps come from src0, the rest from src2 (x)
++    uint32_t x_nbt, x_nbs;  // time and sequence strides of x (bytes); its channel stride is 4
+ };
+ 
+ struct vk_op_conv2d_push_constants {
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index 6602564eb..c95059219 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1454,6 +1454,10 @@ struct ggml_backend_vk_context {
+     bool fused_scale_unary {};
+     // CONT (of a transposed view) + SSM_CONV + SILU: ssm_conv reads the view by its strides
+     bool fused_cont_ssm_conv {};
++    // TEMP (qwen4 optim): GGML_VK_CONV_CAT=1, CONCAT(window, x) of a conv state that is not run: the fused conv and the
++    // state store read the window and x directly (see ggml_vk_concat_defer)
++    struct deferred_concat { const ggml_tensor * concat, * w, * x, * cont, * cpy; };
++    std::vector<deferred_concat> deferred_concats;
+     // cache view that the fused GATED_DELTA_NET writes its state into (nullptr = not fused)
+     const ggml_tensor * fused_gdn_cache_view {};
+     // MUL_MAT_ID + MUL (router weights) in the int8 matmul epilogue of prefill
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 128d9f86a..e8e8bf50f 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -12886,6 +12886,8 @@ void ggml_vk_ssm_scan(ggml_backend_vk_context * ctx, vk_context& subctx, ggml_te
+         pc, elements);
+ }
+ 
++static const ggml_backend_vk_context::deferred_concat * ggml_vk_deferred_concat_of(const ggml_backend_vk_context * ctx, const ggml_tensor * t);
++
+ void ggml_vk_ssm_conv(ggml_backend_vk_context * ctx, vk_context& subctx, const struct ggml_cgraph * cgraph, int node_idx) {
+     if (ctx->fused_cont_ssm_conv) {
+         // nodes: CONT, SSM_CONV, SILU; the conv reads the CONT's source (a transposed view) directly
+@@ -12894,6 +12896,33 @@ void ggml_vk_ssm_conv(ggml_backend_vk_context * ctx, vk_context& subctx, const s
+         ggml_tensor * dst  = cgraph->nodes[node_idx + 2];
+         const ggml_tensor * src0 = cont->src[0];
+         const ggml_tensor * src1 = conv->src[1];
++        if (const auto * d = ggml_vk_deferred_concat_of(ctx, src0)) {
++            // the window and x as transposed views, like src0: [time, channels, seqs]
++            GGML_ASSERT(cont == d->cont);
++            auto tr = [](const ggml_tensor * t) {
++                ggml_tensor v = *t;
++                v.ne[0] = t->ne[1]; v.ne[1] = t->ne[0];
++                v.nb[0] = t->nb[1]; v.nb[1] = t->nb[0];
++                return v;
++            };
++            const ggml_tensor w = tr(d->w);
++            const ggml_tensor x = tr(d->x);
++            ggml_vk_op_f32<vk_op_ssm_conv_push_constants>(ctx, subctx, &w, src1, &x, nullptr, dst, GGML_OP_SSM_CONV, {
++                (uint32_t)w.nb[1], (uint32_t)w.nb[2],
++                (uint32_t)src1->nb[1],
++                (uint32_t)dst->nb[0], (uint32_t)dst->nb[1], (uint32_t)dst->nb[2],
++                (uint32_t)src1->ne[0],
++                (uint32_t)src0->ne[0],
++                (uint32_t)w.ne[1],
++                (uint32_t)dst->ne[1],
++                (uint32_t)dst->ne[2],
++                (uint32_t)w.nb[0],
++                (uint32_t)std::max(1, ggml_get_op_params_i32(conv, 0)),
++                (uint32_t)d->w->ne[1],
++                (uint32_t)d->x->nb[1], (uint32_t)d->x->nb[2],
++            }, ctx->device->pipeline_ssm_conv_silu_f32);
++            return;
++        }
+         ggml_vk_op_f32<vk_op_ssm_conv_push_constants>(ctx, subctx, src0, src1, src0, nullptr, dst, GGML_OP_SSM_CONV, {
+             (uint32_t)src0->nb[1], (uint32_t)src0->nb[2],
+             (uint32_t)src1->nb[1],
+@@ -14840,6 +14869,130 @@ void ggml_vk_preallocate_buffers(ggml_backend_vk_context * ctx, vk_context subct
+     }
+ }
+ 
++static bool ggml_vk_can_fuse_cont_ssm_conv(const ggml_backend_vk_context * ctx, const struct ggml_cgraph * cgraph, int node_idx);
++
++// TEMP (qwen4 optim): the deferred CONCAT that t reads (t is the concat or a view of it), nullptr if none
++static const ggml_backend_vk_context::deferred_concat * ggml_vk_deferred_concat_of(const ggml_backend_vk_context * ctx, const ggml_tensor * t) {
++    if (ctx->deferred_concats.empty() || t == nullptr) {
++        return nullptr;
++    }
++    const ggml_tensor * root = t->view_src ? t->view_src : t;
++    if (root->op != GGML_OP_CONCAT) {
++        return nullptr;
++    }
++    for (const auto & d : ctx->deferred_concats) {
++        if (d.concat == root) {
++            return &d;
++        }
++    }
++    return nullptr;
++}
++
++// TEMP (qwen4 optim): GGML_VK_CONV_CAT=1. The conv state of a GDN layer in prefill is
++//   cols = CONCAT(window [C, nw, S], x [C, T, S], dim 1);  CPY(view of the last cols of cols) -> state cache;
++//   CONT(transpose(cols)) + SSM_CONV + SILU (fused, CONT_SSM_CONV_SILU)
++// When these are the only readers of cols, cols is not written: the fused conv reads the window and x, and the store
++// copies its columns from them. The 64 MB copy of x per layer goes away. Checked on the allocated graph: no node
++// between the CONCAT and its last reader may write the window or x.
++static bool ggml_vk_concat_defer(ggml_backend_vk_context * ctx, const ggml_cgraph * cgraph, int node_idx) {
++    static const bool enabled = getenv("GGML_VK_CONV_CAT") != nullptr && atoi(getenv("GGML_VK_CONV_CAT")) != 0;
++    const ggml_tensor * cat = cgraph->nodes[node_idx];
++    if (!enabled || ctx->device->disable_fusion || ctx->num_additional_fused_ops != 0 || cat->op != GGML_OP_CONCAT || ggml_get_op_params_i32(cat, 0) != 1) {
++        return false;
++    }
++    const ggml_tensor * w = cat->src[0];
++    const ggml_tensor * x = cat->src[1];
++    if (cat->type != GGML_TYPE_F32 || w->type != GGML_TYPE_F32 || x->type != GGML_TYPE_F32 ||
++        !ggml_is_contiguous(cat) || x->ne[1] < 64 || w->ne[1] > 8 || cat->ne[3] != 1 ||
++        w->nb[0] != sizeof(float) || x->nb[0] != sizeof(float) || !w->buffer || !x->buffer ||
++        w->nb[1] % sizeof(float) || w->nb[2] % sizeof(float) || x->nb[1] % sizeof(float) || x->nb[2] % sizeof(float) ||
++        get_misalign_bytes(ctx, w) != 0 || get_misalign_bytes(ctx, x) != 0) {
++        return false;
++    }
++    auto of_cat = [&](const ggml_tensor * t) { return t && (t == cat || t->view_src == cat); };
++    int cont_idx = -1, cpy_idx = -1;
++    for (int j = node_idx + 1; j < cgraph->n_nodes; ++j) {
++        const ggml_tensor * n = cgraph->nodes[j];
++        if (ggml_op_is_empty(n->op)) {
++            continue;
++        }
++        bool reads = false;
++        for (int s = 0; s < GGML_MAX_SRC; ++s) {
++            reads = reads || of_cat(n->src[s]);
++        }
++        if (!reads) {
++            continue;
++        }
++        const ggml_tensor * v = n->src[0];
++        if (n->op == GGML_OP_CONT && cont_idx < 0 && v != cat && v->view_offs == 0 &&
++            v->ne[0] == cat->ne[1] && v->ne[1] == cat->ne[0] && v->ne[2] == cat->ne[2] &&
++            v->nb[0] == cat->nb[1] && v->nb[1] == cat->nb[0] && v->nb[2] == cat->nb[2]) {
++            cont_idx = j;
++        } else if (n->op == GGML_OP_CPY && cpy_idx < 0 && v != cat && v->type == GGML_TYPE_F32 && n->type == GGML_TYPE_F32 &&
++                   v->ne[0] == cat->ne[0] && v->ne[2] == cat->ne[2] && v->ne[3] == 1 &&
++                   v->nb[1] == cat->nb[1] && v->nb[2] == cat->nb[2] && v->view_offs % cat->nb[1] == 0 &&
++                   v->view_offs / cat->nb[1] + v->ne[1] <= cat->ne[1]) {
++            cpy_idx = j;
++        } else {
++            return false;
++        }
++    }
++    if (cont_idx < 0 || cpy_idx < 0 || !ggml_vk_can_fuse_cont_ssm_conv(ctx, cgraph, cont_idx)) {
++        return false;
++    }
++    const ggml_tensor * conv = cgraph->nodes[cont_idx + 1];
++    const ggml_tensor * silu = cgraph->nodes[cont_idx + 2];
++    if (conv->src[1]->ne[0] > 4 || ggml_vk_tensors_overlap(cgraph->nodes[cont_idx]->src[0], silu, false) ||
++        ggml_vk_tensors_overlap(conv->src[1], silu, false)) {
++        return false;
++    }
++    // nothing that runs before the last reader may write the window or x (the CONT and SSM_CONV outputs are not written)
++    const int last = std::max(cont_idx + 2, cpy_idx);
++    for (int j = node_idx + 1; j <= last; ++j) {
++        const ggml_tensor * n = cgraph->nodes[j];
++        if (j == cont_idx || j == cont_idx + 1 || ggml_op_is_empty(n->op) || ggml_is_empty(n) || !n->buffer) {
++            continue;
++        }
++        if (ggml_vk_tensors_overlap(n, w, false) || ggml_vk_tensors_overlap(n, x, false)) {
++            return false;
++        }
++    }
++    ctx->deferred_concats.push_back({ cat, w, x, cgraph->nodes[cont_idx], cgraph->nodes[cpy_idx] });
++    static bool logged = false;
++    if (!logged) {
++        logged = true;
++        GGML_LOG_INFO("%s: GGML_VK_CONV_CAT: conv state CONCAT not written (%s, %lld tokens)\n", __func__, cat->name, (long long) x->ne[1]);
++    }
++    return true;
++}
++
++// TEMP (qwen4 optim): the store of a deferred CONCAT, src0 = rows [a, a + n) of cols, as up to two copies
++static void ggml_vk_cpy_deferred_concat(ggml_backend_vk_context * ctx, vk_context & subctx,
++                                        const ggml_backend_vk_context::deferred_concat & d, const ggml_tensor * src0, ggml_tensor * dst) {
++    const int64_t nw = d.w->ne[1];
++    const int64_t a  = src0->view_offs / d.concat->nb[1];
++    const int64_t n  = src0->ne[1];
++    auto part = [](const ggml_tensor * t, int64_t r0, int64_t nr) {
++        ggml_tensor v = *t;
++        v.ne[1] = nr;
++        v.view_src = t->view_src ? t->view_src : const_cast<ggml_tensor *>(t);
++        v.view_offs = t->view_offs + r0 * t->nb[1];
++        v.data = (char *) t->data + r0 * t->nb[1];
++        return v;
++    };
++    const int64_t n_w = std::max<int64_t>(0, std::min(n, nw - a)); // rows from the window
++    if (n_w > 0) {
++        ggml_tensor s = part(d.w, a, n_w);
++        ggml_tensor o = part(dst, 0, n_w);
++        ggml_vk_cpy(ctx, subctx, &s, &o);
++    }
++    if (n - n_w > 0) {
++        ggml_tensor s = part(d.x, a + n_w - nw, n - n_w);
++        ggml_tensor o = part(dst, n_w, n - n_w);
++        ggml_vk_cpy(ctx, subctx, &s, &o);
++    }
++}
++
+ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, int node_idx, ggml_tensor *node_begin, int node_idx_begin, bool last_node, bool almost_ready, bool submit){
+     ggml_tensor * node = cgraph->nodes[node_idx];
+     if (ggml_is_empty(node) || ggml_op_is_empty(node->op) || !node->buffer) {
+@@ -14852,6 +15005,11 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+     VK_LOG_DEBUG("ggml_vk_build_graph(" << node << ", " << ggml_op_name(node->op) << ")");
+     ctx->semaphore_idx = 0;
+ 
++    if (node->op == GGML_OP_CONCAT && ggml_vk_concat_defer(ctx, cgraph, node_idx)) {
++        ggml_vk_count_fusion(ctx->device, "CONCAT_DEFERRED");
++        return false;
++    }
++
+     ggml_tensor * src0 = node->src[0];
+     ggml_tensor * src1 = node->src[1];
+     ggml_tensor * src2 = node->src[2];
+@@ -14933,6 +15091,13 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+                     need_sync = true;
+                     break;
+                 }
++                if (const auto * d = ggml_vk_deferred_concat_of(ctx, cur_node->src[j])) {
++                    GGML_ASSERT(cur_node == d->cont || cur_node == d->cpy);
++                    if (overlaps_unsynced(d->w, ctx->unsynced_nodes_written) || overlaps_unsynced(d->x, ctx->unsynced_nodes_written)) {
++                        need_sync = true;
++                        break;
++                    }
++                }
+             }
+         }
+ 
+@@ -14962,6 +15127,10 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+                     continue;
+                 }
+                 ctx->unsynced_nodes_read.push_back(cur_node->src[j]);
++                if (const auto * d = ggml_vk_deferred_concat_of(ctx, cur_node->src[j])) {
++                    ctx->unsynced_nodes_read.push_back(d->w);
++                    ctx->unsynced_nodes_read.push_back(d->x);
++                }
+             }
+         }
+     }
+@@ -15121,6 +15290,9 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+     case GGML_OP_DUP:
+         if (ctx->fused_cont_ssm_conv) {
+             ggml_vk_ssm_conv(ctx, compute_ctx, cgraph, node_idx);
++        } else if (const auto * d = ggml_vk_deferred_concat_of(ctx, src0)) {
++            GGML_ASSERT(node == d->cpy);
++            ggml_vk_cpy_deferred_concat(ctx, compute_ctx, *d, src0, node);
+         } else {
+             ggml_vk_cpy(ctx, compute_ctx, src0, node);
+         }
+@@ -15489,6 +15661,7 @@ void ggml_vk_graph_cleanup(ggml_backend_vk_context * ctx) {
+     ctx->unsynced_nodes_written.clear();
+     ctx->unsynced_nodes_read.clear();
+     ctx->prealloc_x_need_sync = ctx->prealloc_y_need_sync = ctx->prealloc_split_k_need_sync = false;
++    ctx->deferred_concats.clear();
+ 
+     ggml_vk_command_pool_cleanup(ctx->device, ctx->compute_cmd_pool);
+     if (ctx->device->async_use_transfer_queue) {
+@@ -17128,6 +17301,7 @@ static int32_t find_first_set(uint32_t x) {
+ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cgraph * cgraph) {
+     VK_LOG_DEBUG("ggml_backend_vk_graph_compute(" << cgraph->n_nodes << " nodes)");
+     ggml_backend_vk_context * ctx = (ggml_backend_vk_context *)backend->context;
++    ctx->deferred_concats.clear();
+ 
+     ctx->mmv_id_list_ids = nullptr;
+     ctx->device->diag_cgraph = nullptr;
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/ssm_conv.comp b/ggml/src/ggml-vulkan/vulkan-shaders/ssm_conv.comp
+index b8e08be23..eef10b0d1 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/ssm_conv.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/ssm_conv.comp
+@@ -23,6 +23,8 @@ layout(push_constant) uniform PushConstants {
+     uint nc; uint ncs; uint nr; uint n_t; uint n_s;
+     uint nb00; // time stride of src0 (4 for a contiguous src0; larger when a transposing CONT is fused away)
+     uint dil;  // tokens between two taps
++    uint split_nw; // > 0: time steps below split_nw come from src0 (the conv window), the rest from x in the Bias binding
++    uint x_nbt; uint x_nbs;
+ };
+ 
+ void main() {
+@@ -41,7 +43,26 @@ void main() {
+ 
+     float sum = 0.0;
+ 
+-    if (nc == 4) {
++    if (split_nw > 0) {
++        // CONCAT(window, x) not materialised: same values and the same dot as the path below
++        const uint wbase = i3 * (nb02 / 4) + i1 * (nb01 / 4);
++        const uint xbase = i3 * (x_nbs / 4) + i1;
++        const uint xt = x_nbt / 4;
++        float v[4];
++        const uint ntap = min(nc, 4u);
++        [[unroll]] for (uint k = 0; k < 4; k++) {
++            const uint tt = i2 + k * dil;
++            v[k] = k >= ntap ? 0.0 : (tt < split_nw ? src0[wbase + tt * s0] : bias[xbase + (tt - split_nw) * xt]);
++        }
++        if (nc == 4) {
++            sum = dot(vec4(v[0], v[1], v[2], v[3]),
++                      vec4(src1[src1_base], src1[src1_base + 1], src1[src1_base + 2], src1[src1_base + 3]));
++        } else {
++            [[unroll]] for (uint i0 = 0; i0 < ntap; i0++) {
++                sum += v[i0] * src1[src1_base + i0];
++            }
++        }
++    } else if (nc == 4) {
+         sum = dot(
+             vec4(src0[src0_base], src0[src0_base + st], src0[src0_base + 2 * st], src0[src0_base + 3 * st]),
+             vec4(src1[src1_base], src1[src1_base + 1], src1[src1_base + 2], src1[src1_base + 3])
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index fa9b8f992..7a1dec6a5 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -5713,6 +5713,42 @@ struct test_ssm_conv_concat_fusion : public test_case {
+     }
+ };
+ 
++// TEMP (qwen4 optim): conv state of a GDN layer with rollback replay, as qwen4exp builds it:
++// cols = CONCAT(window, x, dim 1); SILU(SSM_CONV(CONT(transpose(cols)))); CPY(last n_dst cols of cols) -> state cache.
++// The Vulkan backend with GGML_VK_CONV_CAT=1 does not write cols.
++struct test_conv_state_cat : public test_case {
++    const int64_t C, nw, T, S, n_dst;
++
++    std::string vars() override {
++        return VARS_TO_STR5(C, nw, T, S, n_dst);
++    }
++
++    bool run_whole_graph() override { return true; }
++
++    test_conv_state_cat(int64_t C = 1024, int64_t nw = 3, int64_t T = 64, int64_t S = 1, int64_t n_dst = 3)
++        : C(C), nw(nw), T(T), S(S), n_dst(n_dst) {}
++
++    ggml_tensor * build_graph(ggml_context * ctx) override {
++        ggml_tensor * w     = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, C, nw, S);
++        ggml_tensor * x     = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, C, T, S);
++        ggml_tensor * k     = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, nw + 1, C);
++        ggml_tensor * cache = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, C, n_dst + 2, S);
++        ggml_set_name(cache, "cache");
++
++        ggml_tensor * cols = ggml_concat(ctx, w, x, 1);
++        ggml_tensor * conv = ggml_silu(ctx, ggml_ssm_conv(ctx, ggml_cont(ctx, ggml_transpose(ctx, cols)), k));
++
++        ggml_tensor * tail = ggml_view_3d(ctx, cols, C, n_dst, S, cols->nb[1], cols->nb[2], (nw + T - n_dst)*cols->nb[1]);
++        ggml_tensor * dst  = ggml_view_3d(ctx, cache, C, n_dst, S, cache->nb[1], cache->nb[2], cache->nb[1]);
++        ggml_tensor * cp   = ggml_cpy(ctx, tail, dst);
++
++        ggml_tensor * out = ggml_concat(ctx, ggml_reshape_1d(ctx, conv, ggml_nelements(conv)),
++                ggml_reshape_1d(ctx, ggml_cont(ctx, cp), ggml_nelements(cp)), 0);
++        ggml_set_name(out, "out");
++        return out;
++    }
++};
++
+ // GGML_OP_SSM_SCAN
+ // xbc_graph: x, B and C are views of one tensor with rows [xbc_off | x | B | C | pad], as in the Mamba-2 graph.
+ // off: s, dt, A and ids start off elements into their tensors.
+@@ -13836,6 +13872,14 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+             test_cases.emplace_back(new test_ssm_conv(GGML_TYPE_F32, {d_conv - 1 + 64, d_inner, 4, 1}, {d_conv, d_inner, 1, 1}));
+         }
+     }
++    for (int64_t T : {64, 100, 2048}) {
++        for (int64_t S : {1, 2}) {
++            test_cases.emplace_back(new test_conv_state_cat(1024, 3, T, S, 3));
++            test_cases.emplace_back(new test_conv_state_cat(1024, 3, T, S, 3 + T));
++            test_cases.emplace_back(new test_conv_state_cat(1024, 3, T, S, 2));
++        }
++    }
++    test_cases.emplace_back(new test_conv_state_cat(8192, 3, 2048, 1, 3));
+     for (int dil : {2, 3, 4}) {
+         for (int64_t d_conv : {2, 4}) {
+             test_cases.emplace_back(new test_ssm_conv(GGML_TYPE_F32, {(d_conv - 1)*dil + 1,  1024, 1, 1}, {d_conv, 1024, 1, 1}, false, dil));
