@@ -1147,3 +1147,106 @@ por columna recogida, corte en el primer bloque de relleno, salida y split_k por
   32K incremental 402 → 394; 48K frío 446 → 435. El epílogo (lecturas de x con paso, 4 exp por carril, la mitad de los
   carriles parados) cuesta más que los 64 MB que ahorra. Revertido; diff en logs/rejected-hcpre-fusion.diff.
 - Agujas 0/3 en varios t2 de **ambos** brazos (control incluido): variación previa de la respuesta, no del cambio.
+
+### 08-dic 02:25–02:28 — diagnóstico: coste de las cargas de A en la densa q8_0 (queue-mmdiag.sh)
+- Sin cargas de A (resultado incorrecto): 12288x2048 14,87 → 12,5 ms (−16 %), 2048x4096 −15 %, 8192x2048 −17 %,
+  hc 8192x256 −4 %, 260x8192 −10 %, 512x2048 / 2048x512 −12 %. Las cargas de A cuestan ~15 % de la densa: los bloques
+  q8_0 de 34 B no están alineados y se leen a 16 bits. Recuperarlo pide reempaquetar q8_0 al cargar (d aparte, qs
+  alineados) y otros shaders mat-vec para el decode: mucho trabajo para ≤ 2 % del prefill. Aparcado.
+
+### 08-dic 02:24–02:40 — calificación: build limpio de a274a39 + parches 0001–0023 (queue-clean23.sh)
+- `git am` de los 23 parches limpio; build con las opciones de install.sh en ~/Documentos/qwen4/llama.cpp-clean23.
+- Greedy corto IGUAL 4/4 frente a eq-lippoff; eq_long 16K: la variante "1. Secret code…" (no determinismo previo), 3/3 agujas.
+- Una ronda de bench: pp 16K 493,0 (dev 492,6); 32K frío 457,6, incremental 404,0 (TTFT 8,51 s); 48K frío 448,5,
+  incremental 393,0 (TTFT 8,76 s); dec_short 30,32; agujas 3/3 en todas. El build limpio da lo mismo que el de desarrollo.
+
+### 08-dic 02:40–02:43 — indexer vec de decode con las claves por memoria compartida (queue-livs.sh) — RECHAZADO
+- Claves f16 en LDS por mitades (64 dims, cargas de 128 B contiguos por 16 carriles), mismas sumas: 277/277 tests.
+  kv 12.288 (3 tokens, filas recogidas): 90 µs → 146 µs; con la media fila en registros, 139 µs. Más lento: con
+  12.288 claves solo hay 96 grupos y las barreras pesan más que la coalescencia. La nota "97 → ~40 µs" no se cumple
+  por esta vía. Revertido.
+
+## STATUS 08-dic 02:45 — palanca 4 (matmul de prefill) y búsqueda de las siguientes
+
+| métrica (bench_llama, mediana de 3, RAM < 60 °C) | best sflip (0021) | ahora (0023) | cambio |
+|---|---:|---:|---:|
+| prefill 16K | 444 | 493 | **+11 %** |
+| 32K frío / incremental | 414 / 369 | 456 / 403 | +10 % / +9 % |
+| TTFT 32K t2 (3,4K tokens sobre 32K) | 9,33 s | 8,55 s | −8 % |
+| 48K frío / incremental | 406 / 359 | 445 / 390 | +10 % / +9 % |
+| TTFT 48K t2 | 9,59 s | 8,8 s | −8 % |
+| decode corto / código | 30,3 / ~41 | 30,3 / ~41 | igual |
+
+- Aceptado: 0022 (tile medio int8 en el hueco grande, +7 %, publicado en PR #3) y 0023 (pesos del router en el epílogo de
+  la MUL_MAT_ID int8, +3,7 %, commit local en la rama `router-weights` del repo qwen4, sin push).
+- Calificado: build limpio de a274a39 + 0001–0023 igual que el de desarrollo (greedy y bench).
+- Rechazado esta noche (todo en este PLAN): tile de expertos, BK_STEP, GDN (umbral coopmat, forma del escaneo, precarga,
+  una pasada), gate_up fusionado, puerta hc + DSV4_HC_PRE (más lento), indexer vec por LDS (más lento).
+- Dónde va el prefill ahora (16K frío): densas q8_0 ~26 % (6,9 TFLOPS, ~40 % del pico WMMA; las cargas de A son ~15 % de
+  su tiempo), expertos ~21 % (3,5–4,4 TFLOPS: decuantización K +15–20 %, ruta MUL_MAT_ID +25–35 %), FA 10 % (23 % en el
+  incremental largo), GDN 10 % (escaneo limitado por VALU), hc elementwise ~10 % (al ancho de banda).
+- Palancas que quedan, por ganancia estimada / coste:
+  1. ub 4096 (necesita subir ttm.pages_limit, root): menos pasadas por los pesos de expertos, ~+2–3 % prefill.
+  2. Reempaquetar q8_0 al cargar (cargas de A alineadas): ≤ 2 % prefill, mucho trabajo (también los mat-vec de decode).
+  3. GLU + cuantización q8_1 de la B de la down en un kernel: ~0,7 % prefill.
+  4. CONCAT del estado conv dentro de CONT_SSM_CONV_SILU: ~1 % prefill, toca el camino de replay.
+  5. Decode: bloque DeltaNet en menos despachos (~2,5 % decode, grande).
+
+### 08-dic 02:45–03:04 — nodos por envío (GGML_VK_MAX_NODES_PER_SUBMIT, queue-nps.sh) — RECHAZADO
+- 50 / 100 (por defecto) / 200 / 400 / 1000, control al principio y al final: dec_short 30,09–30,35, pp 16K 491,9–493,6,
+  dec 16K 46,3–46,5 (41,1 en 400: muestreo). Sin efecto: la GPU no espera entre envíos. El decode lo marcan los
+  ~1.300 ops pequeños del paso de verificación (8,6 ms/paso con logger) y las matmul al ancho de banda.
+
+### 08-dic 03:05–04:28 — origen del "no determinismo" del primer token tras 16K (pendiente de lever 2)
+- nd_probe.py: un servidor, N prefills del documento de 16K sin caché de prompt, 1 token con logprobs (top-3).
+- Dentro de un servidor, las corridas 1–2 cambian y la 3–4 coinciden, en todas las variantes (sin graph_optimize, sin
+  fusiones, sin envíos asíncronos, sin el pull de la caché GDN, sin lazy-mode, buffers a cero, sin MTP) **y también en
+  upstream a274a39 sin parches**. Causa: los checkpoints de contexto y la caché de prompts en RAM del servidor
+  (`--ctx-checkpoints`, `--cache-ram`) reutilizan estados aunque `cache_prompt` sea false. Con
+  `LLAMA_ARG_CTX_CHECKPOINTS=0 LLAMA_ARG_CACHE_RAM=0`, cada servidor es determinista (4/4, 3/3).
+- Entre procesos sigue cambiando (logprob de 'Secret' −0,07 … −0,92), también sin graph_optimize, sin ASLR y **en upstream
+  a274a39 sin parches** (−0,65 / −0,45 / '1' arriba en 3 servidores). No lo introduce ningún parche nuestro.
+- El orden de salida del top-k radix usa atomicAdd (no determinista); hacerlo determinista (scan por grupo, 534/534
+  TOP_K, 6033/6033 FA) no cambia nada de lo anterior: revertido.
+- Consecuencia para el método: las variantes de eq_long ("1. Secret code…", "1. 369QT59Z…") no son señal de un cambio;
+  la equivalencia greedy fiable es la de prompts cortos (equiv_q4) o la comparación dentro del mismo proceso.
+
+### 08-dic 04:29–04:43 — tile de expertos con el reparto real del router (queue-idtile-srv.sh) — RECHAZADO
+- pp 16K en el servidor (control al principio y al final): 64x64 actual 490,6 / 490,6; 64x32 480,9; 128x32 472,5;
+  32x64 483,5; 32x32 466,1. Con el reparto real también gana el tile actual (confirma el microbench uniforme).
+
+### 08-dic 04:44–05:31 — SwiGLU de expertos dentro de la cuantización q8_1 de la down (queue-glummid*.sh) — RECHAZADO
+- Variante SWIGLU de quantize_q8_1_x4 (lee gate y up, misma cuenta que swiglu.comp) y fusión GLU → MUL_MAT_ID (→ MUL).
+  GLU_MMID 6/6 (fusionado y sin fusión), MUL_MAT_ID 1302/1302, MUL_MAT_ID_FUSION 14/14; greedy corto IGUAL 4/4.
+- A/B en servidor, 2 rondas: pp 16K off 490,7 / 493,0, on 487,0 / 493,0; 32K frío 450,9 / 457,1 frente a 456,2 / 456,4;
+  32K incremental 402,5 frente a 399,5 / 401,7; 48K igual (444–448 / 391–393). Dentro del ruido: no compensa.
+  Revertido; diff en logs/rejected-glu-mmid-fusion.diff.
+
+### 08-dic 05:32–05:34 — q8_0: la escala d solo en la invocación loadr 0 (queue-mmdload.sh) — RECHAZADO
+- Carga condicional por carril de la escala: 7/7 correcto pero 12288x2048 14,9 → 20,0 ms (−35 %), todas las formas peor.
+  La condición divergente rompe la carga agrupada. Revertido.
+
+## STATUS 08-dic 05:35 — meseta de las palancas baratas
+
+| métrica (bench_llama, mediana de 3) | inicio de la noche (0021) | ahora (0023) | cambio |
+|---|---:|---:|---:|
+| prefill 16K | 444 | 491–493 | **+11 %** |
+| 32K frío / incremental | 414 / 369 | 456 / 402 | +10 % / +9 % |
+| TTFT 32K t2 | 9,33 s | 8,55 s | −8 % |
+| 48K frío / incremental | 406 / 359 | 446 / 391 | +10 % / +9 % |
+| TTFT 48K t2 | 9,59 s | 8,76 s | −9 % |
+| decode corto / código | 30,3 / ~41 | 30,3 / ~41 | igual |
+
+- Meseta: las seis últimas palancas quedaron en ruido o peor (hc_pre fusionada, indexer por LDS, nodos por envío,
+  tile de expertos con reparto real, SwiGLU en la cuantización, escala q8_0 condicional).
+- Lo que limita ahora: densas q8_0 a 6,9 TFLOPS (las cargas no alineadas de A son ~15 %); expertos a 3,5–4,4 TFLOPS
+  (decuantización K y tiles parciales por experto); FA dispersa 23 % del incremental largo (recogida); GDN 10 % (VALU del
+  escaneo, sin bf16 no hay versión por bloques); ops hc al ancho de banda. Decode: matmul al ancho de banda y ~1.300 ops
+  pequeños por paso de verificación.
+- Palancas que quedan (todas grandes o con decisión del usuario):
+  1. ub 4096: subir ttm.pages_limit (root). Estimado +2–3 % prefill.
+  2. Reempaquetar q8_0 al cargar (A alineada): ≤ 2 % prefill; toca también los mat-vec de decode.
+  3. Bloque DeltaNet de decode en menos despachos: ~2,5 % decode.
+  4. Ventilador al máximo en sesiones largas (RAM a 80 °C = −40 %): la mayor en uso sostenido (root).
+- Determinismo: dentro de un servidor el prefill es determinista si se apagan los checkpoints y la caché en RAM del
+  servidor; entre procesos cambia también en upstream a274a39 sin parches (no es nuestro).

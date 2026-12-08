@@ -1,0 +1,29 @@
+04:46:45 build
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+04:47:15 test GLU_MMID (fusionado)
+ GLU_MMID(type_a=q5_K,n_mats=16,n_used=4,m=256,n=37,k=256,mul=0): OK
+ GLU_MMID(type_a=q6_K,n_mats=256,n_used=8,m=2048,n=100,k=512,mul=0): OK
+ GLU_MMID(type_a=q5_K,n_mats=16,n_used=4,m=256,n=37,k=256,mul=1): OK
+ GLU_MMID(type_a=q6_K,n_mats=256,n_used=8,m=2048,n=100,k=512,mul=1): OK
+ GLU_MMID(type_a=q5_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): OK
+ GLU_MMID(type_a=q6_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): OK
+ 6/6 tests passed
+04:47:27 test GLU_MMID (sin fusión)
+  6/6 tests passed
+04:47:39 suite GLU, MUL_MAT_ID, MUL_MAT_ID_FUSION
+  1302/1302 tests passed
+  14/14 tests passed
+04:48:27 perf 1 GGML_VK_DISABLE_GLU_MMID=1
+ GLU_MMID(type_a=q5_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): 171 runs - 5900.74 us 5.82 TFLOPS
+ GLU_MMID(type_a=q6_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): 165 runs - 6079.68 us 5.65 TFLOPS
+04:48:39 perf 1 X=1
+ GLU_MMID(type_a=q5_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): 171 runs - 5911.79 us 5.81 TFLOPS
+ GLU_MMID(type_a=q6_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): 165 runs - 6071.98 us 5.66 TFLOPS
+04:48:51 perf 2 GGML_VK_DISABLE_GLU_MMID=1
+ GLU_MMID(type_a=q5_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): 171 runs - 5870.68 us 5.85 TFLOPS
+ GLU_MMID(type_a=q6_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): 165 runs - 6091.19 us 5.64 TFLOPS
+04:49:05 perf 2 X=1
+ GLU_MMID(type_a=q5_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): 171 runs - 5863.82 us 5.86 TFLOPS
+ GLU_MMID(type_a=q6_K,n_mats=256,n_used=8,m=2048,n=2048,k=512,mul=1): 165 runs - 6140.17 us 5.60 TFLOPS
+04:49:18 QUEUE_DONE glummid

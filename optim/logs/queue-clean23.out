@@ -1,0 +1,22 @@
+02:24:41 worktree + git am
+50d219849 vulkan : router weights in the int8 MUL_MAT_ID epilogue of prefill
+02:24:42 build (install.sh flags)
+CMAKE_BUILD_TYPE=Release
+[100%] Built target llama-server
+02:27:56 equiv clean23 frente a lippoff
+prompt 0: IGUAL
+prompt 1: IGUAL
+prompt 2: IGUAL
+prompt 3: IGUAL
+hecho logs/eq-clean23.json
+02:28:39 equiv largo 16K
+logs/eqlong-clean23-1.json accept 0.923 dec 44.21 needles 3
+02:29:17 bench q4-clean23
+02:30:55 healthy after 7.5 s
+02:31:23 dec_short 30.32 [29.88, 30.83, 30.32] accept 0.507
+02:32:22 pp_16384 493.0 tok/s over 13892 | dec 46.29 | needles 3/3
+02:35:50 agent_32768 t1: 31885 tok pp 457.6 | code dec 41.71 (512 tok) acc 0.839
+02:35:50 agent_32768 t2: +3429 tok (cache 32396) pp 404.0 ttft 8512 ms | code dec 41.64 (384 tok) acc 0.857 | needles 3/3
+02:39:56 agent_49152 t1: 46724 tok pp 448.5 | code dec 40.43 (512 tok) acc 0.832
+02:39:56 agent_49152 t2: +3430 tok (cache 47235) pp 393.0 ttft 8755 ms | code dec 35.74 (384 tok) acc 0.712 | needles 3/3
+02:39:57 QUEUE_DONE clean23

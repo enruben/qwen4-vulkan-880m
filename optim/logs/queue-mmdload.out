@@ -1,0 +1,21 @@
+05:32:28 build
+[100%] Built target test-backend-ops
+05:33:58 test MUL_MAT
+  7/7 tests passed
+05:34:01 perf 1
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 50 runs - 20111.60 us 5.13 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 150 runs - 6766.71 us 5.08 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 76 runs - 13465.32 us 5.10 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 420 runs - 2388.60 us 3.60 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 528 runs - 1930.84 us 4.52 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1368 runs - 741.62 us 5.79 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1176 runs - 851.30 us 5.05 TFLOPS
+05:34:09 perf 2
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 51 runs - 19924.31 us 5.17 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 153 runs - 6634.00 us 5.18 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 76 runs - 13369.20 us 5.14 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 420 runs - 2397.84 us 3.58 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 528 runs - 1922.52 us 4.54 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1368 runs - 732.89 us 5.86 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1200 runs - 841.78 us 5.10 TFLOPS
+05:34:16 QUEUE_DONE mmdload
