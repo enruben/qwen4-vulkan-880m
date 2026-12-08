@@ -1,0 +1,47 @@
+01:41:06 build
+[100%] Built target llama-server
+01:41:07 test-backend-ops DSV4_HC_PRE
+  6/6 tests passed
+01:41:07 equiv hcpre frente a lippoff
+prompt 0: IGUAL
+prompt 1: IGUAL
+prompt 2: IGUAL
+prompt 3: IGUAL
+hecho logs/eq-hcpre.json
+01:41:49 equiv largo 16K
+logs/eqlong-hcpre-1.json accept 0.815 dec 39.87 needles 3
+logs/eqlong-hcpreoff-1.json accept 0.97 dec 46.27 needles 3
+01:43:07 bench q4-best-hcpreoff
+01:44:19 healthy after 7.0 s
+01:44:47 dec_short 30.38 [29.86, 30.77, 30.38] accept 0.507
+01:45:46 pp_16384 493.4 tok/s over 13892 | dec 45.72 | needles 3/3
+01:49:03 agent_32768 t1: 31885 tok pp 456.2 | code dec 41.52 (512 tok) acc 0.838
+01:49:03 agent_32768 t2: +3430 tok (cache 32396) pp 401.9 ttft 8564 ms | code dec 33.47 (148 tok) acc 0.633 | needles 3/3
+01:53:03 agent_49152 t1: 46724 tok pp 446.3 | code dec 42.34 (512 tok) acc 0.868
+01:53:03 agent_49152 t2: +3429 tok (cache 47235) pp 393.2 ttft 8746 ms | code dec 39.61 (318 tok) acc 0.812 | needles 0/3
+01:53:03 bench q4-best-hcpre
+01:53:57 healthy after 8.5 s
+01:54:25 dec_short 30.01 [29.6, 30.59, 30.01] accept 0.507
+01:55:28 pp_16384 477.2 tok/s over 13892 | dec 42.7 | needles 3/3
+01:58:53 agent_32768 t1: 31885 tok pp 444.7 | code dec 38.17 (512 tok) acc 0.761
+01:58:53 agent_32768 t2: +3430 tok (cache 32396) pp 393.4 ttft 8746 ms | code dec 35.85 (122 tok) acc 0.686 | needles 3/3
+02:02:56 agent_49152 t1: 46724 tok pp 434.8 | code dec 40.98 (512 tok) acc 0.833
+02:02:56 agent_49152 t2: +3430 tok (cache 47235) pp 379.9 ttft 9053 ms | code dec 39.54 (264 tok) acc 0.805 | needles 0/3
+02:02:56 bench q4-best-hcpreoff
+02:03:49 healthy after 8.0 s
+02:04:18 dec_short 30.33 [29.84, 30.66, 30.33] accept 0.507
+02:05:17 pp_16384 489.7 tok/s over 13892 | dec 46.29 | needles 3/3
+02:08:40 agent_32768 t1: 31885 tok pp 455.6 | code dec 42.61 (512 tok) acc 0.864
+02:08:40 agent_32768 t2: +3430 tok (cache 32396) pp 401.5 ttft 8568 ms | code dec 37.91 (158 tok) acc 0.75 | needles 0/3
+02:12:44 agent_49152 t1: 46724 tok pp 445.5 | code dec 41.47 (512 tok) acc 0.853
+02:12:44 agent_49152 t2: +3430 tok (cache 47235) pp 390.5 ttft 8812 ms | code dec 36.68 (384 tok) acc 0.756 | needles 3/3
+02:12:45 bench q4-best-hcpre
+02:13:39 healthy after 8.5 s
+02:14:07 dec_short 30.25 [29.83, 30.65, 30.25] accept 0.507
+02:15:10 pp_16384 475.1 tok/s over 13892 | dec 46.34 | needles 3/3
+02:18:39 agent_32768 t1: 31885 tok pp 444.0 | code dec 43.0 (512 tok) acc 0.879
+02:18:39 agent_32768 t2: +3430 tok (cache 32396) pp 393.7 ttft 8751 ms | code dec 26.35 (223 tok) acc 0.444 | needles 3/3
+02:22:40 agent_49152 t1: 46724 tok pp 434.8 | code dec 41.87 (512 tok) acc 0.857
+02:22:40 agent_49152 t2: +3430 tok (cache 47235) pp 384.7 ttft 8943 ms | code dec None (55 tok) acc 0.776 | needles 0/3
+02:22:40 QUEUE_DONE hcpre-ab
+02:22:40 telemetría parada, power-profile-auto arrancado

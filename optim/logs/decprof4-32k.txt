@@ -1,0 +1,411 @@
+q4-best-mmidmul-shapes-decprof-32768: 40 tokens en 1140 ms (34.20 tok/s con logger) | draft_n 31 aceptados 28 | GPU 58860 ms (1471.49 ms/token)
+== objetivo n=?: 14 grafos, 55577 ms, 3969.79 ms/grafo, 1389.43 ms/token
+   355.694 ms/grafo  MUL_MAT q8_0 m=12288 n=2048 k=2048
+   265.272 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=2048
+   199.886 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=2048
+   188.281 ms/grafo  MUL_MAT_ID_MUL_MMQ MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=2048
+   167.618 ms/grafo  MUL_MAT q8_0 m=2048 n=2048 k=4096
+   163.852 ms/grafo  MUL_MAT q8_0 m=260 n=2048 k=8192
+   127.053 ms/grafo  DSV4_HC_PRE f32[2048,2048,1,1] hc_mixed
+   123.227 ms/grafo  MUL_MAT q8_0 m=8192 n=2048 k=256
+   112.671 ms/grafo  MUL_MAT_ID_MUL_MMQ MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=2048
+    80.582 ms/grafo  MUL_MAT q8_0 m=8192 n=2048 k=2048
+    54.161 ms/grafo  MUL_MAT q8_0 m=512 n=2048 k=2048
+    51.098 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_672
+    47.846 ms/grafo  CONT_SSM_CONV_SILU CONT f32[2051,8192,1,1] conv_input
+    47.197 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_1344
+    47.079 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_3360
+    46.916 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_2016
+    46.797 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_4704
+    46.042 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_2688
+    45.555 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_5376
+    43.789 ms/grafo  GLU f32[512,8,2048,1] ffn_moe_swiglu
+    43.033 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_4032
+    42.861 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_6720
+    42.314 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_6048
+    34.064 ms/grafo  IM2COL f32[4,2048,8192,1] node_235
+    33.029 ms/grafo  TOP_K i32[512,2048,1,1] indexer_top_k
+    29.614 ms/grafo  MUL_MAT q8_0 m=12288 n=2044 k=2048
+    23.446 ms/grafo  MUL_MAT f32 m=256 n=2048 k=2048
+    23.297 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=2044
+    22.511 ms/grafo  MUL_MAT q8_0 m=2048 n=2048 k=512
+    22.107 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,32,2048,1] norm
+    19.585 ms/grafo  MUL_MAT bf16 m=8192 n=2048 k=2048
+    17.599 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=2044
+    16.284 ms/grafo  MUL_MAT_ID_MUL_MMQ MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=2044
+    15.399 ms/grafo  SIGMOID_MUL SIGMOID f32[1,2048,1,1] shared_expert_gate_sigmoid
+    15.090 ms/grafo  MUL_MAT bf16 m=512 n=2048 k=2048
+    14.869 ms/grafo  MUL_MAT f16 m=1 n=2048 k=4 batch=8192
+    13.903 ms/grafo  MUL_MAT q8_0 m=2048 n=2044 k=4096
+    13.648 ms/grafo  MUL_MAT q8_0 m=12288 n=935 k=2048
+    13.595 ms/grafo  MUL_MAT q8_0 m=260 n=2044 k=8192
+    12.968 ms/grafo  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_1501
+== mtp n=2048: 12 grafos, 2033 ms, 169.40 ms/grafo, 50.82 ms/token
+    57.388 ms/grafo  FLASH_ATTN_EXT f32[256,16,2048,1] node_85
+    20.682 ms/grafo  MUL_MAT q8_0 m=2048 n=8192 k=4096
+    10.858 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=2048
+     9.472 ms/grafo  MUL_MAT q8_0 m=8192 n=2048 k=2048
+     8.950 ms/grafo  TOP_K i32[512,2048,1,1] indexer_top_k
+     7.053 ms/grafo  MUL_MAT_ID_MUL_MMQ MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=2048
+     4.852 ms/grafo  MUL_MAT q8_0 m=2048 n=2048 k=4096
+     4.752 ms/grafo  MUL_MAT q8_0 m=260 n=2048 k=8192
+     3.630 ms/grafo  DSV4_HC_PRE f32[2048,2048,1,1] hc_mixed
+     3.532 ms/grafo  MUL_MAT q8_0 m=8192 n=2048 k=256
+     3.520 ms/grafo  CONCAT f32[4096,4,2048,1] node_10
+     2.866 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE f32[4,2048,1,1] node_93
+     2.404 ms/grafo  MUL_MAT q8_0 m=512 n=2048 k=2048
+     2.158 ms/grafo  RMS_NORM_MUL RMS_NORM f32[8192,2048,1,1] norm
+     2.132 ms/grafo  GET_ROWS f32[8192,2048,1,1] node_5
+     2.061 ms/grafo  MULTI_ADD ADD f32[2048,2048,1,1] node_140
+     1.910 ms/grafo  HC_POST_GATE SCALE f32[4,2048,1,1] node_149
+     1.754 ms/grafo  MUL_MAT bf16 m=512 n=2048 k=2048
+     1.723 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,4,2048,1] node_14
+     1.721 ms/grafo  REPEAT f32[2048,4,2048,1] mtp_enorm
+     1.268 ms/grafo  SIGMOID_MUL SIGMOID f32[4096,2048,1,1] gate_sigmoid
+     1.267 ms/grafo  GLU f32[512,8,2048,1] ffn_moe_swiglu
+     1.036 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,16,2048,1] norm
+     1.034 ms/grafo  CONT f32[4096,2048,1,1] gate_reshaped
+     0.893 ms/grafo  MUL_MAT bf16 m=128 n=2048 k=2048
+     0.876 ms/grafo  ROPE f32[256,16,2048,1] Qcur
+     0.695 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,2048,1,1] norm
+     0.655 ms/grafo  LIGHTNING_INDEXER f32[6208,2048,1,1] indexer_score
+     0.655 ms/grafo  MUL_MAT q8_0 m=2048 n=2048 k=512
+     0.603 ms/grafo  LIGHTNING_INDEXER f32[5696,2048,1,1] indexer_score
+     0.565 ms/grafo  LIGHTNING_INDEXER f32[5184,2048,1,1] indexer_score
+     0.539 ms/grafo  MUL_MAT f32 m=256 n=2048 k=2048
+     0.499 ms/grafo  LIGHTNING_INDEXER f32[4672,2048,1,1] indexer_score
+     0.439 ms/grafo  SIGMOID_MUL SIGMOID f32[1,2048,1,1] shared_expert_gate_sigmoid
+     0.436 ms/grafo  LIGHTNING_INDEXER f32[4160,2048,1,1] indexer_score
+     0.381 ms/grafo  LIGHTNING_INDEXER f32[3648,2048,1,1] indexer_score
+     0.338 ms/grafo  LIGHTNING_INDEXER f32[3136,2048,1,1] indexer_score
+     0.269 ms/grafo  LIGHTNING_INDEXER f32[2624,2048,1,1] indexer_score
+     0.245 ms/grafo  TOP_K_MASK f16[24832,2048,1,1] indexer_sel
+     0.242 ms/grafo  TOP_K_MASK f16[22784,2048,1,1] indexer_sel
+== objetivo n=4: 10 grafos, 695 ms, 69.46 ms/grafo, 17.36 ms/token
+     9.996 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=4 k=2048
+     8.500 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=4
+     6.723 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=4
+     6.522 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=4
+     5.079 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=4 k=2048
+     4.565 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=4096
+     3.719 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=4
+     2.808 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=4 k=8192
+     2.670 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=256
+     2.246 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=2048
+     1.731 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=4 k=2048
+     1.070 ms/grafo  MUL_MAT_VEC f32 m=256 n=4 k=2048
+     1.034 ms/grafo  LIGHTNING_INDEXER f32[6912,4,1,1] indexer_score
+     0.728 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=512
+     0.511 ms/grafo  MUL_MAT_VEC bf16 m=8192 n=4 k=2048
+     0.423 ms/grafo  MUL_MAT_VEC bf16 m=512 n=4 k=2048
+     0.418 ms/grafo  DSV4_HC_PRE f32[2048,4,1,1] hc_mixed
+     0.277 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_6720
+     0.276 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_4704
+     0.272 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_2016
+     0.272 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_3360
+     0.271 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_672
+     0.270 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_5376
+     0.269 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_1344
+     0.264 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_4032
+     0.263 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_6048
+     0.260 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_2688
+     0.251 ms/grafo  TOP_K i32[512,4,1,1] indexer_top_k
+     0.241 ms/grafo  CONT_SSM_CONV_SILU CONT f32[7,8192,1,1] conv_input
+     0.197 ms/grafo  MUL_MAT_VEC f32 m=1 n=4 k=2048
+     0.174 ms/grafo  MUL_MAT_VEC bf16 m=128 n=4 k=2048
+     0.164 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,32,4,1] norm
+     0.164 ms/grafo  GLU f32[512,8,4,1] ffn_moe_swiglu
+     0.144 ms/grafo  TOPK_MOE_EARLY_SOFTMAX_NORM SOFT_MAX f32[256,4,1,1] ffn_moe_probs
+     0.143 ms/grafo  MUL_MAT_VEC bf16 m=2048 n=4 k=2048
+     0.125 ms/grafo  MUL_MAT_VEC q8_0 m=64 n=4 k=2048
+     0.122 ms/grafo  TOP_K_MASK f16[27648,4,1,1] indexer_sel
+     0.113 ms/grafo  SIGMOID_MUL SIGMOID f32[1,4,1,1] shared_expert_gate_sigmoid
+     0.110 ms/grafo  MUL_MAT_VEC f16 m=1 n=4 k=4 batch=8192
+     0.100 ms/grafo  GLU f32[512,4,1,1] ffn_swiglu
+== mtp n=2044: 1 grafos, 204 ms, 204.25 ms/grafo, 5.11 ms/token
+    80.990 ms/grafo  FLASH_ATTN_EXT f32[256,16,2044,1] node_85
+    20.230 ms/grafo  MUL_MAT q8_0 m=2048 n=8176 k=4096
+    12.860 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=2044
+    12.293 ms/grafo  TOP_K i32[512,2044,1,1] indexer_top_k
+     9.438 ms/grafo  MUL_MAT q8_0 m=8192 n=2044 k=2048
+     8.775 ms/grafo  LIGHTNING_INDEXER f32[6912,2044,1,1] indexer_score
+     7.889 ms/grafo  MUL_MAT_ID_MUL_MMQ MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=2044
+     4.849 ms/grafo  MUL_MAT q8_0 m=2048 n=2044 k=4096
+     4.770 ms/grafo  MUL_MAT q8_0 m=260 n=2044 k=8192
+     3.645 ms/grafo  DSV4_HC_PRE f32[2048,2044,1,1] hc_mixed
+     3.529 ms/grafo  MUL_MAT q8_0 m=8192 n=2044 k=256
+     3.524 ms/grafo  CONCAT f32[4096,4,2044,1] node_10
+     3.322 ms/grafo  TOP_K_MASK f16[27648,2044,1,1] indexer_sel
+     2.849 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE f32[4,2044,1,1] node_93
+     2.406 ms/grafo  MUL_MAT q8_0 m=512 n=2044 k=2048
+     2.097 ms/grafo  RMS_NORM_MUL RMS_NORM f32[8192,2044,1,1] norm
+     2.049 ms/grafo  MULTI_ADD ADD f32[2048,2044,1,1] node_140
+     1.918 ms/grafo  HC_POST_GATE SCALE f32[4,2044,1,1] node_149
+     1.906 ms/grafo  GET_ROWS f32[8192,2044,1,1] node_5
+     1.750 ms/grafo  MUL_MAT bf16 m=512 n=2044 k=2048
+     1.707 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,4,2044,1] node_14
+     1.705 ms/grafo  REPEAT f32[2048,4,2044,1] mtp_enorm
+     1.261 ms/grafo  GLU f32[512,8,2044,1] ffn_moe_swiglu
+     1.257 ms/grafo  SIGMOID_MUL SIGMOID f32[4096,2044,1,1] gate_sigmoid
+     1.038 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,16,2044,1] norm
+     1.019 ms/grafo  CONT f32[4096,2044,1,1] gate_reshaped
+     0.869 ms/grafo  MUL_MAT bf16 m=128 n=2044 k=2048
+     0.836 ms/grafo  ROPE f32[256,16,2044,1] Qcur
+     0.641 ms/grafo  MUL_MAT q8_0 m=2048 n=2044 k=512
+     0.544 ms/grafo  MUL_MAT f32 m=256 n=2044 k=2048
+     0.492 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,2044,1,1] norm
+     0.448 ms/grafo  SIGMOID_MUL SIGMOID f32[1,2044,1,1] shared_expert_gate_sigmoid
+     0.209 ms/grafo  MUL_MAT f32 m=1 n=2044 k=2048
+     0.159 ms/grafo  GLU f32[512,2044,1,1] ffn_swiglu
+     0.137 ms/grafo  ROPE f32[128,4,2044,1] indexer_q
+     0.113 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,4,2044,1] norm
+     0.111 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,2,2044,1] norm
+     0.092 ms/grafo  ROPE_VIEW_SET_ROWS ROPE f32[256,2,2044,1] Kcur
+     0.091 ms/grafo  SET_ROWS f16[512,65536,1,1] cache_v_l40 (view)
+     0.058 ms/grafo  CONCAT f32[256,2044,1,1] node_27
+== mtp n=1: 32 grafos, 103 ms, 3.20 ms/grafo, 2.56 ms/token
+     1.308 ms/grafo  MUL_MAT_VEC q6_K m=65536 n=1 k=2048
+     0.234 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=2048
+     0.216 ms/grafo  MUL_MAT_ID_VEC q8_0 m=512 n=8 k=2048 n_expert=256
+     0.198 ms/grafo  FLASH_ATTN_EXT f32[256,16,1,1] node_84
+     0.135 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=4096
+     0.112 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=1 k=4096
+     0.111 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID_VEC q8_0 m=2048 n=8 k=512 n_expert=256
+     0.100 ms/grafo  LIGHTNING_INDEXER f32[6912,1,1,1] indexer_score
+     0.099 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=1 k=256
+     0.070 ms/grafo  TOP_K i32[10,1,1,1] top_k
+     0.067 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=1 k=2048
+     0.064 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=1 k=8192
+     0.050 ms/grafo  PAD f32[248320,2,1,1] node_171
+     0.037 ms/grafo  TOP_K i32[512,1,1,1] indexer_top_k
+     0.031 ms/grafo  MUL_MAT_VEC bf16 m=512 n=1 k=2048
+     0.030 ms/grafo  MUL_MAT_VEC q8_0 m=256 n=1 k=8192
+     0.027 ms/grafo  MUL_MAT_VEC f32 m=256 n=1 k=2048
+     0.019 ms/grafo  SET_ROWS f32[1,248320,1,1]  (view)
+     0.019 ms/grafo  TOP_K_MASK f16[27648,1,1,1] indexer_sel
+     0.017 ms/grafo  FILL f32[1,248320,1,1] node_168
+     0.015 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=1 k=512
+     0.011 ms/grafo  RMS_NORM f32[8192,1,1,1] norm
+     0.011 ms/grafo  MUL_MAT_VEC bf16 m=128 n=1 k=2048
+     0.008 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,1,1,1] norm
+     0.008 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,16,1,1] norm
+     0.008 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE f32[4,1,1,1] node_92
+     0.008 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,1,1,1] norm
+     0.008 ms/grafo  DSV4_HC_PRE f32[2048,1,1,1] hc_mixed
+     0.008 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,4,1,1] node_13
+     0.007 ms/grafo  FILL f16[27648,1,1,1] node_72
+     0.007 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,4,1,1] norm
+     0.006 ms/grafo  HC_POST_GATE SCALE f32[4,1,1,1] node_148
+     0.006 ms/grafo  SET_ROWS f16[128,65536,1,1] cache_idx_k_l40 (view) (view)
+     0.006 ms/grafo  SCALE f32[128,1,1,1] node_42
+     0.006 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,4,1,1] node_155
+     0.006 ms/grafo  ROPE_VIEW_SET_ROWS ROPE f32[256,2,1,1] Kcur
+     0.006 ms/grafo  ADD f32[128,1,1,1] node_41
+     0.006 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,2,1,1] norm
+     0.006 ms/grafo  CONT f32[4096,1,1,1] gate_reshaped
+     0.006 ms/grafo  FILL f32[4,1,1,1] node_79
+== mtp n=3740: 1 grafos, 91 ms, 91.21 ms/grafo, 2.28 ms/token
+    37.571 ms/grafo  FLASH_ATTN_EXT f32[256,16,935,1] node_85
+     9.165 ms/grafo  MUL_MAT q8_0 m=2048 n=3740 k=4096
+     5.376 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=935
+     4.412 ms/grafo  MUL_MAT q8_0 m=8192 n=935 k=2048
+     3.900 ms/grafo  LIGHTNING_INDEXER f32[6400,935,1,1] indexer_score
+     3.460 ms/grafo  MUL_MAT_ID_MUL_MMQ MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=935
+     2.750 ms/grafo  TOP_K i32[512,935,1,1] indexer_top_k
+     2.498 ms/grafo  MUL_MAT q8_0 m=260 n=935 k=8192
+     2.266 ms/grafo  MUL_MAT q8_0 m=2048 n=935 k=4096
+     1.730 ms/grafo  CONCAT f32[4096,4,935,1] node_10
+     1.684 ms/grafo  DSV4_HC_PRE f32[2048,935,1,1] hc_mixed
+     1.642 ms/grafo  MUL_MAT q8_0 m=8192 n=935 k=256
+     1.417 ms/grafo  TOP_K_MASK f16[25600,935,1,1] indexer_sel
+     1.291 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE f32[4,935,1,1] node_93
+     1.173 ms/grafo  MUL_MAT q8_0 m=512 n=935 k=2048
+     1.032 ms/grafo  RMS_NORM_MUL RMS_NORM f32[8192,935,1,1] norm
+     0.941 ms/grafo  MULTI_ADD ADD f32[2048,935,1,1] node_140
+     0.895 ms/grafo  GET_ROWS f32[8192,935,1,1] node_5
+     0.868 ms/grafo  MUL_MAT bf16 m=512 n=935 k=2048
+     0.864 ms/grafo  HC_POST_GATE SCALE f32[4,935,1,1] node_149
+     0.787 ms/grafo  REPEAT f32[2048,4,935,1] mtp_enorm
+     0.784 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,4,935,1] node_14
+     0.577 ms/grafo  SIGMOID_MUL SIGMOID f32[4096,935,1,1] gate_sigmoid
+     0.568 ms/grafo  GLU f32[512,8,935,1] ffn_moe_swiglu
+     0.474 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,16,935,1] norm
+     0.470 ms/grafo  CONT f32[4096,935,1,1] gate_reshaped
+     0.420 ms/grafo  MUL_MAT bf16 m=128 n=935 k=2048
+     0.387 ms/grafo  ROPE f32[256,16,935,1] Qcur
+     0.371 ms/grafo  MUL_MAT f32 m=256 n=935 k=2048
+     0.325 ms/grafo  MUL_MAT q8_0 m=2048 n=935 k=512
+     0.235 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,935,1,1] norm
+     0.210 ms/grafo  SIGMOID_MUL SIGMOID f32[1,935,1,1] shared_expert_gate_sigmoid
+     0.098 ms/grafo  MUL_MAT f32 m=1 n=935 k=2048
+     0.075 ms/grafo  GLU f32[512,935,1,1] ffn_swiglu
+     0.070 ms/grafo  ROPE f32[128,4,935,1] indexer_q
+     0.055 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,4,935,1] norm
+     0.055 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,2,935,1] norm
+     0.045 ms/grafo  ROPE_VIEW_SET_ROWS ROPE f32[256,2,935,1] Kcur
+     0.045 ms/grafo  SET_ROWS f16[512,65536,1,1] cache_v_l40 (view)
+     0.030 ms/grafo  CONCAT f32[256,935,1,1] node_27
+== objetivo n=1: 1 grafos, 68 ms, 68.32 ms/grafo, 1.71 ms/token
+    10.410 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=4 k=2048
+     7.609 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=4
+     6.215 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=4
+     6.165 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=4
+     4.995 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=1 k=2048
+     4.735 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=4096
+     3.301 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=4
+     2.951 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=4 k=8192
+     2.765 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=256
+     2.281 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=2048
+     1.749 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=4 k=2048
+     1.124 ms/grafo  MUL_MAT_VEC f32 m=256 n=4 k=2048
+     1.083 ms/grafo  LIGHTNING_INDEXER f32[6912,4,1,1] indexer_score
+     0.740 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=512
+     0.512 ms/grafo  MUL_MAT_VEC bf16 m=8192 n=4 k=2048
+     0.439 ms/grafo  MUL_MAT_VEC bf16 m=512 n=4 k=2048
+     0.427 ms/grafo  DSV4_HC_PRE f32[2048,4,1,1] hc_mixed
+     0.309 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_3360
+     0.304 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_6720
+     0.298 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_4704
+     0.281 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_2688
+     0.278 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_5376
+     0.277 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_672
+     0.272 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_1344
+     0.271 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_2016
+     0.264 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_4032
+     0.258 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_6048
+     0.255 ms/grafo  TOP_K i32[512,4,1,1] indexer_top_k
+     0.247 ms/grafo  CONT_SSM_CONV_SILU CONT f32[7,8192,1,1] conv_input
+     0.188 ms/grafo  MUL_MAT_VEC f32 m=1 n=4 k=2048
+     0.176 ms/grafo  MUL_MAT_VEC bf16 m=128 n=4 k=2048
+     0.167 ms/grafo  GLU f32[512,8,4,1] ffn_moe_swiglu
+     0.165 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,32,4,1] norm
+     0.144 ms/grafo  TOPK_MOE_EARLY_SOFTMAX_NORM SOFT_MAX f32[256,4,1,1] ffn_moe_probs
+     0.143 ms/grafo  MUL_MAT_VEC bf16 m=2048 n=4 k=2048
+     0.125 ms/grafo  MUL_MAT_VEC q8_0 m=64 n=4 k=2048
+     0.124 ms/grafo  TOP_K_MASK f16[27648,4,1,1] indexer_sel
+     0.115 ms/grafo  SIGMOID_MUL SIGMOID f32[1,4,1,1] shared_expert_gate_sigmoid
+     0.107 ms/grafo  MUL_MAT_VEC f16 m=1 n=4 k=4 batch=8192
+     0.107 ms/grafo  GLU f32[512,4,1,1] ffn_swiglu
+== objetivo n=2: 1 grafos, 56 ms, 55.81 ms/grafo, 1.40 ms/token
+     9.840 ms/grafo  MUL_MAT_VEC q8_0 m=12288 n=2 k=2048
+     5.302 ms/grafo  MUL_MAT_ID q4_K m=512 n=8 k=2048 n_expert=256 batch=2
+     5.078 ms/grafo  MUL_MAT_VEC q6_K m=248320 n=2 k=2048
+     4.444 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=2 k=4096
+     3.762 ms/grafo  MUL_MAT_ID q5_K m=512 n=8 k=2048 n_expert=256 batch=2
+     3.517 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q6_K m=2048 n=8 k=512 n_expert=256 batch=2
+     2.586 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=2 k=8192
+     2.569 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=2 k=256
+     2.317 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q5_K m=2048 n=8 k=512 n_expert=256 batch=2
+     2.248 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=2 k=2048
+     1.613 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=2 k=2048
+     1.067 ms/grafo  MUL_MAT_VEC f32 m=256 n=2 k=2048
+     0.942 ms/grafo  LIGHTNING_INDEXER f32[6912,2,1,1] indexer_score
+     0.708 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=2 k=512
+     0.420 ms/grafo  MUL_MAT_VEC bf16 m=8192 n=2 k=2048
+     0.299 ms/grafo  DSV4_HC_PRE f32[2048,2,1,1] hc_mixed
+     0.281 ms/grafo  MUL_MAT_VEC bf16 m=512 n=2 k=2048
+     0.193 ms/grafo  CONT_SSM_CONV_SILU CONT f32[5,8192,1,1] conv_input
+     0.185 ms/grafo  TOP_K i32[512,2,1,1] indexer_top_k
+     0.180 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_672
+     0.176 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_1344
+     0.176 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_2016
+     0.175 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_6048
+     0.173 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_5376
+     0.171 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_3360
+     0.170 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_6720
+     0.169 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_4032
+     0.166 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_4704
+     0.164 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_2688
+     0.141 ms/grafo  TOPK_MOE_EARLY_SOFTMAX_NORM SOFT_MAX f32[256,2,1,1] ffn_moe_probs
+     0.136 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,32,2,1] norm
+     0.128 ms/grafo  MUL_MAT_VEC f32 m=1 n=2 k=2048
+     0.125 ms/grafo  GLU f32[512,8,2,1] ffn_moe_swiglu
+     0.113 ms/grafo  MUL_MAT_VEC q8_0 m=64 n=2 k=2048
+     0.109 ms/grafo  MUL_MAT_VEC bf16 m=2048 n=2 k=2048
+     0.109 ms/grafo  MUL_MAT_VEC bf16 m=128 n=2 k=2048
+     0.105 ms/grafo  MUL_MAT_VEC f16 m=1 n=2 k=4 batch=8192
+     0.103 ms/grafo  GLU f32[512,2,1,1] ffn_swiglu
+     0.101 ms/grafo  SIGMOID_MUL SIGMOID f32[1,2,1,1] shared_expert_gate_sigmoid
+     0.101 ms/grafo  TOP_K_MASK f16[27648,2,1,1] indexer_sel
+== mtp n=16: 11 grafos, 31 ms, 2.81 ms/grafo, 0.77 ms/token
+     0.905 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=4
+     0.434 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=4
+     0.261 ms/grafo  FLASH_ATTN_EXT f32[256,16,4,1] node_85
+     0.221 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=2048
+     0.210 ms/grafo  MUL_MAT q8_0 m=2048 n=16 k=4096
+     0.113 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=4096
+     0.102 ms/grafo  LIGHTNING_INDEXER f32[6912,4,1,1] indexer_score
+     0.071 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=4 k=8192
+     0.068 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=4 k=2048
+     0.065 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=4 k=256
+     0.041 ms/grafo  MUL_MAT_VEC bf16 m=512 n=4 k=2048
+     0.027 ms/grafo  MUL_MAT_VEC f32 m=256 n=4 k=2048
+     0.026 ms/grafo  TOP_K i32[512,4,1,1] indexer_top_k
+     0.024 ms/grafo  RMS_NORM_MUL RMS_NORM f32[8192,4,1,1] norm
+     0.019 ms/grafo  CONCAT f32[4096,4,4,1] node_10
+     0.018 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=4 k=512
+     0.017 ms/grafo  MUL_MAT_VEC bf16 m=128 n=4 k=2048
+     0.016 ms/grafo  REPEAT f32[2048,4,4,1] mtp_enorm
+     0.015 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,4,1,1] norm
+     0.012 ms/grafo  TOP_K_MASK f16[27648,4,1,1] indexer_sel
+     0.011 ms/grafo  GET_ROWS f32[8192,4,1,1] node_5
+     0.010 ms/grafo  DSV4_HC_PRE f32[2048,4,1,1] hc_mixed
+     0.010 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE f32[4,4,1,1] node_93
+     0.009 ms/grafo  HC_POST_GATE SCALE f32[4,4,1,1] node_149
+     0.008 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,4,4,1] node_14
+     0.008 ms/grafo  FILL f32[128,4,1,1] node_26
+     0.006 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,16,4,1] norm
+     0.005 ms/grafo  MULTI_ADD ADD f32[2048,4,1,1] node_140
+     0.005 ms/grafo  MUL_MAT_VEC f32 m=1 n=4 k=2048
+     0.004 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,2,1,1] norm
+     0.004 ms/grafo  GLU f32[512,8,4,1] ffn_moe_swiglu
+     0.004 ms/grafo  SIGMOID_MUL SIGMOID f32[4096,4,1,1] gate_sigmoid
+     0.004 ms/grafo  ROPE f32[256,16,4,1] Qcur
+     0.004 ms/grafo  TOPK_MOE_EARLY_SOFTMAX_NORM SOFT_MAX f32[256,4,1,1] ffn_moe_probs
+     0.003 ms/grafo  CONT f32[4096,4,1,1] gate_reshaped
+     0.003 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,4,4,1] norm
+     0.003 ms/grafo  FILL f16[27648,1,1,1] node_73
+     0.003 ms/grafo  SIGMOID_MUL SIGMOID f32[1,4,1,1] shared_expert_gate_sigmoid
+     0.003 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,2,4,1] norm
+     0.002 ms/grafo  ROPE_VIEW_SET_ROWS ROPE f32[256,2,4,1] Kcur
+== mtp n=2: 1 grafos, 2 ms, 2.22 ms/grafo, 0.06 ms/token
+     0.451 ms/grafo  MUL_MAT_ID q8_0 m=512 n=8 k=2048 n_expert=256 batch=2
+     0.286 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=8 k=4096
+     0.226 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=2 k=2048
+     0.223 ms/grafo  MUL_MAT_ID_MUL MUL_MAT_ID q8_0 m=2048 n=8 k=512 n_expert=256 batch=2
+     0.166 ms/grafo  FLASH_ATTN_EXT f32[256,16,2,1] node_85
+     0.120 ms/grafo  MUL_MAT_VEC q8_0 m=8192 n=2 k=256
+     0.110 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=2 k=4096
+     0.094 ms/grafo  LIGHTNING_INDEXER f32[6912,2,1,1] indexer_score
+     0.080 ms/grafo  MUL_MAT_VEC q8_0 m=260 n=2 k=8192
+     0.063 ms/grafo  MUL_MAT_VEC q8_0 m=512 n=2 k=2048
+     0.034 ms/grafo  RMS_NORM_MUL RMS_NORM f32[8192,2,1,1] norm
+     0.029 ms/grafo  MUL_MAT_VEC bf16 m=512 n=2 k=2048
+     0.027 ms/grafo  MUL_MAT_VEC f32 m=256 n=2 k=2048
+     0.021 ms/grafo  CONCAT f32[4096,4,2,1] node_10
+     0.021 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,2,1,1] norm
+     0.020 ms/grafo  MUL_MAT_VEC bf16 m=128 n=2 k=2048
+     0.018 ms/grafo  TOP_K i32[512,2,1,1] indexer_top_k
+     0.018 ms/grafo  RMS_NORM_MUL RMS_NORM f32[2048,4,2,1] node_14
+     0.018 ms/grafo  MUL_MAT_VEC q8_0 m=2048 n=2 k=512
+     0.015 ms/grafo  REPEAT f32[2048,4,2,1] mtp_enorm
+     0.015 ms/grafo  DSV4_HC_PRE f32[2048,2,1,1] hc_mixed
+     0.012 ms/grafo  FILL f32[128,2,1,1] node_26
+     0.011 ms/grafo  GET_ROWS f32[128,4,1,1] node_33
+     0.011 ms/grafo  SET_ROWS f16[256,65536,1,1] cache_idx_k_l40 (view)
+     0.010 ms/grafo  GET_ROWS f32[8192,2,1,1] node_5
+     0.010 ms/grafo  SCALE_SILU SCALE f32[256,2,1,1] node_20
+     0.010 ms/grafo  TOP_K_MASK f16[27648,2,1,1] indexer_sel
+     0.007 ms/grafo  CONCAT f32[256,2,1,1] node_27
+     0.007 ms/grafo  HC_POST_GATE SCALE f32[4,2,1,1] node_149
+     0.007 ms/grafo  HC_POST_GATE_RMS_NORM_MUL SCALE f32[4,2,1,1] node_93
+     0.005 ms/grafo  RMS_NORM_MUL RMS_NORM f32[256,16,2,1] norm
+     0.004 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,1,1,1] norm
+     0.004 ms/grafo  RMS_NORM_MUL RMS_NORM f32[128,4,2,1] norm
+     0.004 ms/grafo  MULTI_ADD ADD f32[2048,2,1,1] node_140
+     0.004 ms/grafo  TOPK_MOE_EARLY_SOFTMAX_NORM SOFT_MAX f32[256,2,1,1] ffn_moe_probs
+     0.003 ms/grafo  FILL f16[27648,1,1,1] node_73
+     0.003 ms/grafo  MUL_MAT_VEC f32 m=1 n=2 k=2048
+     0.003 ms/grafo  GLU f32[512,8,2,1] ffn_moe_swiglu
+     0.003 ms/grafo  ROPE f32[256,16,2,1] Qcur
+     0.003 ms/grafo  CONT f32[4096,2,1,1] gate_reshaped

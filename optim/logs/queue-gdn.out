@@ -1,0 +1,21 @@
+00:20:12 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+00:21:15 QWEN4_GDN_CM_MIN=4096
+  3/3 tests passed
+ GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=512,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0,g_min=-0.050000): 583 runs - 6939.86 us/run 
+ GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=2048,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0,g_min=-0.050000): 164 runs - 15009.97 us/ru
+00:21:25 QWEN4_GDN_CM_MIN=64
+  3/3 tests passed
+ GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=512,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0,g_min=-0.050000): 583 runs - 6941.31 us/run 
+ GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=2048,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0,g_min=-0.050000): 164 runs - 12549.57 us/ru
+00:21:35 QWEN4_GDN_CM_MIN=4096
+  3/3 tests passed
+ GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=512,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0,g_min=-0.050000): 583 runs - 6928.04 us/run 
+ GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=2048,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0,g_min=-0.050000): 164 runs - 12307.88 us/ru
+00:21:45 QWEN4_GDN_CM_MIN=64
+  3/3 tests passed
+ GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=512,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0,g_min=-0.050000): 583 runs - 6922.00 us/run 
+ GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=2048,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0,g_min=-0.050000): 164 runs - 12379.64 us/ru
+00:21:54 QUEUE_DONE gdn

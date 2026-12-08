@@ -1,0 +1,18 @@
+01:26:46 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+01:26:48 DIAG k/q del token 0 (resultado incorrecto)
+01:26:48 perf 1
+ n_seq_tokens=512 583 runs - 2504.29 us/run - 57600 kB/run - 21.96 GB/s
+ n_seq_tokens=2048 164 runs - 10806.62 us/run - 205824 kB/run - 18.23 GB/s
+ n_seq_tokens=4096 84 runs - 22708.77 us/run - 403456 kB/run - 17.07 GB/s
+01:26:54 perf 2
+ n_seq_tokens=512 583 runs - 2521.81 us/run - 57600 kB/run - 21.80 GB/s
+ n_seq_tokens=2048 164 runs - 10750.90 us/run - 205824 kB/run - 18.33 GB/s
+ n_seq_tokens=4096 84 runs - 22711.62 us/run - 403456 kB/run - 17.07 GB/s
+01:27:00 perf 3
+ n_seq_tokens=512 583 runs - 2513.75 us/run - 57600 kB/run - 21.87 GB/s
+ n_seq_tokens=2048 164 runs - 10824.63 us/run - 205824 kB/run - 18.20 GB/s
+ n_seq_tokens=4096 84 runs - 22693.30 us/run - 403456 kB/run - 17.09 GB/s
+01:27:05 QUEUE_DONE gdndiag

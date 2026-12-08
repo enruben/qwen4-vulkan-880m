@@ -1,0 +1,27 @@
+03:05:59 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+03:06:00 test TOP_K
+  534/534 tests passed
+03:06:10 test FLASH_ATTN_EXT
+  6033/6033 tests passed
+03:08:08 equiv corto
+prompt 0: IGUAL
+prompt 1: IGUAL
+prompt 2: IGUAL
+prompt 3: IGUAL
+hecho logs/eq-topkdet.json
+logs/eqlong-topkdet-1.json accept 1.0 dec 44.8 needles 3
+logs/eqlong-topkdet-2.json accept 1.0 dec 45.63 needles 3
+logs/eqlong-topkdet-3.json accept 0.923 dec 43.54 needles 3
+logs/eqlong-topkdet-4.json accept 0.815 dec 38.7 needles 3
+logs/eqlong-topkdet-5.json accept 0.923 dec 43.33 needles 3
+logs/eqlong-topkdet-6.json accept 1.0 dec 44.49 needles 3
+logs/eqlong-topkdet-1.json 'Secret code number 1: 369QT59Z\nSecret co'
+logs/eqlong-topkdet-2.json 'Secret code number 1: 369QT59Z\nSecret co'
+logs/eqlong-topkdet-3.json '1. Secret code number 1: 369QT59Z\n2. Sec'
+logs/eqlong-topkdet-4.json '1. 369QT59Z\n2. 7JSMWZEC\n3. 5C5TH9H7'
+logs/eqlong-topkdet-5.json '1. Secret code number 1: 369QT59Z\n2. Sec'
+logs/eqlong-topkdet-6.json 'Secret code number 1: 369QT59Z\nSecret co'
+03:12:38 QUEUE_DONE topkdet

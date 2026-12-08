@@ -1,0 +1,35 @@
+{
+ "name": "q4-best-hcpreoff",
+ "port": 8090,
+ "env": {
+  "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+  "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
+  "LLAMA_MTP_HNORM_GLOBAL": "1",
+  "LLAMA_SPEC_P_MIN_FROM": "1",
+  "GGML_VK_MMV_ID_DEDUP_N3_MIN_K": "1024",
+  "GGML_VK_FA_SPARSE_PREFILL": "8192",
+  "GGML_VK_FA_SPARSE_TILE": "4",
+  "LLAMA_QSA_INDEXER_ROWS": "1",
+  "GGML_VK_DISABLE_HC_PRE_MM": "1"
+ },
+ "args": [
+  "-ot",
+  "per_layer_token_embd=CPU",
+  "--spec-type",
+  "draft-mtp",
+  "--spec-draft-n-max",
+  "3",
+  "--shard",
+  "~/Documentos/qwen4/optim/d2t/d2t-64k.gguf,~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf",
+  "--spec-draft-p-min",
+  "0.35",
+  "--lazy-mode",
+  "on",
+  "-b",
+  "2048",
+  "-ub",
+  "2048"
+ ],
+ "commit": "llama.cpp qwen4-opt b43fa16a5 + MUL_MAT+DSV4_HC_PRE en el epílogo int8 (sin commit), apagado",
+ "change": "control: best mmidmul con la fusión de la puerta hc y DSV4_HC_PRE apagada (GGML_VK_DISABLE_HC_PRE_MM=1)"
+}

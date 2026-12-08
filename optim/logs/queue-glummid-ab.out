@@ -1,0 +1,47 @@
+04:49:48 build
+[100%] Built target llama-server
+04:49:48 test-backend-ops MUL_MAT_ID_FUSION
+04:49:48 equiv glummid frente a lippoff
+prompt 0: IGUAL
+prompt 1: IGUAL
+prompt 2: IGUAL
+prompt 3: IGUAL
+hecho logs/eq-glummid.json
+04:50:29 equiv largo 16K
+logs/eqlong-glummid-1.json accept 1.0 dec 46.14 needles 3
+logs/eqlong-glummidoff-1.json accept 0.861 dec 41.79 needles 3
+04:51:43 bench q4-best-glummidoff
+04:53:05 healthy after 7.0 s
+04:53:33 dec_short 30.24 [30.02, 30.77, 30.24] accept 0.507
+04:54:29 pp_16384 490.7 tok/s over 13892 | dec 42.32 | needles 3/3
+04:57:48 agent_32768 t1: 31885 tok pp 450.9 | code dec 42.74 (512 tok) acc 0.876
+04:57:48 agent_32768 t2: +3943 tok (cache 31881) pp 404.8 ttft 9766 ms | code dec 40.27 (180 tok) acc 0.824 | needles 3/3
+05:01:54 agent_49152 t1: 46724 tok pp 444.3 | code dec 41.75 (512 tok) acc 0.859
+05:01:54 agent_49152 t2: +3430 tok (cache 47235) pp 391.1 ttft 8802 ms | code dec 31.58 (384 tok) acc 0.593 | needles 3/3
+   "head": "```cpp\n    case COMMON_SAMPLER_TYPE_MIN_P_ADAPTIVE:\n        {\n            if (!common_params_sampling_validate(params)) {\n                // validation error al"
+05:01:54 bench q4-best-glummid
+05:02:49 healthy after 9.0 s
+05:03:17 dec_short 30.28 [29.82, 30.7, 30.28] accept 0.507
+05:04:19 pp_16384 487.0 tok/s over 13892 | dec 46.53 | needles 3/3
+05:07:48 agent_32768 t1: 31885 tok pp 456.2 | code dec 40.57 (512 tok) acc 0.809
+05:07:48 agent_32768 t2: +3430 tok (cache 32396) pp 399.5 ttft 8611 ms | code dec 38.78 (384 tok) acc 0.776 | needles 3/3
+05:11:54 agent_49152 t1: 46724 tok pp 447.5 | code dec 42.5 (512 tok) acc 0.868
+05:11:54 agent_49152 t2: +3430 tok (cache 47235) pp 392.7 ttft 8762 ms | code dec 34.88 (346 tok) acc 0.68 | needles 3/3
+05:11:54 bench q4-best-glummidoff
+05:12:47 healthy after 7.5 s
+05:13:15 dec_short 30.34 [30.01, 30.75, 30.34] accept 0.507
+05:14:14 pp_16384 493.0 tok/s over 13892 | dec 46.66 | needles 3/3
+05:17:42 agent_32768 t1: 31885 tok pp 457.1 | code dec 42.72 (512 tok) acc 0.857
+05:17:42 agent_32768 t2: +3430 tok (cache 32396) pp 402.5 ttft 8547 ms | code dec 38.27 (384 tok) acc 0.785 | needles 3/3
+05:21:44 agent_49152 t1: 46724 tok pp 447.9 | code dec 41.04 (512 tok) acc 0.836
+05:21:44 agent_49152 t2: +3430 tok (cache 47235) pp 392.5 ttft 8763 ms | code dec 41.84 (245 tok) acc 0.881 | needles 3/3
+05:21:45 bench q4-best-glummid
+05:22:33 healthy after 8.0 s
+05:23:01 dec_short 30.32 [30.03, 30.78, 30.32] accept 0.507
+05:24:00 pp_16384 493.0 tok/s over 13892 | dec 47.22 | needles 3/3
+05:27:30 agent_32768 t1: 31885 tok pp 456.4 | code dec 39.52 (512 tok) acc 0.795
+05:27:30 agent_32768 t2: +3430 tok (cache 32396) pp 401.7 ttft 8574 ms | code dec 28.96 (302 tok) acc 0.493 | needles 3/3
+05:31:28 agent_49152 t1: 46724 tok pp 446.9 | code dec 43.62 (512 tok) acc 0.905
+05:31:28 agent_49152 t2: +3429 tok (cache 47235) pp 392.4 ttft 8764 ms | code dec 41.1 (149 tok) acc 0.848 | needles 0/3
+05:31:29 QUEUE_DONE glummid-ab
+05:31:29 telemetría parada, power-profile-auto arrancado

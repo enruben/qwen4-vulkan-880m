@@ -1,5 +1,5 @@
 {
- "name": "q4-best-mmqsmall",
+ "name": "q4-best-mmidmul",
  "port": 8090,
  "env": {
   "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
@@ -29,6 +29,6 @@
   "-ub",
   "2048"
  ],
- "commit": "llama.cpp qwen4-opt b3167a35d + tile medio int8 en densas (sin commit)",
- "change": "best sflip + matmul densa int8 con el tile medio 64x64 de 128 hilos en el hueco del grande (RDNA3, <=16 CU)"
+ "commit": "llama.cpp qwen4-opt 8ed8c5164 + MUL_MAT_ID+MUL en el epílogo int8 (sin commit)",
+ "change": "best mmqsmall + pesos del router aplicados en el epílogo del shader int8 de MUL_MAT_ID (prefill)"
 }

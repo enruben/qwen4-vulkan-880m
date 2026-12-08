@@ -1,0 +1,324 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-common.h b/ggml/src/ggml-vulkan/ggml-vulkan-common.h
+index e03cf9e70..80d35fce1 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-common.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-common.h
+@@ -105,7 +105,7 @@ void ggml_vk_matmul(ggml_backend_vk_context * ctx, vk_context& subctx, vk_pipeli
+ bool ggml_vk_dim01_contiguous(const ggml_tensor * tensor);
+ vk_pipeline ggml_vk_get_cpy_pipeline(ggml_backend_vk_context * ctx, const ggml_tensor * src, const ggml_tensor * dst, ggml_type to);
+ vk_pipeline ggml_vk_get_quantize_pipeline(ggml_backend_vk_context * ctx, ggml_type type);
+-void ggml_vk_quantize_q8_1(ggml_backend_vk_context * ctx, vk_context& subctx, const vk_subbuffer & in, const vk_subbuffer & out, uint32_t ne);
++void ggml_vk_quantize_q8_1(ggml_backend_vk_context * ctx, vk_context& subctx, const vk_subbuffer & in, const vk_subbuffer & out, uint32_t ne, const vk_subbuffer * up = nullptr);
+ void ggml_vk_dsv4_hc_comb(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * mixes, const ggml_tensor * scale, const ggml_tensor * base, ggml_tensor * dst);
+ void ggml_vk_dsv4_hc_pre(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * x, const ggml_tensor * weights, ggml_tensor * dst);
+ void ggml_vk_dsv4_hc_post(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * x, const ggml_tensor * residual, const ggml_tensor * post, const ggml_tensor * comb, ggml_tensor * dst, const ggml_tensor * gate_scale_in = nullptr);
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index 0045e718c..06b966478 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -894,6 +894,7 @@ struct vk_device_struct {
+     vk_pipeline pipeline_matmul_stream_k_fixup;
+     vk_pipeline pipeline_mul_mat_scale_f32;
+     vk_pipeline pipeline_quantize_q8_1_x4;
++    vk_pipeline pipeline_quantize_q8_1_x4_swiglu;
+ 
+     vk_pipeline pipeline_dequant[GGML_TYPE_COUNT];
+     vk_pipeline pipeline_dequant_transpose[GGML_TYPE_COUNT]; // fused dequant+transpose for FA quant-KV
+@@ -1457,6 +1458,8 @@ struct ggml_backend_vk_context {
+     const ggml_tensor * fused_gdn_cache_view {};
+     // MUL_MAT_ID + MUL (router weights) in the int8 matmul epilogue of prefill
+     bool fused_mmid_mul_mmq {};
++    // GLU (split SwiGLU) + MUL_MAT_ID: the B quantization of the matmul computes the SwiGLU
++    bool fused_glu_mmid {};
+     rms_norm_mode fused_rms_norm_mode {RMS_NORM_COUNT};
+ 
+     // for GGML_VK_PERF_LOGGER
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 18711f81c..9e1567194 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -3937,8 +3937,10 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+ 
+     if (device->subgroup_clustered && device->subgroup_require_full_support) {
+         ggml_vk_create_pipeline(device, device->pipeline_quantize_q8_1_x4, "quantize_q8_1_x4", quantize_q8_1_x4_subgroup_len, quantize_q8_1_x4_subgroup_data, "main", 2, sizeof(vk_quantize_q8_1_push_constants), {32 * device->subgroup_size / 8, 1, 1}, { device->subgroup_size }, 1, true, true);
++        ggml_vk_create_pipeline(device, device->pipeline_quantize_q8_1_x4_swiglu, "quantize_q8_1_x4_swiglu", quantize_q8_1_x4_swiglu_subgroup_len, quantize_q8_1_x4_swiglu_subgroup_data, "main", 3, sizeof(vk_quantize_q8_1_push_constants), {32 * device->subgroup_size / 8, 1, 1}, { device->subgroup_size }, 1, true, true);
+     } else {
+         ggml_vk_create_pipeline(device, device->pipeline_quantize_q8_1_x4, "quantize_q8_1_x4", quantize_q8_1_x4_len, quantize_q8_1_x4_data, "main", 2, sizeof(vk_quantize_q8_1_push_constants), {32 * device->subgroup_size / 8, 1, 1}, { device->subgroup_size }, 1);
++        ggml_vk_create_pipeline(device, device->pipeline_quantize_q8_1_x4_swiglu, "quantize_q8_1_x4_swiglu", quantize_q8_1_x4_swiglu_len, quantize_q8_1_x4_swiglu_data, "main", 3, sizeof(vk_quantize_q8_1_push_constants), {32 * device->subgroup_size / 8, 1, 1}, { device->subgroup_size }, 1);
+     }
+ 
+     for (uint32_t i = 0; i < p021_max_gqa_ratio; ++i) {
+@@ -7571,10 +7573,11 @@ vk_pipeline ggml_vk_get_quantize_pipeline(ggml_backend_vk_context * ctx, ggml_ty
+     }
+ }
+ 
+-void ggml_vk_quantize_q8_1(ggml_backend_vk_context * ctx, vk_context& subctx, const vk_subbuffer & in, const vk_subbuffer & out, uint32_t ne) {
++// up: the input is the split SwiGLU of in (gate) and up
++void ggml_vk_quantize_q8_1(ggml_backend_vk_context * ctx, vk_context& subctx, const vk_subbuffer & in, const vk_subbuffer & out, uint32_t ne, const vk_subbuffer * up) {
+     VK_LOG_DEBUG("ggml_vk_quantize_q8_1(" << "buffer in size=" << in.buffer->size << ", buffer out size=" << out.buffer->size << ", " << ne << ")");
+ 
+-    vk_pipeline pipeline = ggml_vk_get_quantize_pipeline(ctx, GGML_TYPE_Q8_1);
++    vk_pipeline pipeline = up != nullptr ? ctx->device->pipeline_quantize_q8_1_x4_swiglu : ggml_vk_get_quantize_pipeline(ctx, GGML_TYPE_Q8_1);
+ 
+     const uint32_t num_blocks = CEIL_DIV(ne, pipeline->wg_denoms[0]);
+     // clamp the number of elements to the max workgroup count. The shader will iterate over the total number of blocks.
+@@ -7586,7 +7589,12 @@ void ggml_vk_quantize_q8_1(ggml_backend_vk_context * ctx, vk_context& subctx, co
+         num_blocks,
+     };
+ 
+-    ggml_vk_dispatch_pipeline(ctx, subctx, pipeline, { in, out }, pc, { elements, 1, 1 });
++    if (up != nullptr) {
++        ggml_pipeline_request_descriptor_sets(ctx, pipeline, 1);
++        ggml_vk_dispatch_pipeline(ctx, subctx, pipeline, { in, out, *up }, pc, { elements, 1, 1 });
++    } else {
++        ggml_vk_dispatch_pipeline(ctx, subctx, pipeline, { in, out }, pc, { elements, 1, 1 });
++    }
+     ggml_vk_sync_buffers(ctx, subctx);
+ }
+ 
+@@ -8882,6 +8890,13 @@ static void ggml_vk_mul_mat_id_q_f16(ggml_backend_vk_context * ctx, vk_context&
+     const bool quantize_y   = y_kernel_type == GGML_TYPE_Q8_1;
+     const bool y_f32_kernel = y_kernel_type == GGML_TYPE_F32;
+ 
++    // GLU + MUL_MAT_ID fusion: src1 (the SwiGLU) is not written; the B quantization computes it, other B paths run it first
++    const bool glu_fused = ctx->fused_glu_mmid && src1->op == GGML_OP_GLU;
++    if (glu_fused && !quantize_y) {
++        ggml_vk_glu(ctx, subctx, src1->src[0], src1->src[1], const_cast<ggml_tensor *>(src1));
++        ggml_vk_sync_buffers(ctx, subctx);
++    }
++
+     const std::vector<vk_matmul_pipeline_pair>* mmp_map =
+         ggml_vk_get_mul_mat_mat_pipeline_map(ctx, src0->type, y_kernel_type, ggml_prec_get_acc(dst), true);
+ 
+@@ -9117,7 +9132,14 @@ static void ggml_vk_mul_mat_id_q_f16(ggml_backend_vk_context * ctx, vk_context&
+             if (ctx->prealloc_y_need_sync) {
+                 ggml_vk_sync_buffers(ctx, subctx);
+             }
+-            ggml_vk_quantize_q8_1(ctx, subctx, ggml_vk_subbuffer(ctx, d_Qy, qy_buf_offset), ggml_vk_subbuffer(ctx, d_Y, 0), y_ne);
++            if (glu_fused) {
++                // src1 is the unwritten SwiGLU of its two sources: compute it while quantizing
++                const vk_subbuffer d_gate = ggml_vk_tensor_subbuffer(ctx, src1->src[0]);
++                const vk_subbuffer d_up   = ggml_vk_tensor_subbuffer(ctx, src1->src[1]);
++                ggml_vk_quantize_q8_1(ctx, subctx, d_gate, ggml_vk_subbuffer(ctx, d_Y, 0), y_ne, &d_up);
++            } else {
++                ggml_vk_quantize_q8_1(ctx, subctx, ggml_vk_subbuffer(ctx, d_Qy, qy_buf_offset), ggml_vk_subbuffer(ctx, d_Y, 0), y_ne);
++            }
+             ctx->prealloc_y_last_pipeline_used = to_q8_1.get();
+             ctx->prealloc_y_last_tensor_used = src1;
+             ctx->prealloc_y_last_k_padded = false;
+@@ -15183,7 +15205,12 @@ bool ggml_vk_build_graph(ggml_backend_vk_context * ctx, ggml_cgraph * cgraph, in
+         case GGML_GLU_OP_GEGLU_ERF:
+         case GGML_GLU_OP_GEGLU_QUICK:
+         case GGML_GLU_OP_SWIGLU_CLAMP:
+-            ggml_vk_glu(ctx, compute_ctx, src0, src1, node);
++            if (ctx->fused_glu_mmid) {
++                // the next node is the MUL_MAT_ID that reads this SwiGLU, see ggml_vk_can_fuse_glu_mmid
++                ggml_vk_mul_mat_id(ctx, compute_ctx, cgraph, node_idx + 1);
++            } else {
++                ggml_vk_glu(ctx, compute_ctx, src0, src1, node);
++            }
+             break;
+         default:
+             return false;
+@@ -16190,6 +16217,42 @@ static bool ggml_vk_can_fuse_unary_mul_pair(const struct ggml_cgraph * cgraph, i
+            ggml_vk_can_fuse_unary_mul(cgraph, node_idx, node_idx + 1);
+ }
+ 
++// GLU (split SwiGLU, the expert activation) + MUL_MAT_ID that reads it as B on the matrix-matrix path (prefill): the
++// q8_1 quantization of B computes the SwiGLU from its two sources, so the activation is not written and read again.
++// GGML_VK_DISABLE_GLU_MMID=1 turns it off.
++static bool ggml_vk_can_fuse_glu_mmid(const ggml_backend_vk_context * ctx, const struct ggml_cgraph * cgraph, int node_idx) {
++    static const bool disabled = getenv("GGML_VK_DISABLE_GLU_MMID") != nullptr;
++    if (disabled || ctx->device->pipeline_quantize_q8_1_x4_swiglu == nullptr || node_idx + 1 >= cgraph->n_nodes) {
++        return false;
++    }
++    const ggml_tensor * glu  = cgraph->nodes[node_idx];
++    const ggml_tensor * mmid = cgraph->nodes[node_idx + 1];
++    if (glu->op != GGML_OP_GLU || ggml_get_glu_op(glu) != GGML_GLU_OP_SWIGLU || mmid->op != GGML_OP_MUL_MAT_ID || mmid->src[1] != glu) {
++        return false;
++    }
++    const ggml_tensor * g = glu->src[0];
++    const ggml_tensor * u = glu->src[1];
++    if (u == nullptr || glu->type != GGML_TYPE_F32 || g->type != GGML_TYPE_F32 || u->type != GGML_TYPE_F32 ||
++        !ggml_are_same_shape(g, glu) || !ggml_are_same_shape(u, glu) || !ggml_is_contiguous(g) || !ggml_is_contiguous(u) ||
++        !ggml_is_contiguous(glu) || ggml_nelements(glu) % 4 != 0 || (glu->flags & GGML_TENSOR_FLAG_OUTPUT) ||
++        get_misalign_bytes(ctx, g) != 0 || get_misalign_bytes(ctx, u) != 0 || ggml_vk_use_mul_mat_vec_id(cgraph, node_idx + 1)) {
++        return false;
++    }
++    // the activation is not written: the matmul must be its only reader
++    for (int i = node_idx + 2; i < cgraph->n_nodes; ++i) {
++        const ggml_tensor * n = cgraph->nodes[i];
++        if (n->view_src == glu) {
++            return false;
++        }
++        for (int k = 0; k < GGML_MAX_SRC; ++k) {
++            if (n->src[k] && (n->src[k] == glu || n->src[k]->view_src == glu)) {
++                return false;
++            }
++        }
++    }
++    return true;
++}
++
+ // MUL_MAT_ID + MUL by the router weights [1, n_used, n_tokens] on the matrix-matrix path (prefill): the int8 coopmat1
+ // shader multiplies each result by its weight before the store, so the [n, n_used, n_tokens] product is not written and
+ // read again. Other pipelines run the MUL in place after the matmul. GGML_VK_DISABLE_MMID_MUL_MMQ=1 turns it off.
+@@ -17274,6 +17337,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+         ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
+         ctx->fused_gdn_cache_view = nullptr;
+         ctx->fused_mmid_mul_mmq = false;
++        ctx->fused_glu_mmid = false;
+         const char *fusion_string {};
+         if (!ctx->device->disable_fusion) {
+             uint32_t num_adds = ggml_vk_fuse_multi_add(ctx, cgraph, i);
+@@ -17308,6 +17372,12 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 fusion_string = "MUL_MAT_ID_MUL";
+                 op_srcs_fused_elementwise[0] = false;
+                 op_srcs_fused_elementwise[1] = true;
++            } else if (ggml_vk_can_fuse_glu_mmid(ctx, cgraph, i)) {
++                ctx->fused_glu_mmid = true;
++                ctx->fused_mmid_mul_mmq = ggml_vk_can_fuse_mmid_mul_mmq(ctx, cgraph, i + 1);
++                ctx->num_additional_fused_ops = ctx->fused_mmid_mul_mmq ? 2 : 1;
++                fusion_string = ctx->fused_mmid_mul_mmq ? "GLU_MUL_MAT_ID_MUL_MMQ" : "GLU_MUL_MAT_ID";
++                std::fill_n(op_srcs_fused_elementwise, ctx->num_additional_fused_ops + 1, false);
+             } else if (ggml_vk_can_fuse_mmid_mul_mmq(ctx, cgraph, i)) {
+                 ctx->num_additional_fused_ops = 1;
+                 ctx->fused_mmid_mul_mmq = true;
+@@ -17564,6 +17634,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
+                 ctx->fused_gdn_cache_view = nullptr;
+                 ctx->fused_mmid_mul_mmq = false;
++                ctx->fused_glu_mmid = false;
+                 fusion_string = nullptr;
+             }
+         }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/quantize_q8_1.comp b/ggml/src/ggml-vulkan/vulkan-shaders/quantize_q8_1.comp
+index 7ea29a07e..21200340c 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/quantize_q8_1.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/quantize_q8_1.comp
+@@ -29,6 +29,13 @@ layout (binding = 1) writeonly buffer D {block_q8_1_packed32 data_b[];};
+ #else
+ layout (binding = 1) writeonly buffer D {block_q8_1_x4 data_b[];};
+ #endif
++#ifdef SWIGLU
++// the input is the split SwiGLU of data_a (gate) and data_u (up), as in swiglu.comp: a / (1 + exp(-a)) * b
++layout (binding = 2) readonly buffer U {vec4 data_u[];};
++float swiglu_op(float a, float b) {
++    return a / (1.0f + exp(-a)) * b;
++}
++#endif
+ 
+ #ifndef USE_SUBGROUPS
+ shared float shmem[GROUP_SIZE];
+@@ -57,7 +64,16 @@ void quantize(const uint wgid) {
+ 
+     const uint a_idx = ib * 8 + iqs;
+ 
++#ifdef SWIGLU
++    vec4 vals = vec4(0.0f);
++    if (a_idx < p.ne / 4) {
++        const vec4 g = data_a[a_idx];
++        const vec4 u = data_u[a_idx];
++        vals = vec4(swiglu_op(g.x, u.x), swiglu_op(g.y, u.y), swiglu_op(g.z, u.z), swiglu_op(g.w, u.w));
++    }
++#else
+     vec4 vals = a_idx < p.ne / 4 ? data_a[a_idx] : vec4(0.0f);
++#endif
+     const vec4 abs_vals = abs(vals);
+ 
+     // Find absolute max for each block
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index e05fd39df..c41869be6 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -999,6 +999,8 @@ void process_shaders() {
+ 
+     string_to_spv("quantize_q8_1_x4", "quantize_q8_1.comp", {{"QBLOCK_X4", "1"}});
+     string_to_spv("quantize_q8_1_x4_subgroup", "quantize_q8_1.comp", {{"QBLOCK_X4", "1"}, {"USE_SUBGROUPS", "1"}});
++    string_to_spv("quantize_q8_1_x4_swiglu", "quantize_q8_1.comp", {{"QBLOCK_X4", "1"}, {"SWIGLU", "1"}});
++    string_to_spv("quantize_q8_1_x4_swiglu_subgroup", "quantize_q8_1.comp", {{"QBLOCK_X4", "1"}, {"SWIGLU", "1"}, {"USE_SUBGROUPS", "1"}});
+ 
+     string_to_spv("mul_f32", "mul.comp", {{"A_TYPE", "float"}, {"B_TYPE", "float"}, {"D_TYPE", "float"}, {"FLOAT_TYPE", "float"}});
+ 
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index fda9720b2..797dd6697 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -6940,6 +6940,62 @@ static void init_mul_mat_id_tensors(ggml_context * ctx, int n_mats, bool skip =
+     init_mul_mat_id_ids(ctx, n_mats, skip);
+ }
+ 
++// TEMP (qwen4 optim): expert SwiGLU feeding the down MUL_MAT_ID, optionally times the router weights (GLU_MUL_MAT_ID fusion)
++struct test_glu_mmid : public test_case {
++    const ggml_type type_a;
++    const int n_mats;
++    const int n_used;
++    const int64_t m;
++    const int64_t n;
++    const int64_t k;
++    const bool mul;
++
++    std::string vars() override {
++        return VARS_TO_STR7(type_a, n_mats, n_used, m, n, k, mul);
++    }
++
++    double max_nmse_err() override {
++        return 5e-4;
++    }
++
++    uint64_t op_flops(ggml_tensor * t) override {
++        GGML_UNUSED(t);
++        return 2 * m * k * n * n_used;
++    }
++
++    bool run_whole_graph() override { return true; }
++
++    std::string op_desc(ggml_tensor * t) override {
++        GGML_UNUSED(t);
++        return "GLU_MMID";
++    }
++
++    test_glu_mmid(ggml_type type_a = GGML_TYPE_Q5_K, int n_mats = 16, int n_used = 4, int64_t m = 256, int64_t n = 32, int64_t k = 256, bool mul = true)
++        : type_a(type_a), n_mats(n_mats), n_used(n_used), m(m), n(n), k(k), mul(mul) {}
++
++    ggml_tensor * build_graph(ggml_context * ctx) override {
++        ggml_tensor * as = ggml_new_tensor_3d(ctx, type_a, k, m, n_mats);
++        ggml_tensor * ids = ggml_new_tensor_2d(ctx, GGML_TYPE_I32, n_mats, n);
++        if (n_used != n_mats) {
++            ids = ggml_view_2d(ctx, ids, n_used, n, ids->nb[1], 0);
++        }
++        ggml_tensor * gate = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, k, n_used, n);
++        ggml_tensor * up   = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, k, n_used, n);
++        ggml_tensor * act  = ggml_swiglu_split(ctx, gate, up);
++        ggml_tensor * out  = ggml_mul_mat_id(ctx, as, act, ids);
++        if (mul) {
++            ggml_tensor * w = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 1, n_used, n);
++            out = ggml_mul(ctx, out, w);
++        }
++        ggml_set_name(out, "out");
++        return out;
++    }
++
++    void initialize_tensors(ggml_context * ctx) override {
++        init_mul_mat_id_tensors(ctx, n_mats);
++    }
++};
++
+ // GGML_OP_MUL_MAT_ID
+ struct test_mul_mat_id : public test_case {
+     const ggml_type type_a;
+@@ -16221,6 +16277,15 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {
+     // in q8_0 and, with QWEN4_MM_F16=1, also in f16 (the kernel without dequant)
+     if (getenv("QWEN4_MM_PERF")) {
+         const int64_t n = getenv("QWEN4_MM_N") ? atoll(getenv("QWEN4_MM_N")) : 2048;
++        if (getenv("QWEN4_GLUMMID")) {
++            for (bool mul : {false, true}) {
++                test_cases.emplace_back(new test_glu_mmid(GGML_TYPE_Q5_K, 16, 4, 256, 37, 256, mul));
++                test_cases.emplace_back(new test_glu_mmid(GGML_TYPE_Q6_K, 256, 8, 2048, 100, 512, mul));
++            }
++            test_cases.emplace_back(new test_glu_mmid(GGML_TYPE_Q5_K, 256, 8, 2048, n, 512, true));
++            test_cases.emplace_back(new test_glu_mmid(GGML_TYPE_Q6_K, 256, 8, 2048, n, 512, true));
++            return test_cases;
++        }
+         struct { int64_t k, m; } dense[] = {
+             {2048, 12288}, // attn_qkv_gate x30
+             {4096, 2048},  // ssm_out x30, attn_output x10

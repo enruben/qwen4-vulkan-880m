@@ -1,0 +1,33 @@
+03:47:00 build
+[100%] Built target llama-server
+03:47:00 variante X=1
+  run 1: 'Secret':-0.5267926 | '1':-0.9950028 | 'Based':-4.2073231
+  run 2: 'Secret':-0.5492070 | '1':-0.9927189 | 'secret':-4.3047628
+  run 3: 'Secret':-0.5806251 | '1':-0.9697165 | 'secret':-4.1103854
+  run 4: 'Secret':-0.5806251 | '1':-0.9697165 | 'secret':-4.1103854
+  VARÍA (3 distintos de 4)
+03:49:01 variante GGML_VK_DISABLE_GRAPH_OPTIMIZE=1
+  run 1: 'Secret':-0.2208471 | '1':-1.9940499 | 'Based':-4.0281897
+  run 2: 'Secret':-0.1522509 | '1':-2.3763013 | '-':-4.2442956
+  run 3: 'Secret':-0.1522509 | '1':-2.3763013 | '-':-4.2442956
+  run 4: 'Secret':-0.1522509 | '1':-2.3763013 | '-':-4.2442956
+  VARÍA (2 distintos de 4)
+03:51:31 variante QWEN4_GO_NOPULL=1
+  run 1: 'Secret':-0.6056970 | '1':-0.9774889 | 'Based':-3.3408275
+  run 2: 'Secret':-0.4576623 | '1':-1.1962353 | 'Here':-3.5683115
+  run 3: 'Secret':-0.5330365 | '1':-1.0689442 | 'Based':-3.5273201
+  run 4: 'Secret':-0.5330365 | '1':-1.0689442 | 'Based':-3.5273201
+  VARÍA (3 distintos de 4)
+03:54:21 variante GGML_VK_DISABLE_FUSION=1
+  run 1: 'Secret':-0.7652573 | '1':-0.9042153 | 'Based':-2.7815156
+  run 2: 'Secret':-0.3836789 | '1':-1.2520185 | 'Based':-4.4505849
+  run 3: 'Secret':-0.3836789 | '1':-1.2520185 | 'Based':-4.4505849
+  run 4: 'Secret':-0.3836789 | '1':-1.2520185 | 'Based':-4.4505849
+  VARÍA (2 distintos de 4)
+03:57:32 variante QWEN4_GO_NOHOIST=1
+  run 1: 'Secret':-0.3933754 | '1':-1.2321433 | 'Based':-4.5182781
+  run 2: 'Secret':-0.2390139 | '1':-1.7926829 | 'Based':-4.0991807
+  run 3: 'Secret':-0.2451389 | '1':-1.7596767 | 'Based':-4.0752587
+  run 4: 'Secret':-0.2451389 | '1':-1.7596767 | 'Based':-4.0752587
+  VARÍA (3 distintos de 4)
+04:00:04 QUEUE_DONE ndprobe

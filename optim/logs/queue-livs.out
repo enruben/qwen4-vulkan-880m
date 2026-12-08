@@ -1,0 +1,29 @@
+02:39:58 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+02:40:33 test LIGHTNING_INDEXER (stage)
+  277/277 tests passed
+02:40:48 test LIGHTNING_INDEXER (sin stage)
+  277/277 tests passed
+02:41:04 perf 1 GGML_VK_LI_VEC_STAGE_DISABLE=1
+ LIGHTNING_INDEXER(hsk=128,nh=4,kv=4096,nb=3,ns=1,nm=1,type_K=f32): 31516 runs - 33.69 us/run - 12.69 MFLOP/run - 376.81 GFLOPS
+ LIGHTNING_INDEXER(nh=4,kv=4096,cells=16384,nb=3,type_K=f16): 31516 runs - 34.71 us/run - 12.69 MFLOP/run - 365.68 GFLOPS
+ LIGHTNING_INDEXER(hsk=128,nh=4,kv=12288,nb=3,ns=1,nm=1,type_K=f32): 13135 runs - 91.26 us/run - 38.08 MFLOP/run - 417.26 GFLOPS
+ LIGHTNING_INDEXER(nh=4,kv=12288,cells=49152,nb=3,type_K=f16): 13135 runs - 90.88 us/run - 38.08 MFLOP/run - 419.03 GFLOPS
+02:41:08 perf 1 X=1
+ LIGHTNING_INDEXER(hsk=128,nh=4,kv=4096,nb=3,ns=1,nm=1,type_K=f32): 31516 runs - 33.70 us/run - 12.69 MFLOP/run - 376.61 GFLOPS
+ LIGHTNING_INDEXER(nh=4,kv=4096,cells=16384,nb=3,type_K=f16): 15758 runs - 85.95 us/run - 12.69 MFLOP/run - 147.69 GFLOPS
+ LIGHTNING_INDEXER(hsk=128,nh=4,kv=12288,nb=3,ns=1,nm=1,type_K=f32): 13135 runs - 91.38 us/run - 38.08 MFLOP/run - 416.74 GFLOPS
+ LIGHTNING_INDEXER(nh=4,kv=12288,cells=49152,nb=3,type_K=f16): 7881 runs - 145.74 us/run - 38.08 MFLOP/run - 261.30 GFLOPS
+02:41:13 perf 2 GGML_VK_LI_VEC_STAGE_DISABLE=1
+ LIGHTNING_INDEXER(hsk=128,nh=4,kv=4096,nb=3,ns=1,nm=1,type_K=f32): 31516 runs - 33.72 us/run - 12.69 MFLOP/run - 376.42 GFLOPS
+ LIGHTNING_INDEXER(nh=4,kv=4096,cells=16384,nb=3,type_K=f16): 31516 runs - 34.65 us/run - 12.69 MFLOP/run - 366.32 GFLOPS
+ LIGHTNING_INDEXER(hsk=128,nh=4,kv=12288,nb=3,ns=1,nm=1,type_K=f32): 13135 runs - 91.18 us/run - 38.08 MFLOP/run - 417.65 GFLOPS
+ LIGHTNING_INDEXER(nh=4,kv=12288,cells=49152,nb=3,type_K=f16): 13135 runs - 89.98 us/run - 38.08 MFLOP/run - 423.22 GFLOPS
+02:41:18 perf 2 X=1
+ LIGHTNING_INDEXER(hsk=128,nh=4,kv=4096,nb=3,ns=1,nm=1,type_K=f32): 31516 runs - 33.71 us/run - 12.69 MFLOP/run - 376.54 GFLOPS
+ LIGHTNING_INDEXER(nh=4,kv=4096,cells=16384,nb=3,type_K=f16): 15758 runs - 85.23 us/run - 12.69 MFLOP/run - 148.94 GFLOPS
+ LIGHTNING_INDEXER(hsk=128,nh=4,kv=12288,nb=3,ns=1,nm=1,type_K=f32): 13135 runs - 91.40 us/run - 38.08 MFLOP/run - 416.62 GFLOPS
+ LIGHTNING_INDEXER(nh=4,kv=12288,cells=49152,nb=3,type_K=f16): 7881 runs - 145.71 us/run - 38.08 MFLOP/run - 261.34 GFLOPS
+02:41:23 QUEUE_DONE livs

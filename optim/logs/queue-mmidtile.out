@@ -1,0 +1,85 @@
+00:14:57 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+00:15:34 tile default
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 64 x 64)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 129 runs - 7879.55 us 4.36 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 123 runs - 8297.37 us 4.14 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 64 x 64)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 108 runs - 9502.34 us 3.62 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 102 runs - 9956.62 us 3.45 TFLOPS
+00:16:02 tile 128,64,64,32,32
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 64 x 64)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 129 runs - 7861.29 us 4.37 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 123 runs - 8200.70 us 4.19 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 64 x 64)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 105 runs - 9564.27 us 3.59 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 102 runs - 9979.81 us 3.44 TFLOPS
+00:16:28 tile 64,64,32,32,32
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 64 x 32)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 120 runs - 8545.10 us 4.02 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 105 runs - 9683.64 us 3.55 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 64 x 32)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 93 runs - 10793.13 us 3.18 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 90 runs - 11145.62 us 3.08 TFLOPS
+00:16:54 tile 128,128,32,32,32
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 128 x 32)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 120 runs - 8478.45 us 4.05 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 102 runs - 9915.56 us 3.47 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 128 x 32)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 87 runs - 11601.31 us 2.96 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 90 runs - 11253.92 us 3.05 TFLOPS
+00:17:20 tile 32,32,32,32,32
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 32 x 32)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 108 runs - 9461.69 us 3.63 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 102 runs - 10073.23 us 3.41 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 32 x 32)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 93 runs - 11040.27 us 3.11 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 84 runs - 12295.67 us 2.79 TFLOPS
+00:17:46 tile 256,128,64,32,32
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 128 x 64)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 111 runs - 9139.98 us 3.76 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 108 runs - 9447.88 us 3.64 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 128 x 64)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 93 runs - 10944.12 us 3.14 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 99 runs - 10332.66 us 3.33 TFLOPS
+00:18:16 tile 128,128,64,64,32
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 128 x 64)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 126 runs - 8050.10 us 4.27 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 114 runs - 8922.32 us 3.85 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 128 x 64)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 102 runs - 9936.30 us 3.46 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 99 runs - 10340.10 us 3.32 TFLOPS
+00:18:46 tile 256,128,128,32,64
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 128 x 128)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 111 runs - 9107.78 us 3.77 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 111 runs - 9170.35 us 3.75 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 128 x 128)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 96 runs - 10674.08 us 3.22 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 90 runs - 11293.33 us 3.04 TFLOPS
+00:19:17 tile 64,32,64,32,32
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 32 x 64)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 117 runs - 8651.91 us 3.97 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 111 runs - 9090.08 us 3.78 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 32 x 64)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 105 runs - 9780.81 us 3.51 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 96 runs - 10622.16 us 3.23 TFLOPS
+00:19:42 tile default
+  4/4 tests passed
+qwen4 mm_id: m=512 n=2048 k=2048 q4_K -> matmul_id_subgroup_q4_k_q8_1_1 (wg 64 x 64)
+ MUL_MAT_ID(type_a=q4_K,b=1,m=512,n=2048,k=2048): 129 runs - 7817.12 us 4.40 TFLOPS
+ MUL_MAT_ID(type_a=q5_K,b=1,m=512,n=2048,k=2048): 123 runs - 8322.36 us 4.13 TFLOPS
+qwen4 mm_id: m=2048 n=2048 k=512 q5_K -> matmul_id_subgroup_q5_k_q8_1_1 (wg 64 x 64)
+ MUL_MAT_ID(type_a=q5_K,b=0,m=2048,n=2048,k=512): 108 runs - 9440.44 us 3.64 TFLOPS
+ MUL_MAT_ID(type_a=q6_K,b=0,m=2048,n=2048,k=512): 102 runs - 10002.45 us 3.44 TFLOPS
+00:20:12 QUEUE_DONE mmidtile
