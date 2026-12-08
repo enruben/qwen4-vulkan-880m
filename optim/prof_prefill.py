@@ -34,7 +34,7 @@ def profile(label, content):
     s = sum(tot.values()); t = r["t"]
     print(f"{cfg['name']} {label}: prompt_n {t['prompt_n']} (cache {t.get('cache_n', 0)}) prompt_ms {t['prompt_ms']:.0f} "
           f"({t['prompt_per_second']:.1f} tok/s) | GPU {s/1000:.0f} ms en {nblk} grafos | RAM {res[f'ram_{label}']}")
-    for k, v in tot.most_common(40):
+    for k, v in tot.most_common(int(os.environ.get("PPPROF_TOP", "40"))):
         print(f"{v/1000:9.1f} ms {v/s*100:5.1f}%  x{cnt[k]:6d}  {k[:110]}")
     print(flush=True)
 

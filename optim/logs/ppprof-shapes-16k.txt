@@ -1,0 +1,72 @@
+q4-best-mmqsmall-shapes-ppprof frio: prompt_n 13895 (cache 13) prompt_ms 29540 (470.4 tok/s) | GPU 28994 ms en 16 grafos | RAM [60.0, 18]
+   2819.4 ms   9.7%  x   210  MUL_MAT q8_0 m=12288 k=2048
+   2154.8 ms   7.4%  x   384  MUL_MAT_ID q4_K m=512 k=2048 n_expert=256
+   1616.9 ms   5.6%  x   256  MUL_MAT_ID q5_K m=512 k=2048 n_expert=256
+   1499.7 ms   5.2%  x   295  MUL_MAT q8_0 m=2048 k=4096
+   1483.8 ms   5.1%  x   168  MUL_MAT_ID q6_K m=2048 k=512 n_expert=256
+   1339.7 ms   4.6%  x   574  MUL_MAT q8_0 m=260 k=8192
+   1024.9 ms   3.5%  x   574  MUL_MAT q8_0 m=8192 k=256
+    937.4 ms   3.2%  x   112  MUL_MAT_ID q5_K m=2048 k=512 n_expert=256
+    765.6 ms   2.6%  x   410  DSV4_HC_PRE f32[2048,2048,1,1] hc_mixed
+    743.6 ms   2.6%  x   205  MUL f32[2048,8,2048,1] ffn_moe_weighted
+    698.1 ms   2.4%  x    77  MUL_MAT q8_0 m=8192 k=2048
+    447.2 ms   1.5%  x   728  MUL_MAT q8_0 m=512 k=2048
+    270.9 ms   0.9%  x   140  CONT_SSM_CONV_SILU CONT f32[2051,8192,1,1] conv_input
+    266.6 ms   0.9%  x   205  GLU f32[512,8,2048,1] ffn_moe_swiglu
+    200.8 ms   0.7%  x     5  IM2COL f32[4,2048,8192,1] node_235
+    198.0 ms   0.7%  x   287  MUL_MAT f32 m=256 k=2048
+    183.1 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_672
+    182.3 ms   0.6%  x   287  MUL_MAT q8_0 m=2048 k=512
+    180.2 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_85
+    170.0 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_5376
+    169.8 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_3360
+    169.6 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_4704
+    168.8 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_2016
+    167.7 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_1344
+    167.5 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_2688
+    164.1 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_6048
+    160.1 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_4032
+    159.9 ms   0.6%  x     5  FLASH_ATTN_EXT f32[256,16,2048,1] node_6720
+    155.9 ms   0.5%  x     7  MUL_MAT bf16 m=8192 k=2048
+    152.2 ms   0.5%  x    82  DSV4_HC_PRE f32[2048,2044,1,1] hc_mixed
+    148.0 ms   0.5%  x    41  MUL f32[2048,8,2044,1] ffn_moe_weighted
+    145.8 ms   0.5%  x    55  TOP_K i32[512,2048,1,1] indexer_top_k
+    134.4 ms   0.5%  x   150  RMS_NORM_MUL RMS_NORM f32[128,32,2048,1] norm
+    132.2 ms   0.5%  x    77  MUL_MAT bf16 m=512 k=2048
+    119.7 ms   0.4%  x    82  DSV4_HC_PRE f32[2048,1607,1,1] hc_mixed
+    118.3 ms   0.4%  x     7  MUL_MAT f16 m=1 k=4
+    116.3 ms   0.4%  x    41  MUL f32[2048,8,1607,1] ffn_moe_weighted
+     94.1 ms   0.3%  x   205  SIGMOID_MUL SIGMOID f32[1,2048,1,1] shared_expert_gate_sigmoid
+     80.3 ms   0.3%  x    16  MUL_MAT_ID q8_0 m=512 k=2048 n_expert=256
+     77.6 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_1501
+     75.0 ms   0.3%  x    11  TOP_K i32[512,2044,1,1] indexer_top_k
+     74.8 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_1679
+     73.8 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_5711
+     73.0 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_829
+     72.9 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_4861
+     72.8 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_5039
+     72.8 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_4367
+     72.7 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_3695
+     72.7 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_512
+     72.5 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_99
+     72.5 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_6561
+     72.5 ms   0.3%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_3873
+     72.4 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_6383
+     72.4 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_5533
+     72.4 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_2529
+     72.4 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_3517
+     72.3 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_2351
+     72.2 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_4545
+     72.0 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_6205
+     71.9 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_1857
+     71.7 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_2845
+     71.6 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_5889
+     71.4 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_3023
+     71.1 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_4189
+     71.0 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_5217
+     70.9 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_1185
+     70.7 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_2173
+     70.5 ms   0.2%  x    55  SIGMOID_MUL SIGMOID f32[4096,2048,1,1] gate_sigmoid
+     70.2 ms   0.2%  x     1  FLASH_ATTN_EXT f32[256,16,2044,1] node_672
+     69.8 ms   0.2%  x     5  GDN_CACHE_CPY GATED_DELTA_NET f32[4096,2176,1,1] node_1007
+

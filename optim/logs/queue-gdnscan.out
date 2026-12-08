@@ -1,0 +1,55 @@
+00:23:00 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+00:23:35 sg 64 lanes 8
+qwen4 gdn S_V 128: subgroup 64, lanes per column 8
+qwen4 gdn S_V 128: subgroup 64, lanes per column 8
+qwen4 gdn S_V 128: subgroup 64, lanes per column 8
+ n_seq_tokens=512 583 runs - 6953.35 us/run - 57600 kB/run - 7.91 GB/s
+ n_seq_tokens=2048 164 runs - 12277.37 us/run - 205824 kB/run - 16.05 GB/s
+00:23:45 sg 64 lanes 4
+qwen4 gdn S_V 128: subgroup 64, lanes per column 4
+qwen4 gdn S_V 128: subgroup 64, lanes per column 4
+qwen4 gdn S_V 128: subgroup 64, lanes per column 4
+ n_seq_tokens=512 583 runs - 2867.84 us/run - 57600 kB/run - 19.17 GB/s
+ n_seq_tokens=2048 164 runs - 15048.53 us/run - 205824 kB/run - 13.09 GB/s
+ n_seq_tokens=4096 84 runs - 24300.80 us/run - 403456 kB/run - 15.96 GB/s
+00:23:55 sg 64 lanes 16
+qwen4 gdn S_V 128: subgroup 64, lanes per column 16
+qwen4 gdn S_V 128: subgroup 64, lanes per column 16
+qwen4 gdn S_V 128: subgroup 64, lanes per column 16
+ n_seq_tokens=512 583 runs - 12609.53 us/run - 57600 kB/run - 4.36 GB/s
+ n_seq_tokens=2048 164 runs - 12359.27 us/run - 205824 kB/run - 15.94 GB/s
+00:24:09 sg 64 lanes 2
+00:24:10 sg 32 lanes 8
+qwen4 gdn S_V 128: subgroup 32, lanes per column 8
+qwen4 gdn S_V 128: subgroup 32, lanes per column 8
+qwen4 gdn S_V 128: subgroup 32, lanes per column 8
+ n_seq_tokens=512 583 runs - 6612.13 us/run - 57600 kB/run - 8.32 GB/s
+ n_seq_tokens=2048 164 runs - 12284.24 us/run - 205824 kB/run - 16.04 GB/s
+00:24:19 sg 32 lanes 4
+qwen4 gdn S_V 128: subgroup 32, lanes per column 4
+qwen4 gdn S_V 128: subgroup 32, lanes per column 4
+qwen4 gdn S_V 128: subgroup 32, lanes per column 4
+ n_seq_tokens=512 583 runs - 5657.55 us/run - 57600 kB/run - 9.72 GB/s
+ n_seq_tokens=2048 164 runs - 12430.80 us/run - 205824 kB/run - 15.85 GB/s
+00:24:29 sg 32 lanes 16
+qwen4 gdn S_V 128: subgroup 32, lanes per column 16
+qwen4 gdn S_V 128: subgroup 32, lanes per column 16
+qwen4 gdn S_V 128: subgroup 32, lanes per column 16
+ n_seq_tokens=512 583 runs - 3474.56 us/run - 57600 kB/run - 15.83 GB/s
+00:24:35 sg 32 lanes 2
+qwen4 gdn S_V 128: subgroup 32, lanes per column 2
+qwen4 gdn S_V 128: subgroup 32, lanes per column 2
+qwen4 gdn S_V 128: subgroup 32, lanes per column 2
+ n_seq_tokens=512 583 runs - 4832.64 us/run - 57600 kB/run - 11.38 GB/s
+ n_seq_tokens=2048 164 runs - 12273.09 us/run - 205824 kB/run - 16.06 GB/s
+00:24:44 sg 64 lanes 8
+qwen4 gdn S_V 128: subgroup 64, lanes per column 8
+qwen4 gdn S_V 128: subgroup 64, lanes per column 8
+qwen4 gdn S_V 128: subgroup 64, lanes per column 8
+ n_seq_tokens=512 583 runs - 6936.52 us/run - 57600 kB/run - 7.93 GB/s
+ n_seq_tokens=2048 164 runs - 18649.68 us/run - 205824 kB/run - 10.57 GB/s
+ n_seq_tokens=4096 84 runs - 24190.42 us/run - 403456 kB/run - 16.03 GB/s
+00:24:56 QUEUE_DONE gdnscan

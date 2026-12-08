@@ -1081,3 +1081,69 @@ por columna recogida, corte en el primer bloque de relleno, salida y split_k por
   Prefill +6–7 % en frío, +5–6 % incremental, TTFT −6 %, decode igual.
 - Siguiente dentro de la palanca 4: el shader int8 sigue al ~40 % del techo WMMA. Pendiente de mirar: BK_STEP, carga de A
   de q8_0 con lecturas de 16 bits (bloques de 34 B sin alinear) y el reescalado por bloque de 32 en VALU.
+
+### 08-dic 00:15–00:20 — tile int8 de los expertos (MUL_MAT_ID, queue-mmidtile.sh) — RECHAZADO
+- Los expertos ya corren con el tile M (64x64, 128 hilos): `matmul_id_subgroup_q4_k_q8_1_1 (wg 64 x 64)`.
+- Barrido de 8 tiles por env temporal (QWEN4_MMQID_TILE, todos los huecos), 4/4 correctos: ninguno mejora al actual.
+  q4_K gate/up 7,82–7,88 ms (4,4 TFLOPS) en el actual; 64x32 8,55, 128x32 8,48, 32x32 9,46, 128x64 9,14, 128x128 9,11,
+  32x64 8,65, 128x64 warp 64x32 8,05. q6_K down 10,0 ms (3,45 TFLOPS); el resto 10,3–12,3.
+- Los expertos van a 3,4–4,4 TFLOPS frente a ~7 de la densa q8_0 con el mismo tile. Diferencias: la decuantización de
+  los K-quants (escalas de 6 bits y mínimos), BK_STEP 2 en vez de 4 y la recogida de filas por experto.
+
+### 08-dic 00:21–00:23 — BK_STEP del shader int8 (queue-bkstep.sh) — RECHAZADO
+- Densa BK_STEP 2 (en vez de 4, menos LDS): 12288x2048 14,8 → 15,4 ms, 2048x4096 4,95 → 5,1, 2048x512 0,64 → 0,65:
+  −3–4 %. Expertos BK_STEP 4 (en vez de 2): q4_K igual, q6_K 10,0 → 11,4 ms (−14 %). Revertido.
+
+### 08-dic 00:20–00:27 — GDN de prefill (9–10 % del prefill, 12,3 ms por capa y ubatch de 2048) — RECHAZADO
+- La versión por bloques con coopmat necesita bf16; RADV en el 880M da `bf16: 0`, así que solo existe el escaneo. El
+  umbral de 4096 tokens (QWEN4_GDN_CM_MIN) no cambia nada aquí.
+- Escaneo: subgrupo 32/64 y 2–16 carriles por columna (QWEN4_GDN_SG/LANES): a 2048 tokens todo da 12,3 ms (ruido en
+  n=512). Precarga del token siguiente en registros (bit-exacta, 98/98 tests): 12,3–14,8 ms, sin ganancia. Revertido.
+- Lectura: ~6 µs por token y no depende de la forma ni de la latencia de carga. Está en el trabajo VALU del bucle
+  secuencial (0,5 TFLOPS fp32). Sin bf16, la versión por bloques necesitaría fp16 (riesgo de rango) o fp32 sin coopmat.
+
+### 08-dic 00:28–01:17 — pesos del router en el epílogo de la MUL_MAT_ID int8 de prefill (parche 0023)
+- Perfil con forma por op (QWEN4_PERF_SHAPES, logs/ppprof-shapes-16k.txt, 470 tok/s): `MUL f32[2048,8,T]
+  ffn_moe_weighted` es el 3,4 % del prefill (3,5 ms por capa). Escribe y vuelve a leer 128 MB por capa.
+- Cambio: MUL_MAT_ID + MUL por los pesos [1, n_used, T] en un solo op en la ruta matriz-matriz. El shader int8 coopmat1
+  multiplica cada resultado por su peso antes de guardarlo (binding 5, push constant fuse_scale). Otros pipelines hacen
+  el MUL en sitio después. Mismo producto f32 que el MUL aparte: bit-exacto. `GGML_VK_DISABLE_MMID_MUL_MMQ=1` lo apaga.
+- test-backend-ops MUL_MAT_ID_FUSION 14/14, MUL_MAT_ID 1302/1302, formas Qwen4 2/2. Microbench down (n=2048):
+  q5_K 6,67 → 5,45 ms, q6_K 6,76 → 5,68 ms (−18 %).
+- Greedy corto IGUAL 4/4; eq_long 16K = texto de referencia, agujas 3/3.
+- A/B en servidor (queue-mmidmul-ab.sh), 2 rondas intercaladas (control = mismo binario con la fusión apagada):
+
+| | off r1 / r2 | on r1 / r2 | cambio |
+|---|---:|---:|---:|
+| pp 16K | 476,8 / 473,6 | 492,8 / 492,4 | **+3,7 %** |
+| 32K t1 pp frío | 442,5 / 439,6 | 455,4 / 455,7 | +3,3 % |
+| 32K t2 pp incremental / TTFT | 391,5 / 388,6 · 8,78 / 8,85 s | 403,2 / 401,6 · 8,53 / 8,56 s | **+3,2 % / −3 %** |
+| 48K t1 pp frío | 434,0 / 431,1 | 438,1 / 446,6 | +2,3 % |
+| 48K t2 pp incremental / TTFT | 380,0 / 375,8 · 9,05 / 9,16 s | 381,5 / 389,5 · 9,02 / 8,83 s | +2,0 % |
+| dec_short | 30,31 / 30,32 | 30,31 / 30,40 | igual |
+
+- El control r1 dio 0/3 agujas en agent_49152 t2 (respuesta de 84 tokens): otra vez el fallo previo, en el control.
+- **ACEPTADO: best = `q4-best-mmidmul`** (sin env nueva, la fusión va por defecto). Commit local da5854574, parche 0023.
+
+### 08-dic 01:18–01:21 — expertos: gate_up fusionado y coste de los K-quants (queue-mmidmerge.sh, queue-mmkq.sh) — RECHAZADO
+- Gate y up tienen el mismo tipo por capa (q4_K en 0–23, q5_K en 24–40). Una MUL_MAT_ID m=1024 cuesta justo el doble que
+  una m=512 (q4_K 15,3 frente a 7,75 ms; q5_K 16,4 frente a 8,37): fusionar gate_up no ahorra nada por sí solo.
+- Densas m=4096 k=2048 (n=2048): q8_0 6,9 TFLOPS, q4_0 7,7–8,1, q4_K 5,9, q5_K 5,7, q6_K 6,4. m=2048 k=512: q8_0 6,9,
+  q4_K/q5_K/q6_K 5,3–5,4. Los expertos van a 3,5–4,4: la decuantización K cuesta un 15–20 % y la ruta MUL_MAT_ID
+  (tiles parciales por experto con ~64 tokens de media, recogida de filas de B) otro 25–35 %.
+- 01:25–01:27: una pasada con tres reducciones independientes (q·S_new = q·gS + (q·k)δ; no bit-exacto, 98/98 tests):
+  12,3–12,5 ms, sin ganancia. Diagnóstico con k/q fijos (resultado incorrecto): 10,8 ms (−12 %). El escaneo está
+  limitado por el trabajo VALU (~80 operaciones por fila y token), no por latencia ni cargas. Revertido; GDN aparcado.
+
+### 08-dic 01:30–02:23 — MUL_MAT de la puerta hc + DSV4_HC_PRE en el epílogo int8 (queue-hcpre*.sh) — RECHAZADO
+- Idea: la matmul q8_0 m=8192 k=256 (`hc_gate`, escribe 64 MB) y DSV4_HC_PRE (lee 144 MB) son el 7 % del prefill frío.
+  Variante HC_PRE de mul_mmq_cm1.comp: las filas de A de un tile son 16 filas de embedding × 4 corrientes, y el epílogo
+  junta las 4 corrientes con subgroupShuffleXor (disposición RDNA3) y hace la cuenta exacta de DSV4_HC_PRE. graph_optimize
+  pone el DSV4_HC_PRE justo detrás de su matmul (había un CPY de la caché en medio).
+- Correcto: HC_GATE_PRE 5/5 (fusionado y sin fusión), DSV4_HC_PRE 6/6, MUL_MAT 2897/2897; greedy corto IGUAL 4/4.
+- Microbench (n_embd 2048, T 2048): 1,99 → 1,89 ms (−5 %). En el grafo el par sin fusión cuesta 3,25 ms, pero el
+  microbench solo 2,0: no se ve el tráfico que se quería ahorrar.
+- A/B en servidor, 2 rondas: **más lento**. pp 16K 493,4 / 489,7 → 477,2 / 475,1 (−3 %); 32K frío 456 → 444;
+  32K incremental 402 → 394; 48K frío 446 → 435. El epílogo (lecturas de x con paso, 4 exp por carril, la mitad de los
+  carriles parados) cuesta más que los 64 MB que ahorra. Revertido; diff en logs/rejected-hcpre-fusion.diff.
+- Agujas 0/3 en varios t2 de **ambos** brazos (control incluido): variación previa de la respuesta, no del cambio.

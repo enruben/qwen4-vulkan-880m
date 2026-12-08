@@ -1,0 +1,29 @@
+01:16:35 build
+[100%] Built target test-backend-ops
+01:17:05 perf 1
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=256): 38766 runs - 26.50 us/run - 67.11 MFLOP/run - 2.53 TFLOPS
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=512): 28348 runs - 35.82 us/run - 134.22 MFLOP/run - 3.75 TFLOPS
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=2048): 10846 runs - 92.45 us/run - 536.87 MFLOP/run - 5.81 TFLOPS
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=4096): 5358 runs - 189.44 us 5.67 TFLOPS
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=8192): 2256 runs - 445.01 us 4.83 TFLOPS
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 68 runs - 14869.34 us 6.93 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 201 runs - 4992.77 us 6.88 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 102 runs - 9950.19 us 6.91 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 564 runs - 1805.94 us 4.76 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 672 runs - 1497.21 us 5.83 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1728 runs - 581.69 us 7.38 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1584 runs - 639.16 us 6.72 TFLOPS
+01:17:17 perf 2
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=256): 38766 runs - 26.44 us/run - 67.11 MFLOP/run - 2.54 TFLOPS
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=512): 28348 runs - 36.12 us/run - 134.22 MFLOP/run - 3.72 TFLOPS
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=2048): 11033 runs - 90.96 us/run - 536.87 MFLOP/run - 5.90 TFLOPS
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=4096): 5264 runs - 190.09 us 5.65 TFLOPS
+ MUL_MAT(type_a=q8_0,m=64,n=2048,k=8192): 2256 runs - 445.47 us 4.82 TFLOPS
+ MUL_MAT(type_a=q8_0,m=12288,n=2048,k=2048): 68 runs - 14879.10 us 6.93 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=4096): 201 runs - 4985.34 us 6.89 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=2048): 102 runs - 9889.30 us 6.95 TFLOPS
+ MUL_MAT(type_a=q8_0,m=8192,n=2048,k=256): 564 runs - 1805.85 us 4.76 TFLOPS
+ MUL_MAT(type_a=q8_0,m=260,n=2048,k=8192): 672 runs - 1497.86 us 5.82 TFLOPS
+ MUL_MAT(type_a=q8_0,m=512,n=2048,k=2048): 1752 runs - 576.43 us 7.45 TFLOPS
+ MUL_MAT(type_a=q8_0,m=2048,n=2048,k=512): 1584 runs - 638.69 us 6.72 TFLOPS
+01:17:30 QUEUE_DONE mmqy

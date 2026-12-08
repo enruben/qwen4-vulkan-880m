@@ -1,0 +1,16 @@
+01:25:51 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+01:25:53 test GATED_DELTA_NET (todo)
+  98/98 tests passed
+01:25:58 perf 1
+ n_seq_tokens=512 583 runs - 7129.51 us/run - 57600 kB/run - 7.71 GB/s
+ n_seq_tokens=2048 164 runs - 12452.81 us/run - 205824 kB/run - 15.82 GB/s
+01:26:05 perf 2
+ n_seq_tokens=512 583 runs - 7128.20 us/run - 57600 kB/run - 7.71 GB/s
+ n_seq_tokens=2048 164 runs - 12336.87 us/run - 205824 kB/run - 15.97 GB/s
+01:26:13 perf 3
+ n_seq_tokens=512 583 runs - 7121.90 us/run - 57600 kB/run - 7.72 GB/s
+ n_seq_tokens=2048 164 runs - 12508.49 us/run - 205824 kB/run - 15.75 GB/s
+01:26:20 QUEUE_DONE gdn1p

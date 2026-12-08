@@ -1,0 +1,41 @@
+01:39:16 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+01:39:45 test HC_GATE_PRE (fusionado)
+ HC_GATE_PRE(n_embd=64,k=256,n_tokens=37): OK
+ HC_GATE_PRE(n_embd=128,k=256,n_tokens=100): OK
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=13): OK
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=1607): OK
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=2048): OK
+ 5/5 tests passed
+01:39:46 test HC_GATE_PRE (sin fusión)
+  5/5 tests passed
+01:39:47 test DSV4_HC_PRE y MUL_MAT (suite)
+  6/6 tests passed
+  2897/2897 tests passed
+01:40:25 perf 1 GGML_VK_DISABLE_HC_PRE_MM=1
+ HC_GATE_PRE(n_embd=64,k=256,n_tokens=37): 589680 runs - 1.71 us/run - 4.85 MFLOP/run - 2.83 TFLOPS
+ HC_GATE_PRE(n_embd=128,k=256,n_tokens=100): 167860 runs - 6.04 us/run - 26.21 MFLOP/run - 4.34 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=13): 84364 runs - 11.92 us/run - 54.53 MFLOP/run - 4.57 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=1607): 660 runs - 1545.59 us 4.36 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=2048): 504 runs - 1990.59 us 4.32 TFLOPS
+01:40:30 perf 1 X=1
+ HC_GATE_PRE(n_embd=64,k=256,n_tokens=37): 589680 runs - 1.70 us/run - 4.85 MFLOP/run - 2.85 TFLOPS
+ HC_GATE_PRE(n_embd=128,k=256,n_tokens=100): 167860 runs - 6.02 us/run - 26.21 MFLOP/run - 4.35 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=13): 84364 runs - 11.88 us/run - 54.53 MFLOP/run - 4.59 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=1607): 690 runs - 1464.29 us 4.60 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=2048): 540 runs - 1888.31 us 4.55 TFLOPS
+01:40:35 perf 2 GGML_VK_DISABLE_HC_PRE_MM=1
+ HC_GATE_PRE(n_embd=64,k=256,n_tokens=37): 589680 runs - 1.70 us/run - 4.85 MFLOP/run - 2.86 TFLOPS
+ HC_GATE_PRE(n_embd=128,k=256,n_tokens=100): 167860 runs - 6.01 us/run - 26.21 MFLOP/run - 4.36 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=13): 84364 runs - 11.91 us/run - 54.53 MFLOP/run - 4.58 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=1607): 660 runs - 1541.25 us 4.37 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=2048): 504 runs - 1992.50 us 4.31 TFLOPS
+01:40:41 perf 2 X=1
+ HC_GATE_PRE(n_embd=64,k=256,n_tokens=37): 589680 runs - 1.70 us/run - 4.85 MFLOP/run - 2.85 TFLOPS
+ HC_GATE_PRE(n_embd=128,k=256,n_tokens=100): 167860 runs - 6.03 us/run - 26.21 MFLOP/run - 4.35 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=13): 84364 runs - 11.86 us/run - 54.53 MFLOP/run - 4.60 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=1607): 690 runs - 1456.49 us 4.63 TFLOPS
+ HC_GATE_PRE(n_embd=2048,k=256,n_tokens=2048): 540 runs - 1883.39 us 4.56 TFLOPS
+01:40:46 QUEUE_DONE hcpre

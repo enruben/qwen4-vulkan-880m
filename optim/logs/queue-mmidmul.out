@@ -1,0 +1,22 @@
+00:31:18 build
+[100%] Built target llama-server-impl
+[100%] Built target llama-server
+[100%] Built target test-backend-ops
+00:32:22 test MUL_MAT_ID_FUSION + MUL_MAT_ID (suite)
+  14/14 tests passed
+  1302/1302 tests passed
+00:33:12 test formas Qwen4
+  2/2 tests passed
+00:33:18 perf 1 GGML_VK_DISABLE_MMID_MUL_MMQ=1
+ MUL_MAT_ID_FUSION(type_a=q5_K,b=0,m=2048,n=2048,k=512,o=1,mul=1,skip=0): 150 runs - 6676.36 us 5.15 TFLOPS
+ MUL_MAT_ID_FUSION(type_a=q6_K,b=0,m=2048,n=2048,k=512,o=1,mul=1,skip=0): 150 runs - 6792.15 us 5.06 TFLOPS
+00:33:23 perf 1 X=1
+ MUL_MAT_ID_FUSION(type_a=q5_K,b=0,m=2048,n=2048,k=512,o=1,mul=1,skip=0): 186 runs - 5453.99 us 6.30 TFLOPS
+ MUL_MAT_ID_FUSION(type_a=q6_K,b=0,m=2048,n=2048,k=512,o=1,mul=1,skip=0): 177 runs - 5708.32 us 6.02 TFLOPS
+00:33:30 perf 2 GGML_VK_DISABLE_MMID_MUL_MMQ=1
+ MUL_MAT_ID_FUSION(type_a=q5_K,b=0,m=2048,n=2048,k=512,o=1,mul=1,skip=0): 153 runs - 6664.90 us 5.16 TFLOPS
+ MUL_MAT_ID_FUSION(type_a=q6_K,b=0,m=2048,n=2048,k=512,o=1,mul=1,skip=0): 150 runs - 6732.44 us 5.10 TFLOPS
+00:33:38 perf 2 X=1
+ MUL_MAT_ID_FUSION(type_a=q5_K,b=0,m=2048,n=2048,k=512,o=1,mul=1,skip=0): 186 runs - 5463.85 us 6.29 TFLOPS
+ MUL_MAT_ID_FUSION(type_a=q6_K,b=0,m=2048,n=2048,k=512,o=1,mul=1,skip=0): 177 runs - 5651.88 us 6.08 TFLOPS
+00:33:45 QUEUE_DONE mmidmul

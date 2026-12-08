@@ -1,0 +1,47 @@
+00:34:07 build
+[100%] Built target llama-server
+00:34:08 test-backend-ops MUL_MAT_ID_FUSION
+  14/14 tests passed
+00:34:25 equiv mmidmul frente a lippoff
+prompt 0: IGUAL
+prompt 1: IGUAL
+prompt 2: IGUAL
+prompt 3: IGUAL
+hecho logs/eq-mmidmul.json
+00:35:07 equiv largo 16K
+logs/eqlong-mmidmul-1.json accept 0.861 dec 42.21 needles 3
+logs/eqlong-mmidmuloff-1.json accept 1.0 dec 45.91 needles 3
+00:36:25 bench q4-best-mmidmuloff
+00:37:43 healthy after 8.0 s
+00:38:11 dec_short 30.31 [29.89, 30.89, 30.31] accept 0.507
+00:39:08 pp_16384 476.8 tok/s over 13892 | dec 46.29 | needles 3/3
+00:42:33 agent_32768 t1: 31885 tok pp 442.5 | code dec 42.11 (512 tok) acc 0.845
+00:42:33 agent_32768 t2: +3429 tok (cache 32396) pp 391.5 ttft 8782 ms | code dec 42.11 (317 tok) acc 0.867 | needles 3/3
+00:46:37 agent_49152 t1: 46724 tok pp 434.0 | code dec 37.5 (512 tok) acc 0.739
+00:46:37 agent_49152 t2: +3430 tok (cache 47235) pp 380.0 ttft 9051 ms | code dec 40.36 (84 tok) acc 0.819 | needles 0/3
+00:46:37 bench q4-best-mmidmul
+00:47:20 healthy after 7.5 s
+00:47:47 dec_short 30.31 [30.03, 30.83, 30.31] accept 0.507
+00:48:50 pp_16384 492.8 tok/s over 13892 | dec 46.23 | needles 3/3
+00:52:18 agent_32768 t1: 31885 tok pp 455.4 | code dec 43.04 (512 tok) acc 0.874
+00:52:18 agent_32768 t2: +3430 tok (cache 32396) pp 403.2 ttft 8532 ms | code dec 37.89 (384 tok) acc 0.76 | needles 3/3
+00:56:37 agent_49152 t1: 46724 tok pp 438.1 | code dec 39.56 (512 tok) acc 0.807
+00:56:37 agent_49152 t2: +3430 tok (cache 47235) pp 381.5 ttft 9019 ms | code dec 37.25 (315 tok) acc 0.747 | needles 3/3
+00:56:38 bench q4-best-mmidmuloff
+00:57:32 healthy after 9.0 s
+00:58:00 dec_short 30.32 [29.99, 30.75, 30.32] accept 0.507
+00:59:03 pp_16384 473.6 tok/s over 13892 | dec 46.45 | needles 3/3
+01:02:41 agent_32768 t1: 31885 tok pp 439.6 | code dec 38.09 (512 tok) acc 0.735
+01:02:41 agent_32768 t2: +3430 tok (cache 32396) pp 388.6 ttft 8851 ms | code dec 40.05 (384 tok) acc 0.818 | needles 3/3
+01:06:57 agent_49152 t1: 46724 tok pp 431.1 | code dec 43.09 (512 tok) acc 0.905
+01:06:57 agent_49152 t2: +3430 tok (cache 47235) pp 375.8 ttft 9157 ms | code dec 33.84 (208 tok) acc 0.64 | needles 3/3
+01:06:57 bench q4-best-mmidmul
+01:07:46 healthy after 9.0 s
+01:08:14 dec_short 30.4 [30.0, 30.92, 30.4] accept 0.507
+01:09:16 pp_16384 492.4 tok/s over 13892 | dec 46.38 | needles 3/3
+01:12:36 agent_32768 t1: 31885 tok pp 455.7 | code dec 43.67 (512 tok) acc 0.898
+01:12:36 agent_32768 t2: +3430 tok (cache 32396) pp 401.6 ttft 8564 ms | code dec None (60 tok) acc 0.824 | needles 3/3
+01:16:34 agent_49152 t1: 46724 tok pp 446.6 | code dec 42.13 (512 tok) acc 0.872
+01:16:34 agent_49152 t2: +3430 tok (cache 47235) pp 389.5 ttft 8832 ms | code dec 40.48 (177 tok) acc 0.828 | needles 3/3
+01:16:34 QUEUE_DONE mmidmul-ab
+01:16:34 telemetría parada, power-profile-auto arrancado

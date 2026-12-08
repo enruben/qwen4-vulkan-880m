@@ -1,0 +1,576 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+index 17849f674..c98cbc375 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-push-constants.h
+@@ -24,6 +24,9 @@ struct vk_mat_mat_push_constants {
+     uint32_t broadcast3_mp;
+     uint32_t div_Ls0;
+     uint32_t div_Ls1;
++    // HC_PRE variant of the int8 coopmat1 shader: token stride of the hc stream input, scale of the stream mean
++    uint32_t hc_x_stride;
++    float hc_scale;
+ };
+ 
+ struct vk_mat_mat_stream_k_fixup_push_constants {
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index 0045e718c..1a78aa140 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1044,6 +1044,8 @@ struct vk_device_struct {
+     vk_pipeline pipeline_dsv4_hc_comb_f32;
+     vk_pipeline pipeline_dsv4_hc_pre_f32;
+     vk_pipeline pipeline_dsv4_hc_pre_gated_f32;
++    // q8_0 hyper-connection gate matmul with the gated DSV4_HC_PRE stream mix in its epilogue (int8 coopmat1, RDNA3)
++    vk_pipeline pipeline_matmul_hcpre;
+     vk_pipeline pipeline_dsv4_hc_post_f32;
+     vk_pipeline pipeline_dsv4_hc_post_nocomb_f32;
+     vk_pipeline pipeline_top_k_mask_f16;
+@@ -1457,6 +1459,8 @@ struct ggml_backend_vk_context {
+     const ggml_tensor * fused_gdn_cache_view {};
+     // MUL_MAT_ID + MUL (router weights) in the int8 matmul epilogue of prefill
+     bool fused_mmid_mul_mmq {};
++    // MUL_MAT (hc gate) + DSV4_HC_PRE: the DSV4_HC_PRE node, nullptr when not fused
++    ggml_tensor * fused_hc_pre {};
+     rms_norm_mode fused_rms_norm_mode {RMS_NORM_COUNT};
+ 
+     // for GGML_VK_PERF_LOGGER
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 18711f81c..caceffdba 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -3077,6 +3077,11 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             cm1_create_mmq({GGML_TYPE_Q5_0,   GGML_TYPE_Q8_1, false, false}, tc_mmq_cm1_int_dense, "matmul_q5_0_q8_1",   matmul_q5_0_q8_1_cm1_len,   matmul_q5_0_q8_1_cm1_data,   sizeof(vk_mat_mat_push_constants), 3);
+             if (!rdna4) { cm1_create_mmq({GGML_TYPE_Q5_1, GGML_TYPE_Q8_1, false, false}, tc_mmq_cm1_int_dense, "matmul_q5_1_q8_1",   matmul_q5_1_q8_1_cm1_len,   matmul_q5_1_q8_1_cm1_data,   sizeof(vk_mat_mat_push_constants), 3); }
+             cm1_create_mmq({GGML_TYPE_Q8_0,   GGML_TYPE_Q8_1, false, false}, tc_mmq_cm1_int_dense, "matmul_q8_0_q8_1",   matmul_q8_0_q8_1_cm1_len,   matmul_q8_0_q8_1_cm1_data,   sizeof(vk_mat_mat_push_constants), 3);
++            if (rdna3 && cm1_sg == 32 && device->subgroup_shuffle) {
++                // medium tile only; binding 3 is the hc stream input
++                ggml_vk_create_pipeline(device, device->pipeline_matmul_hcpre, "matmul_q8_0_q8_1_hcpre", matmul_q8_0_q8_1_hcpre_cm1_len, matmul_q8_0_q8_1_hcpre_cm1_data,
++                    "main", 4, sizeof(vk_mat_mat_push_constants), m_mmq_wg_denoms, m_warptile_mmq_cm1_int, 1, false, true, 32);
++            }
+             cm1_create_mmq({GGML_TYPE_IQ4_NL, GGML_TYPE_Q8_1, false, false}, tc_mmq_cm1_int_dense, "matmul_iq4_nl_q8_1", matmul_iq4_nl_q8_1_cm1_len, matmul_iq4_nl_q8_1_cm1_data, sizeof(vk_mat_mat_push_constants), 3);
+             cm1_create_mmq({GGML_TYPE_IQ4_XS, GGML_TYPE_Q8_1, false, false}, tc_mmq_cm1_int_dense, "matmul_iq4_xs_q8_1", matmul_iq4_xs_q8_1_cm1_len, matmul_iq4_xs_q8_1_cm1_data, sizeof(vk_mat_mat_push_constants), 3);
+             cm1_create_mmq({GGML_TYPE_MXFP4,  GGML_TYPE_Q8_1, false, false}, tc_mmq_cm1_int_dense, "matmul_mxfp4_q8_1",  matmul_mxfp4_q8_1_cm1_len,  matmul_mxfp4_q8_1_cm1_data,  sizeof(vk_mat_mat_push_constants), 3);
+@@ -7135,7 +7140,8 @@ void ggml_vk_matmul(
+         uint32_t m, uint32_t n, uint32_t k, uint32_t stride_a, uint32_t stride_b, uint32_t stride_d,
+         uint32_t batch_stride_a, uint32_t batch_stride_b, uint32_t batch_stride_d,
+         uint32_t split_k, uint32_t stream_k_groups, uint32_t batch, uint32_t ne02, uint32_t ne12, uint32_t broadcast2, uint32_t broadcast3,
+-        uint32_t padded_n, uint64_t b_col_bytes, uint64_t d_col_bytes) {
++        uint32_t padded_n, uint64_t b_col_bytes, uint64_t d_col_bytes,
++        const vk_subbuffer * hc_x = nullptr, uint32_t hc_x_stride = 0, float hc_scale = 0.0f) {
+         VK_LOG_DEBUG("ggml_vk_matmul(a: (" << a.buffer->buffer << ", " << a.offset << ", " << a.size << "), b: (" << b.buffer->buffer << ", " << b.offset << ", " << b.size << "), d: (" << d.buffer->buffer << ", " << d.offset << ", " << d.size << "), split_k: (" << (split_k_buffer.buffer != nullptr ? split_k_buffer.buffer->buffer : VK_NULL_HANDLE) << ", " << split_k_buffer.offset << ", " << split_k_buffer.size << "), m: " << m << ", n: " << n << ", k: " << k << ", stride_a: " << stride_a << ", stride_b: " << stride_b << ", stride_d: " << stride_d << ", batch_stride_a: " << batch_stride_a << ", batch_stride_b: " << batch_stride_b << ", batch_stride_d: " << batch_stride_d << ", split_k: " << split_k << ", batch: " << batch << ", ne02: " << ne02 << ", ne12: " << ne12 << ", broadcast2: " << broadcast2 << ", broadcast3: " << broadcast3 << ", padded_n: " << padded_n << ")");
+     if (stream_k_groups != 0) {
+         GGML_ASSERT(batch_stride_d == m * n);
+@@ -7203,7 +7209,13 @@ void ggml_vk_matmul(
+                     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+                 };
+                 init_pushconst_fastdiv(pc);
+-                ggml_vk_dispatch_pipeline(ctx, subctx, pipeline, { a, b_chunk, d_chunk, d_chunk }, pc, { m, n_chunk, groups_z });
++                if (hc_x != nullptr) {
++                    // the hc input is read per token column: shift it with the column window
++                    GGML_ASSERT(n_base == 0);
++                    pc.hc_x_stride = hc_x_stride;
++                    pc.hc_scale = hc_scale;
++                }
++                ggml_vk_dispatch_pipeline(ctx, subctx, pipeline, { a, b_chunk, d_chunk, hc_x != nullptr ? *hc_x : d_chunk }, pc, { m, n_chunk, groups_z });
+                 base_work_group_z += groups_z;
+             }
+         }
+@@ -7618,7 +7630,9 @@ static ggml_type ggml_vk_mul_mat_b_type(
+     return f16_type;
+ }
+ 
+-static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst, bool disable_split_k) {
++// hc_out (with hc_x and hc_scale): the hc gate matmul writes the gated DSV4_HC_PRE stream mix of hc_x to hc_out instead of dst
++static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& subctx, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst, bool disable_split_k,
++                                  const ggml_tensor * hc_x = nullptr, ggml_tensor * hc_out = nullptr, float hc_scale = 0.0f) {
+     VK_LOG_DEBUG("ggml_vk_mul_mat_q_f16((" << src0 << ", name=" << src0->name << ", type=" << ggml_type_name(src0->type) << ", ne0=" << src0->ne[0] << ", ne1=" << src0->ne[1] << ", ne2=" << src0->ne[2] << ", ne3=" << src0->ne[3] << ", nb0=" << src0->nb[0] << ", nb1=" << src0->nb[1] << ", nb2=" << src0->nb[2] << ", nb3=" << src0->nb[3];
+     std::cerr << "), (" << src1 << ", name=" << src1->name << ", type=" << ggml_type_name(src1->type) << ", ne0=" << src1->ne[0] << ", ne1=" << src1->ne[1] << ", ne2=" << src1->ne[2] << ", ne3=" << src1->ne[3] << ", nb0=" << src1->nb[0] << ", nb1=" << src1->nb[1] << ", nb2=" << src1->nb[2] << ", nb3=" << src1->nb[3];
+     std::cerr << "), (" << dst << ", name=" << dst->name << ", type=" << ggml_type_name(dst->type) << ", ne0=" << dst->ne[0] << ", ne1=" << dst->ne[1] << ", ne2=" << dst->ne[2] << ", ne3=" << dst->ne[3] << ", nb0=" << dst->nb[0] << ", nb1=" << dst->nb[1] << ", nb2=" << dst->nb[2] << ", nb3=" << dst->nb[3];
+@@ -7636,14 +7650,15 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+     const uint64_t ne12 = src1->ne[2];
+     const uint64_t ne13 = src1->ne[3];
+ 
+-    const uint64_t ne21 = dst->ne[1];
+-    const uint32_t stride_d = dst->nb[1] / ggml_type_size(dst->type);
++    ggml_tensor * dout = hc_out != nullptr ? hc_out : dst;
++    const uint64_t ne21 = dout->ne[1];
++    const uint32_t stride_d = dout->nb[1] / ggml_type_size(dout->type);
+     const uint32_t stride_batch_d = stride_d*ne21;
+ 
+     const uint64_t r2 = ne12 / ne02;
+     const uint64_t r3 = ne13 / ne03;
+ 
+-    ggml_backend_vk_buffer_context * dst_buf_ctx = (ggml_backend_vk_buffer_context *)dst->buffer->context;
++    ggml_backend_vk_buffer_context * dst_buf_ctx = (ggml_backend_vk_buffer_context *)dout->buffer->context;
+     ggml_backend_vk_buffer_context * src0_buf_ctx = (ggml_backend_vk_buffer_context *)src0->buffer->context;
+     ggml_backend_vk_buffer_context * src1_buf_ctx = (ggml_backend_vk_buffer_context *)src1->buffer->context;
+ 
+@@ -7725,8 +7740,12 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+         }
+     }
+ 
++    if (hc_out != nullptr) {
++        GGML_ASSERT(quantize_y && !qx_needs_dequant && !use_stream_k && ctx->device->pipeline_matmul_hcpre != nullptr);
++        pipeline = ctx->device->pipeline_matmul_hcpre;
++    }
+     const bool narrow_n = mmp_map->back().narrow_n_max != 0 && ne11 <= mmp_map->back().narrow_n_max;
+-    const uint32_t split_k = ggml_vk_guess_split_k(ctx, ne01, ne11, ne10, disable_split_k, pipeline, narrow_n);
++    const uint32_t split_k = hc_out != nullptr ? 1 : ggml_vk_guess_split_k(ctx, ne01, ne11, ne10, disable_split_k, pipeline, narrow_n);
+     const uint32_t stream_k_groups = use_stream_k ? ggml_vk_guess_stream_k_groups(ctx, pipeline, ne01, ne11, ne10, stride_d, ne12 * ne13, split_k, disable_split_k) : 0;
+     if (use_stream_k && stream_k_groups == 0) {
+         pipeline = ggml_vk_guess_matmul_pipeline_map(ctx, *regular_mmp_map, ne01, ne11, aligned, false);
+@@ -7741,7 +7760,7 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+     const uint64_t x_ne = ggml_nelements(src0);
+     // 128 elements per Q8_1 x4 block
+     const uint64_t y_ne = padded_n * ne10 * ne12 * ne13;
+-    const uint64_t d_ne = ggml_nelements(dst);
++    const uint64_t d_ne = ggml_nelements(dout);
+ 
+     const uint64_t qx_sz = ggml_type_size(src0->type) * x_ne / ggml_blck_size(src0->type);
+     const uint64_t qy_sz = ggml_type_size(src1->type) * y_ne / ggml_blck_size(src1->type);
+@@ -7808,7 +7827,7 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+     }
+ 
+     vk_buffer d_D = dst_buf_ctx->dev_buffer;
+-    const uint64_t d_buf_offset = vk_tensor_offset(dst) + dst->view_offs;
++    const uint64_t d_buf_offset = vk_tensor_offset(dout) + dout->view_offs;
+     GGML_ASSERT(d_D != nullptr);
+     GGML_ASSERT(d_D->size >= d_buf_offset + d_sz);
+     vk_buffer d_X;
+@@ -7906,6 +7925,8 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+         ? (quantize_y ? (uint64_t)(ne10 / ggml_blck_size(GGML_TYPE_Q8_1)) * ggml_type_size(GGML_TYPE_Q8_1) : (uint64_t)ne10 * sizeof(ggml_fp16_t))
+         : (uint64_t)src1->nb[1];
+ 
++    const vk_subbuffer hc_x_buf = hc_x != nullptr ? ggml_vk_tensor_subbuffer(ctx, hc_x) : vk_subbuffer{};
++
+     // compute
+     ggml_vk_matmul(
+         ctx, subctx, pipeline,
+@@ -7914,7 +7935,8 @@ static void ggml_vk_mul_mat_q_f16(ggml_backend_vk_context * ctx, vk_context& sub
+         ne01, ne11, ne10,
+         ne10, ne10, stride_d, stride_batch_x, stride_batch_y, stride_batch_d,
+         split_k, stream_k_groups, ne12*ne13, ne02, ne12, r2, r3, padded_n,
+-        b_col_bytes, (uint64_t)dst->nb[1]
++        b_col_bytes, (uint64_t)dout->nb[1],
++        hc_x != nullptr ? &hc_x_buf : nullptr, hc_x != nullptr ? (uint32_t)(hc_x->nb[2] / sizeof(float)) : 0, hc_scale
+     );  // NOLINT
+ 
+     if (x_non_contig || qx_needs_dequant) {
+@@ -8725,6 +8747,11 @@ void ggml_vk_mul_mat(ggml_backend_vk_context * ctx, vk_context& subctx, const st
+     // This only supports batchsize == 1.
+     const size_t nbytes = ggml_nbytes(src0);
+     const bool needs_split = dst->ne[2] == 1 && dst->ne[3] == 1 && nbytes > ctx->device->properties.limits.maxStorageBufferRange;
++    if (ctx->fused_hc_pre != nullptr) {
++        ggml_tensor * hc_pre = ctx->fused_hc_pre;
++        ggml_vk_mul_mat_q_f16(ctx, subctx, src0, src1, dst, true, hc_pre->src[0], hc_pre, ggml_get_op_params_f32(hc_pre, 0));
++        return;
++    }
+     if (needs_split) {
+         // Choose the number of rows that can fit (and divide by two, to allow for any additional offsets)
+         const uint32_t M_split = ctx->device->properties.limits.maxStorageBufferRange / (2 * src0->nb[1]);
+@@ -16190,6 +16217,63 @@ static bool ggml_vk_can_fuse_unary_mul_pair(const struct ggml_cgraph * cgraph, i
+            ggml_vk_can_fuse_unary_mul(cgraph, node_idx, node_idx + 1);
+ }
+ 
++// MUL_MAT (q8_0 hyper-connection gate, [4 * n_embd, n_tokens]) whose only reader is a gated DSV4_HC_PRE: the int8
++// coopmat1 shader mixes the streams in its epilogue, so the gate is not written and read again. Empty nodes may sit
++// between the two (graph_optimize moves the DSV4_HC_PRE behind the matmul). Returns the DSV4_HC_PRE node index or -1.
++// GGML_VK_DISABLE_HC_PRE_MM=1 turns it off.
++static int ggml_vk_can_fuse_mul_mat_hc_pre(const ggml_backend_vk_context * ctx, const struct ggml_cgraph * cgraph, int node_idx) {
++    static const bool disabled = getenv("GGML_VK_DISABLE_HC_PRE_MM") != nullptr;
++    const ggml_tensor * mm = cgraph->nodes[node_idx];
++    if (disabled || mm->op != GGML_OP_MUL_MAT || ctx->device->pipeline_matmul_hcpre == nullptr || mm->src[2] != nullptr) {
++        return -1;
++    }
++    const ggml_tensor * a = mm->src[0];
++    const ggml_tensor * b = mm->src[1];
++    if (a->type != GGML_TYPE_Q8_0 || b->type != GGML_TYPE_F32 || mm->type != GGML_TYPE_F32 || !ggml_is_contiguous(a) || !ggml_is_contiguous(b) ||
++        !ggml_is_contiguous(mm) || mm->ne[2] != 1 || mm->ne[3] != 1 || (mm->flags & GGML_TENSOR_FLAG_OUTPUT) ||
++        mm->ne[1] <= (int64_t) ggml_vk_mul_mat_vec_max_cols(ctx->device) || a->ne[0] % 32 != 0 || (a->ne[0] * b->ne[1]) % 4 != 0 ||
++        mm->ne[0] % 64 != 0 || !ctx->device->integer_dot_product || !ggml_vk_src1_prec_allows_q8(mm) ||
++        ggml_nbytes(a) > ctx->device->properties.limits.maxStorageBufferRange) {
++        return -1;
++    }
++    int j = node_idx + 1;
++    while (j < cgraph->n_nodes && ggml_vk_is_empty(cgraph->nodes[j])) {
++        j++;
++    }
++    if (j >= cgraph->n_nodes || j - node_idx > 4) {
++        return -1;
++    }
++    const ggml_tensor * pre = cgraph->nodes[j];
++    if (pre->op != GGML_OP_DSV4_HC_PRE || ggml_get_op_params_i32(pre, 1) == 0) {
++        return -1;
++    }
++    const ggml_tensor * x = pre->src[0];
++    const ggml_tensor * g = pre->src[1];
++    const int64_t n_embd = mm->ne[0] / 4;
++    if (g->view_src != mm || g->view_offs != 0 || g->ne[0] != n_embd || g->ne[1] != 4 || g->ne[2] != mm->ne[1] || !ggml_is_contiguous(g) ||
++        x->type != GGML_TYPE_F32 || x->ne[0] != n_embd || x->ne[1] != 4 || x->ne[2] != mm->ne[1] || !ggml_is_contiguous(x) ||
++        pre->type != GGML_TYPE_F32 || pre->ne[0] != n_embd || pre->ne[1] != mm->ne[1] || !ggml_is_contiguous(pre) ||
++        get_misalign_bytes(ctx, x) != 0 || get_misalign_bytes(ctx, pre) != 0) {
++        return -1;
++    }
++    // the gate is not written: nothing else may read it
++    for (int i = node_idx + 1; i < cgraph->n_nodes; ++i) {
++        const ggml_tensor * n = cgraph->nodes[i];
++        if (n == g || n == pre) {
++            continue;
++        }
++        for (int k = 0; k < GGML_MAX_SRC; ++k) {
++            if (n->src[k] && (n->src[k] == mm || n->src[k]->view_src == mm || n->src[k] == g)) {
++                return -1;
++            }
++        }
++        if (n->view_src == mm) {
++            return -1;
++        }
++    }
++    return j;
++}
++
+ // MUL_MAT_ID + MUL by the router weights [1, n_used, n_tokens] on the matrix-matrix path (prefill): the int8 coopmat1
+ // shader multiplies each result by its weight before the store, so the [n, n_used, n_tokens] product is not written and
+ // read again. Other pipelines run the MUL in place after the matmul. GGML_VK_DISABLE_MMID_MUL_MMQ=1 turns it off.
+@@ -17274,7 +17358,20 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+         ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
+         ctx->fused_gdn_cache_view = nullptr;
+         ctx->fused_mmid_mul_mmq = false;
++        ctx->fused_hc_pre = nullptr;
+         const char *fusion_string {};
++        // TEMP (qwen4 optim): QWEN4_HCPRE_DUMP=1 prints the nodes before the first prefill DSV4_HC_PRE once
++        if (getenv("QWEN4_HCPRE_DUMP") && cgraph->nodes[i]->op == GGML_OP_DSV4_HC_PRE && cgraph->nodes[i]->ne[1] > 8) {
++            static bool dumped = false;
++            if (!dumped) {
++                dumped = true;
++                for (int j = std::max(0, i - 8); j <= std::min(cgraph->n_nodes - 1, i + 2); ++j) {
++                    const ggml_tensor * n = cgraph->nodes[j];
++                    fprintf(stderr, "qwen4 hcpre node %d: %s %s [%lld,%lld,%lld] src0=%s src1=%s\n", j - i, ggml_op_desc(n), n->name,
++                                  (long long) n->ne[0], (long long) n->ne[1], (long long) n->ne[2], n->src[0] ? n->src[0]->name : "-", n->src[1] ? n->src[1]->name : "-");
++                }
++            }
++        }
+         if (!ctx->device->disable_fusion) {
+             uint32_t num_adds = ggml_vk_fuse_multi_add(ctx, cgraph, i);
+             if (num_adds) {
+@@ -17308,6 +17405,11 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 fusion_string = "MUL_MAT_ID_MUL";
+                 op_srcs_fused_elementwise[0] = false;
+                 op_srcs_fused_elementwise[1] = true;
++            } else if (const int hc_pre_idx = ggml_vk_can_fuse_mul_mat_hc_pre(ctx, cgraph, i); hc_pre_idx > i) {
++                ctx->num_additional_fused_ops = hc_pre_idx - i;
++                ctx->fused_hc_pre = cgraph->nodes[hc_pre_idx];
++                fusion_string = "MUL_MAT_HC_PRE";
++                std::fill_n(op_srcs_fused_elementwise, ctx->num_additional_fused_ops + 1, false);
+             } else if (ggml_vk_can_fuse_mmid_mul_mmq(ctx, cgraph, i)) {
+                 ctx->num_additional_fused_ops = 1;
+                 ctx->fused_mmid_mul_mmq = true;
+@@ -17564,6 +17666,7 @@ static ggml_status ggml_backend_vk_graph_compute(ggml_backend_t backend, ggml_cg
+                 ctx->fused_rms_norm_mode = RMS_NORM_COUNT;
+                 ctx->fused_gdn_cache_view = nullptr;
+                 ctx->fused_mmid_mul_mmq = false;
++                ctx->fused_hc_pre = nullptr;
+                 fusion_string = nullptr;
+             }
+         }
+@@ -18119,6 +18222,59 @@ void ggml_vk_graph_optimize(ggml_backend_t backend, struct ggml_cgraph * graph,
+             first_unused++;
+         }
+     }
++    // A gated DSV4_HC_PRE goes right behind the q8_0 matmul that makes its gate, with its empty source views, when it
++    // reads no node in between (MUL_MAT_HC_PRE fusion: the gate is mixed in the matmul epilogue and not stored)
++    if (!ctx->device->disable_fusion && ctx->device->pipeline_matmul_hcpre != nullptr && getenv("GGML_VK_DISABLE_HC_PRE_MM") == nullptr) {
++        const int n_new = (int) new_order.size();
++        for (int p = 0; p < n_new; ++p) {
++            ggml_tensor * mm = new_order[p];
++            if (mm->op != GGML_OP_MUL_MAT || mm->src[0]->type != GGML_TYPE_Q8_0) {
++                continue;
++            }
++            int q = -1;
++            for (int k = p + 1; k < std::min(n_new, p + 12); ++k) {
++                const ggml_tensor * n = new_order[k];
++                if (n->op == GGML_OP_DSV4_HC_PRE && n->src[1] != nullptr && n->src[1]->view_src == mm) {
++                    q = k;
++                    break;
++                }
++            }
++            if (q < 0) {
++                continue;
++            }
++            ggml_tensor * pre = new_order[q];
++            std::vector<ggml_tensor *> moved;
++            std::vector<ggml_tensor *> rest;
++            bool ok = true;
++            for (int k = p + 1; k < q && ok; ++k) {
++                ggml_tensor * n = new_order[k];
++                if (n == pre->src[0] || n == pre->src[1]) {
++                    // a source view of the DSV4_HC_PRE moves with it: its own source must not lie in between
++                    ok = is_empty(n);
++                    for (int m = p + 1; m < q && ok; ++m) {
++                        ok = new_order[m] != n->src[0];
++                    }
++                    moved.push_back(n);
++                } else {
++                    ok = !is_src_of(pre, n);
++                    rest.push_back(n);
++                }
++            }
++            if (!ok) {
++                continue;
++            }
++            moved.push_back(pre);
++            int w = p + 1;
++            for (ggml_tensor * n : moved) {
++                new_order[w++] = n;
++            }
++            for (ggml_tensor * n : rest) {
++                new_order[w++] = n;
++            }
++            GGML_ASSERT(w == q + 1);
++        }
++    }
++
+     // Replace the graph with the new order.
+     for (int i = 0; i < graph->n_nodes; ++i) {
+         graph->nodes[i] = new_order[i];
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1.comp b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1.comp
+index 2fbfd3b66..b7853613b 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1.comp
+@@ -13,6 +13,10 @@
+ #extension GL_KHR_shader_subgroup_ballot : enable
+ #endif
+ 
++#ifdef HC_PRE
++#extension GL_KHR_shader_subgroup_shuffle : enable
++#endif
++
+ #ifdef MUL_MAT_ID
+ #extension GL_EXT_shader_explicit_arithmetic_types_int16 : require
+ #endif
+@@ -36,6 +40,11 @@ layout (binding = 0) readonly buffer A_PACKED32 {A_TYPE_PACKED32 data_a_packed32
+ #endif
+ layout (binding = 1) readonly buffer B {block_q8_1_x4_packed128 data_b[];};
+ layout (binding = 2) writeonly buffer D {D_TYPE data_d[];};
++#ifdef HC_PRE
++// HC_PRE: the A rows of a tile are 16 embedding rows x 4 hc streams (row r -> stream r % 4, row r / 4), the output is
++// the gated stream mix of DSV4_HC_PRE: dst[e, t] = hc_scale * sum_s x[s * M/4 + e, t] * sigmoid(gate[s * M/4 + e, t])
++layout (binding = 3) readonly buffer X {float data_x[];};
++#endif
+ 
+ #ifdef MUL_MAT_ID
+ layout (binding = 3) readonly buffer IDS {int data_ids[];};
+@@ -73,6 +82,22 @@ layout (push_constant) uniform parameter
+     uint ne12;
+     uint broadcast2;
+     uint broadcast3;
++#ifdef HC_PRE
++    uint padded_N;
++    uint k_units_per_tile;
++    uint work_units_per_group;
++    uint groups_with_extra_unit;
++    uint k_units_mp;
++    uint blocks_m_mp;
++    uint blocks_n_mp;
++    uint ne12_mp;
++    uint broadcast2_mp;
++    uint broadcast3_mp;
++    uint div_Ls0;
++    uint div_Ls1;
++    uint hc_x_stride;
++    float hc_scale;
++#endif
+ #endif
+ } p;
+ 
+@@ -258,7 +283,11 @@ void main() {
+ #else
+         batch_idx_a * (p.batch_stride_a / BK) +
+ #endif
++#ifdef HC_PRE
++        start_k / BK;
++#else
+         (ir * BM * p.stride_a + start_k) / BK;
++#endif
+ #ifdef MUL_MAT_ID
+     uint pos_b_ib = 0;
+ #else
+@@ -482,6 +511,35 @@ void main() {
+ #else
+     const uint offsets = batch_idx * p.batch_stride_d + ik * p.batch_stride_d * p.num_batches;
+ 
++#ifdef HC_PRE
++    // RDNA3 wave32 accumulator: element e of lane l is row 2e + l / 16 of the 16x16 tile, so the 4 streams of an
++    // embedding row are elements 2j and 2j + 1 of lanes l and l ^ 16. Lanes 0-15 gather them and do the DSV4_HC_PRE math.
++    const uint n_embd = p.M / 4u;
++    const bool gather_lane = gl_SubgroupInvocationID < 16u;
++    [[unroll]] for (uint r = 0; r < cms_per_row; r++) {
++        [[unroll]] for (uint c = 0; c < cms_per_col; c++) {
++            const uint tile_idx = r * cms_per_col + c;
++            const uint col_g = dc + c * TN + elem_col0;
++            [[unroll]] for (uint j = 0; j < CM_ELEMS / 2u; j++) {
++                const float g_a = float(D_TYPE(sums[tile_idx * CM_ELEMS + 2u * j]));
++                const float g_b = float(D_TYPE(sums[tile_idx * CM_ELEMS + 2u * j + 1u]));
++                const float g_a_hi = subgroupShuffleXor(g_a, 16u);
++                const float g_b_hi = subgroupShuffleXor(g_b, 16u);
++                const uint e_row = ir * (BM / 4u) + (a_row0 + r * TM) / 4u + j;
++                if (gather_lane && col_g < p.N) {
++                    const float g[4] = { g_a, g_a_hi, g_b, g_b_hi };
++                    const uint xb = col_g * p.hc_x_stride + e_row;
++                    float result = 0.0f;
++                    [[unroll]] for (uint ih = 0; ih < 4u; ++ih) {
++                        const float wv = 1.0f / (1.0f + exp(-g[ih]));
++                        result = fma(data_x[xb + ih * n_embd], wv, result);
++                    }
++                    data_d[offsets + col_g * p.stride_d + e_row] = p.hc_scale * result;
++                }
++            }
++        }
++    }
++#else
+     [[unroll]] for (uint r = 0; r < cms_per_row; r++) {
+         [[unroll]] for (uint c = 0; c < cms_per_col; c++) {
+             const uint tile_idx = r * cms_per_col + c;
+@@ -494,5 +552,6 @@ void main() {
+             }
+         }
+     }
++#endif // HC_PRE
+ #endif // MUL_MAT_ID
+ }
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1_funcs.glsl b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1_funcs.glsl
+index c855ba7cb..6abedeabd 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1_funcs.glsl
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/mul_mmq_cm1_funcs.glsl
+@@ -549,11 +549,18 @@ void block_b_to_shmem(block_b_prefetch blk, uint buf_ib, uint ks, uint loadr, bo
+             const uint ib = pos_b_ib + buf_ib * p.stride_b / BK;
+ #endif
+ 
++#ifdef HC_PRE
++// row r of the tile is embedding row ir * BM / 4 + r / 4 of hc stream r % 4
++#define A_ROW(r) (((r) % 4u) * (p.M / 4u) + ir * (BM / 4u) + (r) / 4u)
++#else
++#define A_ROW(r) (r)
++#endif
++
+ #define PREFETCH_BLOCK(blk)                                                                     \
+     [[unroll]] for (uint li = 0; li < A_LOADS; li++) {                                          \
+         const uint buf_ib = loadc_a + li * loadstride_a;                                        \
+         if (buf_ib < BM) {                                                                      \
+-            const uint ib = pos_a_ib + buf_ib * p.stride_a / BK;                                \
++            const uint ib = pos_a_ib + A_ROW(buf_ib) * p.stride_a / BK;                         \
+             [[unroll]] for (uint ks = 0; ks < BK_STEP; ks++) {                                  \
+                 /* a k step past end_k re-reads an in-bounds block; its scale is zeroed below */ \
+                 const uint ib_k = ((blk) + ks * BK < end_k) ? (ib + ks) : ib;                   \
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index e05fd39df..c640d0ea8 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -647,6 +647,10 @@ void matmul_shaders(bool fp16, MatMulIdType matmul_id_type, bool coopmat, bool c
+         if (!f16acc && coopmat && (tname == "q4_0" || tname == "q4_1" || tname == "q5_0" || tname == "q5_1" || tname == "q8_0" || tname == "iq4_nl" || tname == "iq4_xs" || tname == "mxfp4"
+                      || tname == "q3_k" || tname == "q4_k" || tname == "q5_k" || tname == "q6_k" || tname == "nvfp4")) {
+             string_to_spv(shader_name + "_" + tname + "_q8_1", "mul_mmq_cm1.comp", merge_maps(merge_maps(base_dict, float_type_dict), {{data_a_key, "1"}, {"D_TYPE", "float"}, {"D_TYPE_VEC4", "vec4"}}), fp16, coopmat, coopmat2, f16acc);
++            if (tname == "q8_0" && matmul_id_type == MatMulIdType::NONE) {
++                // hyper-connection gate matmul with the DSV4_HC_PRE stream mix in its epilogue
++                string_to_spv(shader_name + "_" + tname + "_q8_1_hcpre", "mul_mmq_cm1.comp", merge_maps(merge_maps(base_dict, float_type_dict), {{data_a_key, "1"}, {"D_TYPE", "float"}, {"D_TYPE_VEC4", "vec4"}, {"HC_PRE", "1"}}), fp16, coopmat, coopmat2, f16acc);
++            }
+         }
+ 
+         if (is_lut_quant(tname)) {
+diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
+index fda9720b2..e27cd4660 100644
+--- a/tests/test-backend-ops.cpp
++++ b/tests/test-backend-ops.cpp
+@@ -5358,6 +5358,50 @@ struct test_dsv4_hc_comb : public test_dsv4_hc {
+     }
+ };
+ 
++// TEMP (qwen4 optim): hc gate matmul (q8_0) feeding a gated DSV4_HC_PRE (MUL_MAT_HC_PRE fusion)
++struct test_hc_gate_pre : public test_dsv4_hc {
++    const int64_t n_embd;
++    const int64_t k;
++    const int64_t n_tokens;
++
++    std::string op_desc(ggml_tensor * t) override {
++        GGML_UNUSED(t);
++        return "HC_GATE_PRE";
++    }
++
++    std::string vars() override {
++        return VARS_TO_STR3(n_embd, k, n_tokens);
++    }
++
++    double max_nmse_err() override {
++        return 5e-4;
++    }
++
++    uint64_t op_flops(ggml_tensor * t) override {
++        GGML_UNUSED(t);
++        return 2 * 4 * n_embd * k * n_tokens;
++    }
++
++    bool run_whole_graph() override { return true; }
++
++    test_hc_gate_pre(int64_t n_embd = 64, int64_t k = 256, int64_t n_tokens = 37)
++        : n_embd(n_embd), k(k), n_tokens(n_tokens) {}
++
++    ggml_tensor * build_graph(ggml_context * ctx) override {
++        ggml_tensor * x = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, n_embd, hc, n_tokens);
++        ggml_set_name(x, "x");
++        ggml_tensor * w = ggml_new_tensor_2d(ctx, GGML_TYPE_Q8_0, k, hc * n_embd);
++        ggml_set_name(w, "w");
++        ggml_tensor * lo = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, k, n_tokens);
++        ggml_set_name(lo, "lo");
++        ggml_tensor * gate = ggml_mul_mat(ctx, w, lo);
++        gate = ggml_reshape_3d(ctx, gate, n_embd, hc, n_tokens);
++        out = ggml_dsv4_hc_pre_gated(ctx, x, gate, 1.0f/hc);
++        ggml_set_name(out, "out");
++        return out;
++    }
++};
++
+ struct test_dsv4_hc_pre : public test_dsv4_hc {
+     const int64_t n_embd;
+     const int64_t n_hc;
+@@ -16221,6 +16265,14 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {
+     // in q8_0 and, with QWEN4_MM_F16=1, also in f16 (the kernel without dequant)
+     if (getenv("QWEN4_MM_PERF")) {
+         const int64_t n = getenv("QWEN4_MM_N") ? atoll(getenv("QWEN4_MM_N")) : 2048;
++        if (getenv("QWEN4_HCPRE")) {
++            test_cases.emplace_back(new test_hc_gate_pre(64, 256, 37));
++            test_cases.emplace_back(new test_hc_gate_pre(128, 256, 100));
++            test_cases.emplace_back(new test_hc_gate_pre(2048, 256, 13));
++            test_cases.emplace_back(new test_hc_gate_pre(2048, 256, 1607));
++            test_cases.emplace_back(new test_hc_gate_pre(2048, 256, n));
++            return test_cases;
++        }
+         struct { int64_t k, m; } dense[] = {
+             {2048, 12288}, // attn_qkv_gate x30
+             {4096, 2048},  // ssm_out x30, attn_output x10
+@@ -16232,6 +16284,15 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {
+         };
+         std::vector<ggml_type> types = {GGML_TYPE_Q8_0};
+         if (getenv("QWEN4_MM_F16")) { types.push_back(GGML_TYPE_F16); }
++        // QWEN4_MM_KQ=1: dense m=4096 k=2048 in the expert types, to split dequant cost from MUL_MAT_ID cost
++        if (getenv("QWEN4_MM_KQ")) {
++            test_cases.clear();
++            for (ggml_type t : {GGML_TYPE_Q8_0, GGML_TYPE_Q4_K, GGML_TYPE_Q5_K, GGML_TYPE_Q6_K, GGML_TYPE_Q4_0}) {
++                test_cases.emplace_back(new test_mul_mat(t, GGML_TYPE_F32, 4096, n, 2048, {1, 1}, {1, 1}));
++                test_cases.emplace_back(new test_mul_mat(t, GGML_TYPE_F32, 2048, n, 512, {1, 1}, {1, 1}));
++            }
++            return test_cases;
++        }
+         // QWEN4_MM_QY=1: the same B with m=64, to see the cost of the B quantization to q8_1
+         if (getenv("QWEN4_MM_QY")) {
+             for (int64_t k : {256, 512, 2048, 4096, 8192}) {
+@@ -16254,6 +16315,10 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_perf() {
+             };
+             for (auto & e : exps) {
+                 test_cases.emplace_back(new test_mul_mat_id(e.t, GGML_TYPE_F32, 256, 8, e.b, e.m, n, e.k));
++                if (e.b && getenv("QWEN4_MM_ID_MERGE")) {
++                    // gate and up in one matmul (gate_up_exps)
++                    test_cases.emplace_back(new test_mul_mat_id(e.t, GGML_TYPE_F32, 256, 8, e.b, 2 * e.m, n, e.k));
++                }
+                 if (!e.b) {
+                     // down projection with the router weights after it (ffn_moe_weighted)
+                     test_cases.emplace_back(new test_mul_mat_id_fusion(e.t, GGML_TYPE_F32, 256, 8, false, e.m, n, e.k, 1, true));

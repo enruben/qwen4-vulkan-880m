@@ -1,0 +1,14 @@
+01:31:35 build
+[100%] Built target llama-server
+qwen4 hcpre node -8: CPY cache_r_l0 (reshaped) (view) (copy of  (view)) [57344,1,1] src0= (view) src1=cache_r_l0 (reshaped) (view)
+qwen4 hcpre node -7: VIEW cache_r_l0 (reshaped) (view) [57344,1,1] src0=cache_r_l0 (reshaped) src1=-
+qwen4 hcpre node -6: VIEW cache_r_l0 (view) [57344,0,1] src0=cache_r_l0 src1=-
+qwen4 hcpre node -5: VIEW rs_rep_cols (view) [3,1,1] src0=rs_rep_cols src1=-
+qwen4 hcpre node -4: MUL_MAT hc_gate-0 [8192,13,1] src0=blk.0.hc_attn_up.weight src1=node_15
+qwen4 hcpre node -3: CPY cache_r_l0 (view) (copy of node_23 (view)) [57344,0,1] src0=node_23 (view) src1=cache_r_l0 (view)
+qwen4 hcpre node -2: RESHAPE hc_gate-0 (reshaped) [2048,4,13] src0=hc_gate-0 src1=-
+qwen4 hcpre node -1: RESHAPE conv_hist-0 [8192,7,1] src0=cache_r_l0 (reshaped) (view) src1=-
+qwen4 hcpre node 0: DSV4_HC_PRE hc_mixed-0 [2048,13,1] src0=hc_norm-0 (reshaped) src1=hc_gate-0 (reshaped)
+qwen4 hcpre node 1: GET_ROWS node_33 [8192,3,1] src0=conv_hist-0 src1=Vulkan0#rs_rep_cols (view)#0
+qwen4 hcpre node 2: MUL_MAT linear_attn_qkvz-0 [12288,13,1] src0=blk.0.attn_qkv_gate.weight src1=hc_mixed-0
+01:32:24 QUEUE_DONE hcdump
