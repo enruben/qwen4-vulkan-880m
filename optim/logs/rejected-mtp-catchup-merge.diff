@@ -1,0 +1,207 @@
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index 5fe0a4da1..61ea97a21 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -1968,6 +1968,15 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+     int32_t n_batch_tgt = 0;
+     std::vector<int32_t> verify_row0; // [n_seq] device row of the first verify row, see verify_h_rows
+ 
++    // deferred catch-up: a small target batch of one seq is not decoded in process(), its accepted rows go into the
++    // first draft step, so one MTP graph does the catch-up and the first draft token. LLAMA_MTP_CATCHUP_SPLIT=1 disables it
++    bool                     defer_ok = false;
++    llama_seq_id             pend_seq = -1;
++    int32_t                  pend_n   = 0;
++    std::vector<llama_token> pend_tok;
++    std::vector<llama_pos>   pend_pos;
++    std::vector<float>       pend_h;   // [pend_n][n_embd], host copy of the target rows
++
+     common_speculative_impl_draft_mtp(const common_params_speculative & params, uint32_t n_seq)
+         : common_speculative_impl(COMMON_SPECULATIVE_TYPE_DRAFT_MTP, n_seq, params.draft.n_max)
+         , params(params.draft)
+@@ -2055,6 +2064,39 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+             }
+         }
+         SPC_TRC("- target h rows on the device: %s\n", dev_rows ? "yes" : "no");
++
++        defer_ok = dev_rows && getenv("LLAMA_MTP_CATCHUP_SPLIT") == nullptr;
++        SPC_TRC("- catch-up in the first draft step: %s\n", defer_ok ? "yes" : "no");
++    }
++
++    // the deferred rows are valid only if the KV of ctx_dft ends just before them
++    bool pend_valid(llama_pos pos_next) const {
++        if (pend_n <= 0) {
++            return false;
++        }
++        const llama_pos pos_max = llama_memory_seq_pos_max(llama_get_memory(params.ctx_dft), pend_seq);
++        return pos_max == pend_pos[0] - 1 && (pos_next < 0 || pos_next == pend_pos[pend_n - 1] + 1);
++    }
++
++    void pend_add_rows() {
++        for (int32_t r = 0; r < pend_n; ++r) {
++            const int32_t idx = batch.add(pend_tok[r], pend_pos[r], pend_seq, false);
++            batch.set_embd_state(idx, { pend_h.data() + (size_t) r * n_embd, 1, (size_t) n_embd });
++        }
++    }
++
++    // decode the deferred rows alone, or drop them if they are stale
++    // pos_next: position of the next token of pend_seq, -1 if not known
++    bool pend_flush(llama_pos pos_next) {
++        bool ok = true;
++        if (pend_valid(pos_next)) {
++            batch.clear();
++            pend_add_rows();
++            ok = llama_process(params.ctx_dft, LLAMA_PROCESS_TYPE_DECODE, batch.get()) == 0;
++            batch.clear();
++        }
++        pend_n = 0;
++        return ok;
+     }
+ 
+     ~common_speculative_impl_draft_mtp() override {
+@@ -2127,8 +2169,34 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+ 
+         const size_t row_bytes = (size_t) n_embd * sizeof(float);
+ 
+-        // if kv is shared with target (e.g Gemma4), then we can skip this catch-up decode
+-        if (!is_mem_shared) {
++        if (pend_n > 0) {
++            const int32_t k0 = pend_seq < (llama_seq_id) n_seq ? i_batch_beg[pend_seq] : -1;
++            if (!pend_flush(k0 >= 0 ? batch_in.tokens[k0].pos[0] : -1)) {
++                SPC_ERR("%s", "deferred catch-up decode failed\n");
++                return false;
++            }
++        }
++
++        // a small batch of one seq: keep the rows on the host for the first draft step
++        const bool defer = defer_ok && n_tokens <= this->params.n_max + 1 && batch_in.has_token() &&
++            i_batch_beg[batch_in.tokens[0].seq_id] == 0 && i_batch_end[batch_in.tokens[0].seq_id] == n_tokens - 1;
++
++        if (defer) {
++            pend_seq = batch_in.tokens[0].seq_id;
++            pend_n   = n_tokens;
++            pend_tok.resize(n_tokens);
++            pend_pos.resize(n_tokens);
++            pend_h.resize((size_t) n_tokens * n_embd);
++            for (int k = 0; k < n_tokens; ++k) {
++                pend_tok[k] = batch_in.tokens[k].id;
++                pend_pos[k] = batch_in.tokens[k].pos[0];
++            }
++            std::memcpy(pend_h.data(), pending_h[pend_seq].data(), row_bytes);
++            if (n_tokens > 1) {
++                llama_get_embeddings_nextn_rows(ctx_tgt, 0, n_tokens - 1, pend_h.data() + n_embd);
++            }
++        } else if (!is_mem_shared) {
++            // if kv is shared with target (e.g Gemma4), then we can skip this catch-up decode
+             batch.clear();
+ 
+             // pair each token with the tgt embedding shifted right by one position, and
+@@ -2246,6 +2314,10 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+     void draft(common_speculative_draft_params_vec & dparams) override {
+         auto & ctx_dft = params.ctx_dft;
+ 
++        if (pend_n > 0 && !dparams[pend_seq].drafting) {
++            pend_flush(-1);
++        }
++
+         batch.clear();
+ 
+         // keep track of which sequences are still drafting
+@@ -2276,6 +2348,13 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+                 common_sampler_reset(smpls[seq_id].get());
+             }
+ 
++            if (pend_n > 0 && pend_seq == seq_id) {
++                if (pend_valid(dp.pos0)) {
++                    pend_add_rows();
++                }
++                pend_n = 0;
++            }
++
+             const int32_t idx = batch.add(dp.id_last, dp.pos0, seq_id, true);
+             batch.set_embd_state(idx, { pending_h[seq_id].data(), 1, (size_t) n_embd });
+ 
+@@ -2422,6 +2501,9 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+         }
+ 
+         const int32_t i_h = std::min<int32_t>(n_accepted, n_rows - 1);
++        if (pend_n > 0 && pend_seq == seq_id) {
++            pend_n = std::min<int32_t>(pend_n, i_h + 1);
++        }
+         if (dev_rows) {
+             // process() already fetched the last row
+             if (i_h != n_rows - 1) {
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 8519d35a4..4b45af4c0 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -3450,7 +3450,13 @@ private:
+     int64_t n_decode      = 0;
+     int64_t n_post_decode = 0;
+     int64_t n_sampl       = 0;
+-// #define DEBUG_TIMINGS
++    int64_t t_tgt = 0, n_tgt = 0, t_spec = 0, n_spec = 0, t_draft = 0, n_draft = 0, t_iter = 0, n_iter = 0;
++// TEMP LLAMA_SERVER_TIMINGS=1: wall time per phase of update_slots, printed every 5 s
++    static bool dbg_timings() {
++        static const bool v = getenv("LLAMA_SERVER_TIMINGS") != nullptr;
++        return v;
++    }
++#define DEBUG_TIMINGS
+ #ifdef DEBUG_TIMINGS
+     struct scoped_timer {
+         int64_t & t;
+@@ -3537,8 +3543,16 @@ private:
+ #ifdef DEBUG_TIMINGS
+         static int64_t t_prev = 0;
+         int64_t t_start = ggml_time_us();
+-        if (t_start - t_prev > 5 * 1000 * 1000) { // every 5 seconds
++        scoped_timer t_it(t_iter, n_iter);
++        if (dbg_timings() && t_start - t_prev > 5 * 1000 * 1000 && n_decode > 0) { // every 5 seconds
+             t_prev = t_start;
++            SRV_INF("TIMINGS iter %.3f ms (n %" PRId64 ") | pre %.3f | draft %.3f (n %" PRId64 ") | decode %.3f = tgt %.3f + spec %.3f | post %.3f\n",
++                    t_iter / 1000.0 / std::max<int64_t>(1, n_iter), n_iter, t_pre_decode / 1000.0 / std::max<int64_t>(1, n_pre_decode),
++                    t_draft / 1000.0 / std::max<int64_t>(1, n_draft), n_draft, t_decode / 1000.0 / std::max<int64_t>(1, n_decode),
++                    t_tgt / 1000.0 / std::max<int64_t>(1, n_tgt), t_spec / 1000.0 / std::max<int64_t>(1, n_spec), t_post_decode / 1000.0 / std::max<int64_t>(1, n_post_decode));
++            t_iter = n_iter = t_pre_decode = n_pre_decode = t_draft = n_draft = t_decode = n_decode = t_tgt = n_tgt = t_spec = n_spec = t_post_decode = n_post_decode = 0;
++        }
++        if (false) {
+             SRV_INF("n_pre_decode      = %" PRId64 "\n", n_pre_decode);
+             SRV_INF("avg t_pre_decode  = %f ms\n", (double) t_pre_decode / n_pre_decode / 1000.0);
+             SRV_INF("avg t_decode      = %f ms\n", (double) t_decode / n_decode / 1000.0);
+@@ -3633,9 +3647,6 @@ private:
+ 
+                 batch.render(off, n_tokens);
+                 bool ok = decode(n_batch, off);
+-#ifdef DEBUG_TIMINGS
+-                llama_synchronize(ctx_tgt);
+-#endif
+ 
+                 if (ok) {
+                     // move the head of the batch forward with the number of tokens we just processed
+@@ -3907,6 +3918,7 @@ private:
+         // generate the actual drafts (if any)
+         if (!drafting.empty()) {
+             queue_tasks.yield_to_queue([&]() {
++                scoped_timer t(t_draft, n_draft);
+                 common_speculative_draft(spec.get());
+             });
+         }
+@@ -4665,6 +4677,7 @@ private:
+         // note: the sync is done here too, so that the wait is also covered by the yield
+         int ret = 0;
+         queue_tasks.yield_to_queue([&]() {
++            scoped_timer t(t_tgt, n_tgt);
+             ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch.view.get());
+             if (ret == 0 && has_output) {
+                 llama_synchronize(ctx_tgt);
+@@ -4730,7 +4743,11 @@ private:
+         if (spec) {
+             bool ok = true;
+             queue_tasks.yield_to_queue([&]() {
++                scoped_timer t(t_spec, n_spec);
+                 ok = common_speculative_process(spec.get(), batch.view);
++                if (dbg_timings() && ctx_dft) {
++                    llama_synchronize(ctx_dft);
++                }
+             });
+ 
+             if (!ok) {

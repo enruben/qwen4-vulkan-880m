@@ -1,0 +1,174 @@
+From 330528921937d0751812d76508757b34e30d9f71 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <ruben@ondaloop.com>
+Date: Tue, 8 Dec 2026 13:47:15 +0100
+Subject: [PATCH] vulkan : sparse tile union for the MTP verify batch
+
+GGML_VK_FA_SPARSE_VERIFY=1 runs the sparse tile union of the flip shader
+also for 2..8 tokens (MTP verify), not only for prefill tiles of more
+than 8 tokens. The union fills only the head of the padded block list, so
+the split_k splits now take interleaved blocks; with equal ranges most
+splits had no work. The compaction loads up to 8 mask rows together, does
+the count pass four steps at a time and keeps its ballots in LDS for the
+write pass.
+
+Radeon 880M, Qwen4-35B-A3B QSA attention (4 tokens): 202 -> 140 us at
+16K, 210 -> 167 us at 41K. Server bench, 2 rounds: -0.4 ms per verify
+step (~0.5 %) at 32K and 48K, prefill unchanged. Greedy output identical,
+also on a 16K needles document.
+
+Assisted-by: Claude Opus 5.5
+---
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          | 11 +++--
+ .../vulkan-shaders/flash_attn_cm1_flip.comp   | 12 ++++-
+ .../flash_attn_sparse_compact.comp            | 44 +++++++++++++++----
+ 3 files changed, 54 insertions(+), 13 deletions(-)
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 18711f81c..4636174eb 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -10000,8 +10000,11 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+     // The tile union runs on the flip shader when it fits (16 rows per subgroup, K/V staged in LDS): with 32 rows the
+     // non-flip shader spills registers. GGML_VK_FA_SPARSE_FLIP_DISABLE=1 keeps the non-flip shader.
+     static const bool sparse_flip_env = getenv("GGML_VK_FA_SPARSE_FLIP_DISABLE") == nullptr;
++    // TEMP (qwen4 optim): GGML_VK_FA_SPARSE_VERIFY=1 uses the tile union also for 2..8 tokens (MTP verify)
++    static const bool sparse_verify_env = getenv("GGML_VK_FA_SPARSE_VERIFY") != nullptr;
++    const int64_t sparse_tile_min_n = sparse_verify_env ? 1 : 8;
+     bool sparse_flip = false;
+-    if (use_sparse && sparse_hint && sparse_flip_env && sparse_tile_env > 1 && neq1 > 8 && bias_bins == 0 && max_bias == 0.0f &&
++    if (use_sparse && sparse_hint && sparse_flip_env && sparse_tile_env > 1 && neq1 > sparse_tile_min_n && bias_bins == 0 && max_bias == 0.0f &&
+         (sparse_tile_env * gqa_ratio) % 16 == 0 && sparse_tile_env * gqa_ratio <= 64) {
+         vk_fa_tuning_params tf = get_fa_tuning_params(ctx->device, HSK, HSV, 64, KV, k_type_eff, v_type_eff, f32acc, qk_ratio, use_kv_rows, true);
+         if (tf.path == FA_COOPMAT1 && tf.flip && !tf.flip_direct) {
+@@ -10218,8 +10221,10 @@ void ggml_vk_flash_attn(ggml_backend_vk_context * ctx, vk_context& subctx, const
+         split_kv = sparse_cap;
+         const uint32_t total_blocks = CEIL_DIV(sparse_cap, Bc);
+         const uint32_t base_wgs = (gqa_ratio > 1 ? workgroups_x : Tr) * workgroups_y * workgroups_z;
+-        if (base_wgs < shader_core_count * 2) {
+-            split_k = shader_core_count * 2 / base_wgs;
++        // TEMP (qwen4 optim): GGML_VK_FA_SPARSE_SPLIT=m targets m workgroups per core instead of 2
++        static const uint32_t sparse_split_mult = getenv("GGML_VK_FA_SPARSE_SPLIT") ? (uint32_t) atoi(getenv("GGML_VK_FA_SPARSE_SPLIT")) : 2;
++        if (base_wgs < shader_core_count * sparse_split_mult) {
++            split_k = shader_core_count * sparse_split_mult / base_wgs;
+         }
+         split_k = std::max(1u, std::min(split_k, total_blocks));
+         // Match the shader's per-split block count so no split is empty.
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
+index 809d8a927..91141dd8e 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_cm1_flip.comp
+@@ -121,6 +121,8 @@ uint32_t fl_mask_bits(const uint32_t j) {
+     return (fl_mo_word >> ((j % 16) * 2)) & 0x3;
+ }
+ 
++uint32_t fl_step = 1;
++
+ uint32_t fl_next_tile(uint32_t j) {
+     while (j < end_j && fl_mask_bits(j) == MASK_OPT_ALL_NEG_INF) {
+         ++j;
+@@ -228,6 +230,14 @@ void fl_rescale(inout coopmat<ACC_TYPE, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAc
+ void main() {
+     init_indices();
+ 
++    // sparse tile union: the union fills only the head of the list, so the splits take interleaved blocks
++    if (USE_SPARSE && GQA_TOK > 1 && p.k_num > 1) {
++        const uint32_t total_blocks = CEIL_DIV(p.split_kv, Bc);
++        start_j = min(split_k_index, total_blocks);
++        end_j   = total_blocks;
++        fl_step = p.k_num;
++    }
++
+     const uint32_t sg = gl_SubgroupID;
+     const uint32_t lane = gl_SubgroupInvocationID;
+     const uint32_t lr = lane / FL_LPR;
+@@ -309,7 +319,7 @@ void main() {
+ 
+     [[dont_unroll]]
+     while (j < end_j) {
+-        const uint32_t jn = fl_next_tile(j + 1);
++        const uint32_t jn = fl_next_tile(j + fl_step);
+         const uint32_t mask_bits = fl_mask_bits(j);
+ 
+         if (!FLIP_DIRECT) {
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_compact.comp b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_compact.comp
+index 44ce45e02..a9bef849b 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_compact.comp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/flash_attn_sparse_compact.comp
+@@ -28,6 +28,9 @@ layout (push_constant) uniform parameter {
+ 
+ #ifdef USE_SUBGROUPS
+ shared uint counts_sh[NUM_SUBGROUPS];
++// ballots of the count pass, so the write pass does not read the mask again
++#define CACHE_IT 64
++shared uvec2 ballot_sh[NUM_SUBGROUPS * CACHE_IT];
+ #else
+ shared uint scan[BLOCK_SIZE];
+ #endif
+@@ -40,9 +43,20 @@ bool finite_at(const uint m_idx) {
+ uint n_rows; // mask rows of this list (p.rows, clipped at the last tile)
+ 
+ // Position k is selected if any row of the tile keeps it (the union of the tile's rows).
++// The loads of up to 8 rows are issued together (no short-circuit), so their latencies overlap.
+ bool is_selected(const uint m_idx) {
++    if (n_rows <= 1) {
++        return finite_at(m_idx);
++    }
++    bool sel[8];
++    [[unroll]] for (uint r = 0; r < 8; ++r) {
++        sel[r] = r < n_rows && finite_at(m_idx + r * p.nbm1);
++    }
+     bool any = false;
+-    for (uint r = 0; r < n_rows; ++r) {
++    [[unroll]] for (uint r = 0; r < 8; ++r) {
++        any = any || sel[r];
++    }
++    for (uint r = 8; r < n_rows; ++r) {
+         any = any || finite_at(m_idx + r * p.nbm1);
+     }
+     return any;
+@@ -71,11 +85,23 @@ void main() {
+     const uint seg_begin = min(sg * seg, p.KV);
+     const uint seg_end   = min(seg_begin + seg, p.KV);
+ 
+-    // Lanes read consecutive positions, so each step is one coalesced load.
++    // Lanes read consecutive positions, so each step is one coalesced load. Four steps load together.
++    const uint n_it  = (seg_end - seg_begin + gl_SubgroupSize - 1) / gl_SubgroupSize;
++    const bool cache = n_it <= CACHE_IT && gl_SubgroupSize <= 64;
+     uint count = 0;
+-    for (uint k0 = seg_begin; k0 < seg_end; k0 += gl_SubgroupSize) {
+-        const uint k = k0 + lane;
+-        count += subgroupBallotBitCount(subgroupBallot(k < seg_end && is_selected(m_base + k)));
++    for (uint t = 0; t < n_it; t += 4) {
++        bool sel[4];
++        [[unroll]] for (uint u = 0; u < 4; ++u) {
++            const uint k = seg_begin + (t + u) * gl_SubgroupSize + lane;
++            sel[u] = t + u < n_it && k < seg_end && is_selected(m_base + k);
++        }
++        [[unroll]] for (uint u = 0; u < 4; ++u) {
++            const uvec4 b = subgroupBallot(sel[u]);
++            count += subgroupBallotBitCount(b);
++            if (cache && t + u < n_it && lane == 0) {
++                ballot_sh[sg * CACHE_IT + t + u] = b.xy;
++            }
++        }
+     }
+     if (subgroupElect()) {
+         counts_sh[sg] = count;
+@@ -89,10 +115,10 @@ void main() {
+         total += counts_sh[s];
+     }
+ 
+-    for (uint k0 = seg_begin; k0 < seg_end && slot < p.n_kv_max; k0 += gl_SubgroupSize) {
+-        const uint k = k0 + lane;
+-        const bool selected = k < seg_end && is_selected(m_base + k);
+-        const uvec4 ballot = subgroupBallot(selected);
++    for (uint t = 0; t < n_it && slot < p.n_kv_max; ++t) {
++        const uint k = seg_begin + t * gl_SubgroupSize + lane;
++        const uvec4 ballot = cache ? uvec4(ballot_sh[sg * CACHE_IT + t], 0, 0) : subgroupBallot(k < seg_end && is_selected(m_base + k));
++        const bool selected = subgroupBallotBitExtract(ballot, lane);
+         const uint pos = slot + subgroupBallotExclusiveBitCount(ballot);
+         if (selected && pos < p.n_kv_max) {
+             data_i[out_base + pos] = int32_t(k);
+-- 
+2.56.1
+

@@ -1,7 +1,7 @@
 # Qwen4-35B-A3B on a Radeon 880M (llama.cpp, Vulkan)
 
 Faster local inference of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
-(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 23 llama.cpp patches and a better MTP draft head. The output does
+(UD-Q4_K_XL) on an AMD Ryzen AI laptop iGPU. It uses 25 llama.cpp patches and a better MTP draft head. The output does
 not change: lossless speculative decoding, same weights, same quantization.
 
 - **Code decode: about 2× faster** in an agentic coding session at 32K–48K tokens of context.
@@ -31,9 +31,10 @@ the other, with the server restarted for each. The RAM was cooled below 60 °C b
 | Peak memory in use (GiB) | 41.9 | 34.9 | −7.0 |
 | Needle retrieval at 16K, 41K and in the agentic sessions | 3/3 | 3/3 | |
 
-- The table was measured with patches 0001–0018. Patches 0019–0023 came later. In A/B runs they add +8 %, +2–3 %,
+- The table was measured with patches 0001–0018. Patches 0019–0025 came later. In A/B runs they add +8 %, +2–3 %,
   +5–6 % and +2–3 % incremental prefill at 32–48K (time to first token at 32K 10.0 → 8.6 s), +2 %, +7 % and +3 % cold
-  prefill, +4.6 % short decode and +3–7 % agentic code decode, with the same greedy output. See `optim/PLAN.md`.
+  prefill, +4.6 % short decode, +3–7 % agentic code decode and +1.5 % decode at 32–48K (patches 0024–0025), with the same
+  greedy output. See `optim/PLAN.md`.
 - Upstream runs the command Unsloth recommends, without MTP: `-ot per_layer_token_embd=CPU`.
 - The agentic session sends real llama.cpp source files as `read_file` tool results, asks for C++ code (512 tokens), then
   adds a 3.4K-token tool result to the cached context and asks for more code.
@@ -70,6 +71,9 @@ The laptop ran in its performance profile, plugged in, with other GPU users clos
 11. **Router weights in the expert matmul.** The prefill expert down projection multiplies each result by its router
     weight before it stores it, so the 128 MB weighted copy per layer is not written and read again: +3–4 % prefill
     (patch 0023).
+12. **Faster MTP verify past 8K.** The 2–4 verify tokens share one sparse attention gather (patch 0024). The pooled
+    indexer keys sit in rotated cache rows instead of every fourth row, so their reads spread over the DRAM channels:
+    the indexer takes 55 µs per layer instead of 120 (patch 0025). Together: −1.2 ms per verify step, +1.5 % decode.
 
 The patches are in [`patches/`](patches/), one change per patch, on top of llama.cpp `a274a39`.
 

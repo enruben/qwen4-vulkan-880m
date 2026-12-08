@@ -35,6 +35,11 @@ export GGML_VK_SUBALLOCATION_BLOCK_SIZE="${GGML_VK_SUBALLOCATION_BLOCK_SIZE:-429
 export GGML_VK_FA_SPARSE_PREFILL="${GGML_VK_FA_SPARSE_PREFILL:-8192}"
 export GGML_VK_FA_SPARSE_TILE="${GGML_VK_FA_SPARSE_TILE:-4}"
 export LLAMA_QSA_INDEXER_ROWS="${LLAMA_QSA_INDEXER_ROWS:-1}"
+# MTP verify: the 2-4 tokens share one sparse attention gather (patch 0024); the pooled keys sit in rotated rows,
+# so the indexer reads them from more DRAM channels, and 16 lanes score each key (patch 0025). About -1.2 ms per step.
+export GGML_VK_FA_SPARSE_VERIFY="${GGML_VK_FA_SPARSE_VERIFY:-1}"
+export LLAMA_QSA_REP_ROTATE="${LLAMA_QSA_REP_ROTATE:-1}"
+export GGML_VK_LI_CL="${GGML_VK_LI_CL:-2}"
 # 2048-token batches: fewer passes over the experts, +17 % prefill at 32-48K, +1.45 GiB. UBATCH=512 saves the memory.
 UB="${UBATCH:-2048}"
 export LD_LIBRARY_PATH="$LLAMA_DIR/build/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

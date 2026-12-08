@@ -1,0 +1,224 @@
+0.00.064.490 I srv  llama_server: initializing ...
+0.00.064.505 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.065.530 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.067.184 I srv    load_model: loading model '/home/rub/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf'
+0.07.060.367 I cmn          init: llama threadpool init, n_threads = 10
+0.07.186.489 I common_speculative_init_result: creating MTP draft context against the target model '/home/rub/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf'
+0.07.242.361 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 65536, kv_unified = 'false'
+0.07.308.879 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.07.308.920 I srv  server_run_i: model loaded
+0.07.309.155 I srv  server_on_li: listening on http://127.0.0.1:8090
+0.07.519.856 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.07.519.970 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+0.08.069.531 W spec        begin: ctx_dft pos_max=20 < N-1=24 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+0.08.529.956 I slot print_timing: id  0 | task 0 | prompt eval time =     550.48 ms /    25 tokens (   22.02 ms per token,    45.42 tokens per second)
+0.08.529.959 I slot print_timing: id  0 | task 0 |        eval time =     459.47 ms /    16 tokens (   30.63 ms per token,    32.65 tokens per second)
+0.08.529.959 I slot print_timing: id  0 | task 0 |       total time =    1009.94 ms /    41 tokens
+0.08.529.963 I slot print_timing: id  0 | task 0 |    graphs reused =          3
+0.08.529.964 I slot print_timing: id  0 | task 0 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.08.529.967 I slot print_timing: id  0 | task 0 | draft acceptance = 0.64286 (    9 accepted /    14 generated), mean len =  2.80
+0.08.529.968 I slot print_timing: id  0 | task 0 |      acc per pos = (0.800, 0.600, 0.400) steps = 5
+0.08.530.012 I slot      release: id  0 | task 0 | stop processing: n_tokens = 40, truncated = 0
+0.08.533.186 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.300 (> 0.100 thold), f_keep = 0.225
+0.08.556.510 I slot launch_slot_: id  0 | task 10 | processing task, is_child = 0
+0.08.947.116 W spec        begin: ctx_dft pos_max=25 < N-1=29 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+0.09.028.767 I slot print_timing: id  0 | task 10 | prompt eval time =     390.86 ms /    30 tokens (   13.03 ms per token,    76.75 tokens per second)
+0.09.028.770 I slot print_timing: id  0 | task 10 |        eval time =      81.35 ms /     2 tokens (   81.35 ms per token,    12.29 tokens per second)
+0.09.028.771 I slot print_timing: id  0 | task 10 |       total time =     472.21 ms /    32 tokens
+0.09.028.772 I slot print_timing: id  0 | task 10 |    graphs reused =          3
+0.09.028.772 I slot print_timing: id  0 | task 10 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.09.028.774 I slot print_timing: id  0 | task 10 | draft acceptance = 0.00000 (    0 accepted /     3 generated), mean len =  1.00
+0.09.028.774 I slot print_timing: id  0 | task 10 |      acc per pos = (0.000, 0.000, 0.000) steps = 1
+0.09.028.804 I slot      release: id  0 | task 10 | stop processing: n_tokens = 31, truncated = 0
+0.09.031.510 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.196 (> 0.100 thold), f_keep = 0.290
+0.09.056.554 I slot launch_slot_: id  0 | task 15 | processing task, is_child = 0
+0.09.406.271 W spec        begin: ctx_dft pos_max=41 < N-1=45 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+0.13.072.346 I slot print_timing: id  0 | task 15 | n_gen =    101, tg =  27.28 t/s, tg_3s =  27.55 t/s
+0.16.099.755 I slot print_timing: id  0 | task 15 | n_gen =    200, tg =  29.73 t/s, tg_3s =  32.70 t/s
+0.18.022.656 I slot print_timing: id  0 | task 15 | prompt eval time =     350.01 ms /    33 tokens (   10.61 ms per token,    94.28 tokens per second)
+0.18.022.666 I slot print_timing: id  0 | task 15 |        eval time =    8616.04 ms /   256 tokens (   33.79 ms per token,    29.60 tokens per second)
+0.18.022.666 I slot print_timing: id  0 | task 15 |       total time =    8966.05 ms /   289 tokens
+0.18.022.668 I slot print_timing: id  0 | task 15 |    graphs reused =         78
+0.18.022.669 I slot print_timing: id  0 | task 15 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.18.022.673 I slot print_timing: id  0 | task 15 | draft acceptance = 0.47195 (  143 accepted /   303 generated), mean len =  2.29
+0.18.022.673 I slot print_timing: id  0 | task 15 |      acc per pos = (0.703, 0.369, 0.216) steps = 111
+0.18.022.743 I slot      release: id  0 | task 15 | stop processing: n_tokens = 301, truncated = 0
+0.18.026.313 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.381 (> 0.100 thold), f_keep = 0.053
+0.18.063.823 I slot launch_slot_: id  0 | task 130 | processing task, is_child = 0
+0.18.381.065 W spec        begin: ctx_dft pos_max=37 < N-1=41 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+0.21.464.305 I slot print_timing: id  0 | task 130 | n_gen =    108, tg =  34.71 t/s, tg_3s =  35.03 t/s
+0.24.520.529 I slot print_timing: id  0 | task 130 | n_gen =    198, tg =  32.09 t/s, tg_3s =  29.45 t/s
+0.26.259.378 I slot print_timing: id  0 | task 130 | prompt eval time =     317.53 ms /    29 tokens (   10.95 ms per token,    91.33 tokens per second)
+0.26.259.382 I slot print_timing: id  0 | task 130 |        eval time =    7877.98 ms /   256 tokens (   30.89 ms per token,    32.37 tokens per second)
+0.26.259.383 I slot print_timing: id  0 | task 130 |       total time =    8195.51 ms /   285 tokens
+0.26.259.383 I slot print_timing: id  0 | task 130 |    graphs reused =        156
+0.26.259.384 I slot print_timing: id  0 | task 130 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.26.259.387 I slot print_timing: id  0 | task 130 | draft acceptance = 0.54255 (  153 accepted /   282 generated), mean len =  2.50
+0.26.259.388 I slot print_timing: id  0 | task 130 |      acc per pos = (0.735, 0.500, 0.265) steps = 102
+0.26.259.422 I slot      release: id  0 | task 130 | stop processing: n_tokens = 297, truncated = 0
+0.26.262.433 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.340 (> 0.100 thold), f_keep = 0.054
+0.26.278.500 I slot launch_slot_: id  0 | task 235 | processing task, is_child = 0
+0.26.595.592 W spec        begin: ctx_dft pos_max=42 < N-1=46 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+0.29.652.498 I slot print_timing: id  0 | task 235 | n_gen =    102, tg =  33.04 t/s, tg_3s =  33.37 t/s
+0.32.660.218 I slot print_timing: id  0 | task 235 | n_gen =    185, tg =  30.34 t/s, tg_3s =  27.60 t/s
+0.35.562.244 I slot print_timing: id  0 | task 235 | prompt eval time =     317.36 ms /    34 tokens (    9.33 ms per token,   107.13 tokens per second)
+0.35.562.253 I slot print_timing: id  0 | task 235 |        eval time =    8966.34 ms /   256 tokens (   35.16 ms per token,    28.44 tokens per second)
+0.35.562.253 I slot print_timing: id  0 | task 235 |       total time =    9283.70 ms /   290 tokens
+0.35.562.255 I slot print_timing: id  0 | task 235 |    graphs reused =        223
+0.35.562.256 I slot print_timing: id  0 | task 235 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.35.562.259 I slot print_timing: id  0 | task 235 | draft acceptance = 0.45302 (  135 accepted /   298 generated), mean len =  2.13
+0.35.562.260 I slot print_timing: id  0 | task 235 |      acc per pos = (0.655, 0.353, 0.126) steps = 119
+0.35.562.330 I slot      release: id  0 | task 235 | stop processing: n_tokens = 302, truncated = 0
+1.05.656.323 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 302, t_last = 1082011702943
+1.05.701.168 I slot launch_slot_: id  0 | task 358 | processing task, is_child = 0
+1.09.464.732 I slot print_timing: id  0 | task 358 | prompt processing, n_tokens =   2048, progress = 0.15, t =   3.61 s / 567.41 tokens per second
+1.13.288.893 I slot print_timing: id  0 | task 358 | prompt processing, n_tokens =   4096, progress = 0.30, t =   6.15 s / 666.45 tokens per second
+1.17.235.653 I slot print_timing: id  0 | task 358 | prompt processing, n_tokens =   6144, progress = 0.44, t =  10.21 s / 601.61 tokens per second
+1.21.439.191 I slot print_timing: id  0 | task 358 | prompt processing, n_tokens =   8192, progress = 0.59, t =  14.32 s / 571.89 tokens per second
+1.25.761.862 I slot print_timing: id  0 | task 358 | prompt processing, n_tokens =  10240, progress = 0.74, t =  18.56 s / 551.83 tokens per second
+1.29.165.341 I slot print_timing: id  0 | task 358 | prompt processing, n_tokens =  11844, progress = 0.85, t =  22.06 s / 536.82 tokens per second
+1.33.616.455 I slot print_timing: id  0 | task 358 | prompt processing, n_tokens =  13888, progress = 1.00, t =  26.45 s / 525.15 tokens per second
+1.33.827.230 W spec        begin: ctx_dft pos_max=13900 < N-1=13904 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+1.34.757.454 I slot print_timing: id  0 | task 358 | prompt eval time =   28127.34 ms / 13892 tokens (    2.02 ms per token,   493.90 tokens per second)
+1.34.757.457 I slot print_timing: id  0 | task 358 |        eval time =     928.90 ms /    44 tokens (   21.60 ms per token,    46.29 tokens per second)
+1.34.757.458 I slot print_timing: id  0 | task 358 |       total time =   29056.24 ms / 13936 tokens
+1.34.757.459 I slot print_timing: id  0 | task 358 |    graphs reused =        233
+1.34.757.460 I slot print_timing: id  0 | task 358 |   graph reallocs =          0    /     0        (same size) / (changed size)
+1.34.757.462 I slot print_timing: id  0 | task 358 | draft acceptance = 0.96970 (   32 accepted /    33 generated), mean len =  3.91
+1.34.757.462 I slot print_timing: id  0 | task 358 |      acc per pos = (1.000, 1.000, 0.909) steps = 11
+1.34.757.623 I slot      release: id  0 | task 358 | stop processing: n_tokens = 13948, truncated = 0
+1.34.803.718 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.999 (> 0.100 thold), f_keep = 1.000
+1.34.803.823 I slot launch_slot_: id  0 | task 378 | processing task, is_child = 0
+1.35.142.630 W spec        begin: ctx_dft pos_max=13962 < N-1=13966 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+1.35.310.835 I slot print_timing: id  0 | task 378 | prompt eval time =     339.12 ms /    19 tokens (   17.85 ms per token,    56.03 tokens per second)
+1.35.310.838 I slot print_timing: id  0 | task 378 |        eval time =     167.85 ms /     8 tokens (   23.98 ms per token,    41.70 tokens per second)
+1.35.310.838 I slot print_timing: id  0 | task 378 |       total time =     506.97 ms /    27 tokens
+1.35.310.839 I slot print_timing: id  0 | task 378 |    graphs reused =        234
+1.35.310.840 I slot print_timing: id  0 | task 378 |   graph reallocs =          0    /     0        (same size) / (changed size)
+1.35.310.842 I slot print_timing: id  0 | task 378 | draft acceptance = 1.00000 (    6 accepted /     6 generated), mean len =  4.00
+1.35.310.842 I slot print_timing: id  0 | task 378 |      acc per pos = (1.000, 1.000, 1.000) steps = 2
+1.35.311.003 I slot      release: id  0 | task 378 | stop processing: n_tokens = 13975, truncated = 0
+2.08.396.574 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 13975, t_last = 1082071451617
+2.08.531.820 I slot launch_slot_: id  0 | task 384 | processing task, is_child = 0
+2.13.514.542 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =   2587, progress = 0.08, t =   3.60 s / 717.68 tokens per second
+2.17.471.386 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =   4635, progress = 0.15, t =   7.50 s / 617.98 tokens per second
+2.21.584.761 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =   6683, progress = 0.21, t =  11.74 s / 569.35 tokens per second
+2.25.849.307 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =   8731, progress = 0.27, t =  15.93 s / 548.21 tokens per second
+2.30.150.265 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  10779, progress = 0.34, t =  20.23 s / 532.94 tokens per second
+2.34.523.849 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  12827, progress = 0.40, t =  24.57 s / 522.11 tokens per second
+2.39.066.211 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  14875, progress = 0.47, t =  29.01 s / 512.69 tokens per second
+2.43.578.847 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  16923, progress = 0.53, t =  33.52 s / 504.81 tokens per second
+2.48.085.745 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  18971, progress = 0.59, t =  38.03 s / 498.90 tokens per second
+2.52.623.942 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  21019, progress = 0.66, t =  42.55 s / 493.94 tokens per second
+2.57.223.361 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  23067, progress = 0.72, t =  47.13 s / 489.48 tokens per second
+3.01.819.820 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  25115, progress = 0.79, t =  51.73 s / 485.54 tokens per second
+3.06.456.828 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  27163, progress = 0.85, t =  56.35 s / 482.04 tokens per second
+3.11.145.184 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  29211, progress = 0.92, t =  61.02 s / 478.73 tokens per second
+3.12.862.332 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  29837, progress = 0.94, t =  62.88 s / 474.53 tokens per second
+3.17.434.476 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  31812, progress = 1.00, t =  67.34 s / 472.44 tokens per second
+3.17.963.362 I slot print_timing: id  0 | task 384 | prompt processing, n_tokens =  31881, progress = 1.00, t =  69.07 s / 461.61 tokens per second
+3.18.071.662 W spec        begin: ctx_dft pos_max=31880 < N-1=31884 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+3.21.134.587 I slot print_timing: id  0 | task 384 | n_gen =    136, tg =  44.09 t/s, tg_3s =  44.41 t/s
+3.24.154.150 I slot print_timing: id  0 | task 384 | n_gen =    277, tg =  45.38 t/s, tg_3s =  46.70 t/s
+3.27.236.838 I slot print_timing: id  0 | task 384 | n_gen =    409, tg =  44.52 t/s, tg_3s =  42.82 t/s
+3.29.545.471 I slot print_timing: id  0 | task 384 | prompt eval time =   69540.64 ms / 31885 tokens (    2.18 ms per token,   458.51 tokens per second)
+3.29.545.474 I slot print_timing: id  0 | task 384 |        eval time =   11472.96 ms /   512 tokens (   22.45 ms per token,    44.54 tokens per second)
+3.29.545.475 I slot print_timing: id  0 | task 384 |       total time =   81013.60 ms / 32397 tokens
+3.29.545.475 I slot print_timing: id  0 | task 384 |    graphs reused =        361
+3.29.545.476 I slot print_timing: id  0 | task 384 |   graph reallocs =          0    /     0        (same size) / (changed size)
+3.29.545.479 I slot print_timing: id  0 | task 384 | draft acceptance = 0.92593 (  375 accepted /   405 generated), mean len =  3.76
+3.29.545.479 I slot print_timing: id  0 | task 384 |      acc per pos = (0.985, 0.949, 0.824) steps = 136
+3.29.546.077 I slot      release: id  0 | task 384 | stop processing: n_tokens = 32396, truncated = 0
+4.35.949.598 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.904 (> 0.100 thold), f_keep = 1.000
+4.35.949.706 I slot launch_slot_: id  0 | task 540 | processing task, is_child = 0
+4.43.838.276 I slot print_timing: id  0 | task 540 | prompt processing, n_tokens =   3366, progress = 1.00, t =   6.30 s / 533.97 tokens per second
+4.44.314.083 I slot print_timing: id  0 | task 540 | prompt processing, n_tokens =   3426, progress = 1.00, t =   8.04 s / 425.86 tokens per second
+4.44.421.759 W spec        begin: ctx_dft pos_max=35821 < N-1=35825 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+4.47.450.279 I slot print_timing: id  0 | task 540 | n_gen =    123, tg =  40.29 t/s, tg_3s =  40.62 t/s
+4.49.724.224 I slot print_timing: id  0 | task 540 | prompt eval time =    8472.32 ms /  3430 tokens (    2.47 ms per token,   404.85 tokens per second)
+4.49.724.227 I slot print_timing: id  0 | task 540 |        eval time =    5302.15 ms /   223 tokens (   23.88 ms per token,    41.87 tokens per second)
+4.49.724.228 I slot print_timing: id  0 | task 540 |       total time =   13774.46 ms /  3653 tokens
+4.49.724.229 I slot print_timing: id  0 | task 540 |    graphs reused =        418
+4.49.724.229 I slot print_timing: id  0 | task 540 |   graph reallocs =          0    /     0        (same size) / (changed size)
+4.49.724.232 I slot print_timing: id  0 | task 540 | draft acceptance = 0.85027 (  159 accepted /   187 generated), mean len =  3.52
+4.49.724.233 I slot print_timing: id  0 | task 540 |      acc per pos = (0.937, 0.873, 0.714) steps = 63
+4.49.725.158 I slot      release: id  0 | task 540 | stop processing: n_tokens = 36048, truncated = 0
+4.50.045.751 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.998 (> 0.100 thold), f_keep = 1.000
+4.50.045.885 I slot launch_slot_: id  0 | task 608 | processing task, is_child = 0
+4.50.540.554 W spec        begin: ctx_dft pos_max=36100 < N-1=36104 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+4.51.392.263 I slot print_timing: id  0 | task 608 | prompt eval time =     494.97 ms /    57 tokens (    8.68 ms per token,   115.16 tokens per second)
+4.51.392.268 I slot print_timing: id  0 | task 608 |        eval time =     851.34 ms /    39 tokens (   22.40 ms per token,    44.64 tokens per second)
+4.51.392.269 I slot print_timing: id  0 | task 608 |       total time =    1346.31 ms /    96 tokens
+4.51.392.270 I slot print_timing: id  0 | task 608 |    graphs reused =        427
+4.51.392.271 I slot print_timing: id  0 | task 608 |   graph reallocs =          0    /     0        (same size) / (changed size)
+4.51.392.277 I slot print_timing: id  0 | task 608 | draft acceptance = 0.93333 (   28 accepted /    30 generated), mean len =  3.80
+4.51.392.278 I slot print_timing: id  0 | task 608 |      acc per pos = (1.000, 0.900, 0.900) steps = 10
+4.51.393.251 I slot      release: id  0 | task 608 | stop processing: n_tokens = 36143, truncated = 0
+5.12.506.480 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 36143, t_last = 1082267533865
+5.12.808.509 I slot launch_slot_: id  0 | task 622 | processing task, is_child = 0
+5.17.745.979 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =   2587, progress = 0.06, t =   3.56 s / 727.29 tokens per second
+5.21.737.735 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =   4635, progress = 0.10, t =   7.45 s / 622.34 tokens per second
+5.25.837.132 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =   6683, progress = 0.14, t =  11.72 s / 570.39 tokens per second
+5.30.092.966 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =   8731, progress = 0.19, t =  15.90 s / 549.02 tokens per second
+5.34.392.352 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  10779, progress = 0.23, t =  20.19 s / 533.80 tokens per second
+5.38.719.301 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  12827, progress = 0.27, t =  24.51 s / 523.41 tokens per second
+5.43.102.849 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  14875, progress = 0.32, t =  28.87 s / 515.30 tokens per second
+5.47.598.176 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  16923, progress = 0.36, t =  33.33 s / 507.79 tokens per second
+5.52.093.344 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  18971, progress = 0.41, t =  37.81 s / 501.73 tokens per second
+5.56.642.981 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  21019, progress = 0.45, t =  42.34 s / 496.45 tokens per second
+6.01.205.084 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  23067, progress = 0.49, t =  46.90 s / 491.79 tokens per second
+6.05.795.650 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  25115, progress = 0.54, t =  51.49 s / 487.79 tokens per second
+6.10.377.907 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  27163, progress = 0.58, t =  56.07 s / 484.46 tokens per second
+6.15.007.971 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  29211, progress = 0.63, t =  60.68 s / 481.40 tokens per second
+6.19.673.214 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  31259, progress = 0.67, t =  65.33 s / 478.45 tokens per second
+6.24.411.426 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  33307, progress = 0.71, t =  70.04 s / 475.51 tokens per second
+6.29.230.916 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  35355, progress = 0.76, t =  74.80 s / 472.68 tokens per second
+6.34.046.374 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  37403, progress = 0.80, t =  79.58 s / 469.98 tokens per second
+6.38.850.643 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  39451, progress = 0.84, t =  84.40 s / 467.43 tokens per second
+6.43.707.032 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  41499, progress = 0.89, t =  89.23 s / 465.06 tokens per second
+6.48.601.423 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  43547, progress = 0.93, t =  94.11 s / 462.74 tokens per second
+6.51.449.307 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  44676, progress = 0.96, t =  97.07 s / 460.26 tokens per second
+6.56.244.702 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  46651, progress = 1.00, t = 101.80 s / 458.27 tokens per second
+6.56.796.303 I slot print_timing: id  0 | task 622 | prompt processing, n_tokens =  46720, progress = 1.00, t = 103.61 s / 450.92 tokens per second
+6.56.901.861 W spec        begin: ctx_dft pos_max=46719 < N-1=46723 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+6.59.982.088 I slot print_timing: id  0 | task 622 | n_gen =    129, tg =  41.56 t/s, tg_3s =  41.89 t/s
+7.03.001.166 I slot print_timing: id  0 | task 622 | n_gen =    241, tg =  39.35 t/s, tg_3s =  37.10 t/s
+7.06.032.174 I slot print_timing: id  0 | task 622 | n_gen =    361, tg =  39.43 t/s, tg_3s =  39.59 t/s
+7.09.084.270 I slot print_timing: id  0 | task 622 | n_gen =    497, tg =  40.72 t/s, tg_3s =  44.56 t/s
+7.09.432.083 I slot print_timing: id  0 | task 622 | prompt eval time =  104093.90 ms / 46724 tokens (    2.23 ms per token,   448.86 tokens per second)
+7.09.432.087 I slot print_timing: id  0 | task 622 |        eval time =   12529.61 ms /   512 tokens (   24.52 ms per token,    40.78 tokens per second)
+7.09.432.088 I slot print_timing: id  0 | task 622 |       total time =  116623.51 ms / 47236 tokens
+7.09.432.089 I slot print_timing: id  0 | task 622 |    graphs reused =        561
+7.09.432.089 I slot print_timing: id  0 | task 622 |   graph reallocs =          0    /     0        (same size) / (changed size)
+7.09.432.092 I slot print_timing: id  0 | task 622 | draft acceptance = 0.83448 (  363 accepted /   435 generated), mean len =  3.45
+7.09.432.093 I slot print_timing: id  0 | task 622 |      acc per pos = (0.885, 0.818, 0.750) steps = 148
+7.09.433.019 I slot      release: id  0 | task 622 | stop processing: n_tokens = 47235, truncated = 0
+8.27.852.105 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.932 (> 0.100 thold), f_keep = 1.000
+8.27.852.242 I slot launch_slot_: id  0 | task 797 | processing task, is_child = 0
+8.31.138.350 I slot print_timing: id  0 | task 797 | prompt processing, n_tokens =   1381, progress = 0.96, t =   3.05 s / 453.20 tokens per second
+8.35.949.198 I slot print_timing: id  0 | task 797 | prompt processing, n_tokens =   3365, progress = 1.00, t =   6.43 s / 523.14 tokens per second
+8.36.450.316 I slot print_timing: id  0 | task 797 | prompt processing, n_tokens =   3425, progress = 1.00, t =   8.27 s / 413.98 tokens per second
+8.36.555.897 W spec        begin: ctx_dft pos_max=50659 < N-1=50663 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+8.39.619.250 I slot print_timing: id  0 | task 797 | n_gen =    105, tg =  33.95 t/s, tg_3s =  34.28 t/s
+8.42.631.006 I slot print_timing: id  0 | task 797 | n_gen =    225, tg =  36.87 t/s, tg_3s =  39.84 t/s
+8.45.647.652 I slot print_timing: id  0 | task 797 | n_gen =    337, tg =  36.96 t/s, tg_3s =  37.13 t/s
+8.46.947.306 I slot print_timing: id  0 | task 797 | prompt eval time =    8703.87 ms /  3429 tokens (    2.54 ms per token,   393.96 tokens per second)
+8.46.947.309 I slot print_timing: id  0 | task 797 |        eval time =   10391.14 ms /   384 tokens (   27.13 ms per token,    36.86 tokens per second)
+8.46.947.309 I slot print_timing: id  0 | task 797 |       total time =   19095.02 ms /  3813 tokens
+8.46.947.310 I slot print_timing: id  0 | task 797 |    graphs reused =        673
+8.46.947.310 I slot print_timing: id  0 | task 797 |   graph reallocs =          0    /     0        (same size) / (changed size)
+8.46.947.313 I slot print_timing: id  0 | task 797 | draft acceptance = 0.72980 (  262 accepted /   359 generated), mean len =  3.17
+8.46.947.313 I slot print_timing: id  0 | task 797 |      acc per pos = (0.868, 0.736, 0.562) steps = 121
+8.46.948.202 I slot      release: id  0 | task 797 | stop processing: n_tokens = 51047, truncated = 0
+8.47.273.305 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 0.999 (> 0.100 thold), f_keep = 1.000
+8.47.273.385 I slot launch_slot_: id  0 | task 923 | processing task, is_child = 0
+8.47.783.804 W spec        begin: ctx_dft pos_max=51100 < N-1=51104 - process() hook may not have run on every prefill ubatch (need_embd / output flag on every prompt position?). Drafts may degrade.
+8.50.513.623 I slot print_timing: id  0 | task 923 | prompt eval time =     510.66 ms /    58 tokens (    8.80 ms per token,   113.58 tokens per second)
+8.50.513.626 I slot print_timing: id  0 | task 923 |        eval time =    2729.52 ms /    68 tokens (   40.74 ms per token,    24.55 tokens per second)
+8.50.513.627 I slot print_timing: id  0 | task 923 |       total time =    3240.18 ms /   126 tokens
+8.50.513.628 I slot print_timing: id  0 | task 923 |    graphs reused =        695
+8.50.513.628 I slot print_timing: id  0 | task 923 |   graph reallocs =          0    /     0        (same size) / (changed size)
+8.50.513.631 I slot print_timing: id  0 | task 923 | draft acceptance = 0.38202 (   34 accepted /    89 generated), mean len =  2.03
+8.50.513.631 I slot print_timing: id  0 | task 923 |      acc per pos = (0.576, 0.303, 0.152) steps = 33
+8.50.514.548 I slot      release: id  0 | task 923 | stop processing: n_tokens = 51172, truncated = 0
+8.50.550.502 I srv    operator(): operator(): cleaning up before exit...

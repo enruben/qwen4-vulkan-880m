@@ -1,0 +1,250 @@
+From f3fc70b323f8c8e0188f1954a15d50a82251f6b4 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?= <ruben@ondaloop.com>
+Date: Tue, 8 Dec 2026 13:47:22 +0100
+Subject: [PATCH] llama, vulkan : rotate the QSA pool rep row, 16-lane indexer
+ for MTP verify
+
+The pooled key of a pool sat in the row of its last member. The rows are
+512 bytes, so the indexer read the reps at a fixed 2 KB stride and hit
+one DRAM channel. LLAMA_QSA_REP_ROTATE=1 puts the pooled key of pool pi in
+member pi % kpool. The pooled value is the same; a state load or a
+sequence edit re-pools as before.
+
+GGML_VK_LI_CL=n adds lightning_indexer_cl.comp for n..4 tokens and up to
+4 heads: 16 lanes read one key together and a butterfly of 15 shuffles
+gives each lane the dot of one (token, head) query.
+
+Radeon 880M, Qwen4-35B-A3B indexer at MTP verify (6912 pooled keys, 4
+tokens): 120 -> 59 us with the rotated reps, 55 us with the 16-lane
+kernel. Server bench, 2 rounds: -0.8 ms per verify step (~1 %) at 32K and
+48K, prefill unchanged. Greedy output identical, also on a 16K needles
+document.
+
+Assisted-by: Claude Opus 5.5
+---
+ ggml/src/ggml-vulkan/ggml-vulkan-types.h      |   1 +
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp          |  14 ++-
+ .../vulkan-shaders/lightning_indexer_cl.comp  | 115 ++++++++++++++++++
+ .../vulkan-shaders/vulkan-shaders-gen.cpp     |   1 +
+ src/llama-memory-hybrid-idx.cpp               |  13 +-
+ 5 files changed, 140 insertions(+), 4 deletions(-)
+ create mode 100644 ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_cl.comp
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index 0045e718c..6602564eb 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1070,6 +1070,7 @@ struct vk_device_struct {
+     vk_pipeline pipeline_lightning_indexer_f32[GGML_TYPE_COUNT];
+     vk_pipeline pipeline_lightning_indexer_rows_f32[GGML_TYPE_COUNT]; // TEMP (qwen4 optim): k rows by index
+     vk_pipeline pipeline_lightning_indexer_vec[2][2]; // TEMP (qwen4 optim): few tokens, [k f16][gather rows]
++    vk_pipeline pipeline_lightning_indexer_cl[2][2];  // TEMP (qwen4 optim): MTP verify, 16 lanes per key
+     vk_pipeline pipeline_lightning_indexer_pp[2][2];  // TEMP (qwen4 optim): prefill, few heads, [k f16][gather rows]
+     // [size_idx][kda][replay] where size_idx: 0=d16, 1=d32, 2=d64, 3=d128
+     vk_pipeline pipeline_gated_delta_net[4][2][2];
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 4636174eb..5d3dab305 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -4454,6 +4454,11 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             ggml_vk_create_pipeline(device, device->pipeline_lightning_indexer_vec[kf16][gather], name.c_str(), lightning_indexer_vec_f32_len, lightning_indexer_vec_f32_data, "main", 6, sizeof(vk_op_lightning_indexer_push_constants), {1, 1, 1}, {kf16, gather}, 1, true);
+             const std::string name_pp = std::string("lightning_indexer_pp_") + (kf16 ? "f16" : "f32") + (gather ? "_rows" : "");
+             ggml_vk_create_pipeline(device, device->pipeline_lightning_indexer_pp[kf16][gather], name_pp.c_str(), lightning_indexer_pp_f32_len, lightning_indexer_pp_f32_data, "main", 6, sizeof(vk_op_lightning_indexer_push_constants), {1, 1, 1}, {kf16, gather}, 1, true);
++            // 16 lanes per key, so the clusters need full subgroups of at least 16 lanes
++            if (device->subgroup_basic && device->subgroup_shuffle && device->subgroup_require_full_support && device->subgroup_size >= 16) {
++                const std::string name_cl = std::string("lightning_indexer_cl_") + (kf16 ? "f16" : "f32") + (gather ? "_rows" : "");
++                ggml_vk_create_pipeline(device, device->pipeline_lightning_indexer_cl[kf16][gather], name_cl.c_str(), lightning_indexer_cl_f32_len, lightning_indexer_cl_f32_data, "main", 6, sizeof(vk_op_lightning_indexer_push_constants), {1, 1, 1}, {kf16, gather}, 1, true, true, device->subgroup_size);
++            }
+         }
+     }
+ 
+@@ -12565,7 +12570,14 @@ void ggml_vk_lightning_indexer(ggml_backend_vk_context * ctx, vk_context& subctx
+     static const bool li_pp_disable = getenv("GGML_VK_LI_PP_DISABLE") != nullptr;
+     const bool k_vec_ok = n_heads <= 8 && (k->type == GGML_TYPE_F16 || k->type == GGML_TYPE_F32) &&
+         k->nb[2] % (k->type == GGML_TYPE_F16 ? 8 : 16) == 0 && k->nb[3] % (k->type == GGML_TYPE_F16 ? 8 : 16) == 0;
+-    if (!li_vec_disable && n_tokens <= 4 && k_vec_ok) {
++    // TEMP (qwen4 optim): GGML_VK_LI_CL=n uses the 16-lane cluster indexer for n..4 tokens with up to 4 heads
++    static const uint32_t li_cl_min = getenv("GGML_VK_LI_CL") ? (uint32_t) atoi(getenv("GGML_VK_LI_CL")) : 0;
++    vk_pipeline pipeline_cl = ctx->device->pipeline_lightning_indexer_cl[k->type == GGML_TYPE_F16][rows != nullptr];
++    if (li_cl_min > 0 && n_tokens >= li_cl_min && n_tokens <= 4 && n_heads <= 4 && k_vec_ok && pipeline_cl) {
++        pipeline   = pipeline_cl;
++        n_tiles_kv = CEIL_DIV(n_kv, 8 * 4); // 8 clusters per workgroup, 4 keys per cluster
++        n_tiles_t  = 1;
++    } else if (!li_vec_disable && n_tokens <= 4 && k_vec_ok) {
+         pipeline   = ctx->device->pipeline_lightning_indexer_vec[k->type == GGML_TYPE_F16][rows != nullptr];
+         n_tiles_kv = CEIL_DIV(n_kv, 128);
+         n_tiles_t  = 1;
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_cl.comp b/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_cl.comp
+new file mode 100644
+index 000000000..a49df3d8b
+--- /dev/null
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/lightning_indexer_cl.comp
+@@ -0,0 +1,115 @@
++#version 450
++
++// TEMP (qwen4 optim): lightning indexer for MTP verify (up to 4 tokens and 4 heads). A cluster of 16 lanes scores one
++// key: each lane reads 8 key values, so the 16 lanes read the key row together. Each lane keeps its 8 values of the
++// 16 (token, head) queries in registers. A butterfly over the cluster gives lane c the full dot of query c.
++// Same products as lightning_indexer.comp (f16 key and query in groups of 4, f32 sums), other sum order.
++
++#extension GL_EXT_control_flow_attributes : require
++#extension GL_EXT_shader_16bit_storage : require
++#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
++#extension GL_KHR_shader_subgroup_basic : require
++#extension GL_KHR_shader_subgroup_shuffle : require
++
++#define HEAD_SIZE 128
++#define WG_SIZE   128
++#define CL        16                // lanes per key
++#define NCL       (WG_SIZE / CL)    // keys in flight per workgroup
++#ifndef KEYS_PER_CL
++#define KEYS_PER_CL 4
++#endif
++
++layout(constant_id = 0) const uint K_F16 = 1;        // 1: f16 keys, 0: f32 keys
++layout(constant_id = 1) const uint GATHER_ROWS = 0;  // key ik is row k_rows[ik] of k
++
++layout(local_size_x = WG_SIZE, local_size_y = 1, local_size_z = 1) in;
++
++layout(binding = 0) readonly buffer QBuf { float q[]; };
++layout(binding = 1) readonly buffer KBufF16 { f16vec4 k_f16[]; };
++layout(binding = 1) readonly buffer KBufF32 { vec4 k_f32[]; };
++layout(binding = 2) readonly buffer WBuf { float weights[]; };
++layout(binding = 3) readonly buffer MBuf { float16_t mask[]; };
++layout(binding = 4) writeonly buffer DstBuf { float dst[]; };
++layout(binding = 5) readonly buffer RowBuf { int k_rows[]; };
++
++layout(push_constant) uniform PushConstants {
++    uint n_kv;
++    uint n_heads;
++    uint n_tokens;
++    uint n_masks;
++    uint q_nb1;
++    uint q_nb2;
++    uint q_nb3;
++    uint k_nb2;
++    uint k_nb3;
++    uint w_nb1;
++    uint w_nb3;
++    uint m_nb1;
++    uint m_nb3;
++    uint d_nb1;
++    uint d_nb3;
++};
++
++f16vec4 load_k(uint kb, uint c4) {
++    return K_F16 != 0 ? k_f16[kb / 8 + c4] : f16vec4(k_f32[kb / 16 + c4]);
++}
++
++void main() {
++    const uint c = gl_SubgroupInvocationID % CL;   // lane in the cluster
++    const uint g = gl_LocalInvocationID.x / CL;    // cluster in the workgroup
++    const uint s = gl_WorkGroupID.z;
++
++    // query qi = 4 * token + head; absent tokens and heads are zero
++    f16vec4 qr[16][2];
++    [[unroll]] for (uint qi = 0; qi < 16; ++qi) {
++        const uint t = qi / 4;
++        const uint h = qi % 4;
++        [[unroll]] for (uint j = 0; j < 2; ++j) {
++            if (t < n_tokens && h < n_heads) {
++                const uint b = h * q_nb1 + t * q_nb2 + s * q_nb3 + (2 * c + j) * 4;
++                qr[qi][j] = f16vec4(vec4(q[b], q[b + 1], q[b + 2], q[b + 3]));
++            } else {
++                qr[qi][j] = f16vec4(0.0);
++            }
++        }
++    }
++    const uint tc = c / 4;
++    const uint hc = c % 4;
++    const float wc = (tc < n_tokens && hc < n_heads) ? weights[hc + tc * w_nb1 + s * w_nb3] : 0.0;
++
++    [[unroll]] for (uint r = 0; r < KEYS_PER_CL; ++r) {
++        const uint ik = (gl_WorkGroupID.x * KEYS_PER_CL + r) * NCL + g;
++        if (ik >= n_kv) {
++            break;
++        }
++        const uint row = GATHER_ROWS != 0 ? uint(k_rows[ik]) : ik;
++        // k strides are in bytes; a vec4 of the key is 8 (f16) or 16 (f32) bytes
++        const uint kb = row * k_nb2 + s * k_nb3;
++        const f16vec4 k0 = load_k(kb, 2 * c);
++        const f16vec4 k1 = load_k(kb, 2 * c + 1);
++
++        float v[16];
++        [[unroll]] for (uint qi = 0; qi < 16; ++qi) {
++            v[qi] = float(dot(k0, qr[qi][0])) + float(dot(k1, qr[qi][1]));
++        }
++
++        // butterfly: at each step a lane keeps half of its sums and adds the partner's half
++        [[unroll]] for (uint m = 8; m > 0; m /= 2) {
++            const bool up = (c & m) != 0;
++            [[unroll]] for (uint i = 0; i < m; ++i) {
++                const float send = up ? v[i] : v[i + m];
++                const float keep = up ? v[i + m] : v[i];
++                v[i] = keep + subgroupShuffleXor(send, m);
++            }
++        }
++
++        // lane c holds query c: sum the heads of each token
++        float sc = max(v[0], 0.0) * wc;
++        sc += subgroupShuffleXor(sc, 1);
++        sc += subgroupShuffleXor(sc, 2);
++        if (hc == 0 && tc < n_tokens) {
++            const uint mask_offset = ik + tc * m_nb1 + (s % n_masks) * m_nb3;
++            dst[ik + tc * d_nb1 + s * d_nb3] = sc + float(mask[mask_offset]);
++        }
++    }
++}
+diff --git a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+index e05fd39df..c78315251 100644
+--- a/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
++++ b/ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp
+@@ -1164,6 +1164,7 @@ void process_shaders() {
+     string_to_spv("lightning_indexer_f32", "lightning_indexer.comp", li_dict);
+     string_to_spv("lightning_indexer_vec_f32", "lightning_indexer_vec.comp", {}); // TEMP (qwen4 optim)
+     string_to_spv("lightning_indexer_pp_f32", "lightning_indexer_pp.comp", {}); // TEMP (qwen4 optim)
++    string_to_spv("lightning_indexer_cl_f32", "lightning_indexer_cl.comp", {}); // TEMP (qwen4 optim)
+ 
+     string_to_spv("rwkv_wkv7_f32", "wkv7.comp", merge_maps(base_dict, {{"A_TYPE", "float"}}));
+ 
+diff --git a/src/llama-memory-hybrid-idx.cpp b/src/llama-memory-hybrid-idx.cpp
+index 27dbe0d13..ea7b1e7a2 100644
+--- a/src/llama-memory-hybrid-idx.cpp
++++ b/src/llama-memory-hybrid-idx.cpp
+@@ -10,6 +10,13 @@
+ #include <cmath>
+ #include <iterator>
+ #include <stdexcept>
++
++// TEMP (qwen4 optim): LLAMA_QSA_REP_ROTATE=1 puts the pooled key of pool pi in member pi % kpool, not in the last member.
++// The reps of the pools then do not sit at one fixed stride, so the indexer reads them from more DRAM channels.
++static uint32_t kpool_rep_member(size_t pi, uint32_t kpool) {
++    static const bool rotate = getenv("LLAMA_QSA_REP_ROTATE") != nullptr;
++    return rotate ? (uint32_t) (pi % kpool) : kpool - 1;
++}
+ #include <type_traits>
+ 
+ //
+@@ -665,7 +672,7 @@ void llama_memory_hybrid_idx_context::kpool_build_state(const llama_ubatch & uba
+     // share their pools, whose single pooled row they all read through pool_cells, so the scatter rows stay unique
+     auto mark = [&](llama_seq_id s, size_t k) {
+         const auto & sq  = lay.seqs[s];
+-        const size_t rep = (size_t) sq.strm*kv_size + sq.cells[sq.pools[k] + kpool - 1].second;
++        const size_t rep = (size_t) sq.strm*kv_size + sq.cells[sq.pools[k] + kpool_rep_member(k, kpool)].second;
+         if (st.rep_gen[rep] != st.generation) {
+             st.rep_gen[rep] = st.generation;
+             st.is_new[pool_start[s] + k] = st.generation;
+@@ -872,8 +879,8 @@ void llama_memory_hybrid_idx_context::set_input_kpool(ggml_tensor * pool_cells,
+         for (size_t pi = 0; pi < sq.pools.size(); ++pi, ++ip_all) {
+             const uint32_t j = sq.pools[pi];
+ 
+-            // The pooled key lives in the last member's row.
+-            const uint32_t rep = sq.cells[j + kpool - 1].second;
++            // The pooled key lives in the row of one member, see kpool_rep_member.
++            const uint32_t rep = sq.cells[j + kpool_rep_member(pi, kpool)].second;
+             if (!is_rep.empty()) {
+                 is_rep[gcell(sq, rep)] = 1;
+             }
+-- 
+2.56.1
+

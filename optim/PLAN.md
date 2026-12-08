@@ -1250,3 +1250,64 @@ por columna recogida, corte en el primer bloque de relleno, salida y split_k por
   4. Ventilador al máximo en sesiones largas (RAM a 80 °C = −40 %): la mayor en uso sostenido (root).
 - Determinismo: dentro de un servidor el prefill es determinista si se apagan los checkpoints y la caché en RAM del
   servidor; entre procesos cambia también en upstream a274a39 sin parches (no es nuestro).
+
+### 08-dic 08:55–09:51 — borrador de 4 y 5 tokens (queue-nmax45.sh, logs/queue-nmax45.out) — RECHAZADO
+n_max 3 / 4 / 5 sobre el best (0023), p_min 0,35 desde la 2.ª posición, 2 rondas intercaladas (n3 al principio y al final).
+
+| | n3 (r1 / r2) | n4 | n5 |
+|---|---:|---:|---:|
+| dec_short | 30,37 / 30,19 | 23,68 / 23,66 (−22 %) | 26,89 / 26,86 (−11 %) |
+| dec tras 16K | 46,4 / 47,1 | 44,0 / 39,4 (−9 %) | 38,7 / 39,0 (−17 %) |
+| decode de código (agente 32K/48K, t1+t2, media de 8) | 39,2 | 36,6 (−7 %) | 33,3 (−15 %) |
+| prefill | igual | igual | igual |
+
+- Pierde en todo. Con 5–6 tokens la verificación sale de las listas de expertos (0020) y de la dedup, que solo cubren
+  2–4 tokens: cada experto compartido se lee varias veces. Además se paga un paso más del borrador (~3,2 ms).
+- La aceptación media por token propuesto baja (código t1 0,85–0,89 → 0,78–0,83 con n4): la 4.ª posición acierta poco.
+- Para juzgarlo bien habría que extender las listas a 5–6 tokens. Con esta aceptación no parece que compense. Aparcado.
+
+### 08-dic 10:05–11:20 — palanca #3: borrador más barato (sptime.py, queue-ccu.sh) — RECHAZADO
+- **Reloj por fase del servidor** (`LLAMA_SERVER_TIMINGS=1`, temporizadores TEMP en update_slots, `sptime.py`; código, prosa
+  y tras 16K). Paso de ~80 ms en código: verificación 64,3 ms (80 %), borrador 10,2 ms (3 pasos de ~3,4), catch-up 3,6 ms,
+  muestreo 1,1 ms. No hay sobrecoste de CPU oculto: el paso lo marca la GPU. El paso del borrador (perfil decprof4):
+  LM head d2t 64K 1,31 ms al ancho de banda + capa MTP ~1,4 ms al ancho de banda + ~0,5 ms de ops pequeñas.
+  Ideal por bytes ≈ 2,7–2,8 ms por paso, no 2,1 como estimé.
+- **Catch-up dentro del primer paso del borrador** (common/speculative.cpp, `LLAMA_MTP_CATCHUP_SPLIT=1` lo apaga): un lote
+  pequeño de una secuencia no se decodifica en process(); sus filas aceptadas (copia en host) van en el grafo del primer paso.
+  Correcto: equivalencia con el cambio apagado 4/4 IGUAL frente a lippoff; con el cambio, determinista 4/4 frente a sí mismo
+  y 2/4 con el texto distinto tarde (car. 260 y 709): otros borradores, otros lotes de verificación (ya visto con hnorm/CodeMTP).
+- Sonda: catch-up 3,5 → 0,45 ms, primer paso +1,1 ms. Pero la sonda sincroniza tras el catch-up y exagera la ganancia.
+- A/B en servidor, 2 rondas intercaladas, ms por paso de verificación por tarea (no depende de la aceptación):
+  off 77,5 / 78,7 / 76,3 / 83,4 / 84,2 / 84,2 / 85,7; on 77,6 / 77,2 / 75,3 / 84,4 / 84,2 / 84,7 / 85,9. Diferencia
+  −0,1 ms (ruido ±1). Sin el sync, el catch-up antiguo ya se solapa con el muestreo en CPU. tok/s: ruido de trayectoria.
+- Agujas 0/3 y 1/3 en algunas t3, con y sin el cambio: negativas del modelo ("I cannot fulfill this request"), no fallos.
+- d2t más pequeño (32K): ya rechazado el 05-dic (aceptación 0,725 → 0,635). Lo que queda (fusiones de ops pequeñas en el
+  grafo MTP) da ≤ ~1,5 ms por paso (≤ 2 %) con mucho trabajo. Palanca cerrada.
+- Revertido; diff en logs/rejected-mtp-catchup-merge.diff (incluye los temporizadores del servidor).
+
+## 08-dic 12:03–12:45 — palanca #4a: unión del tile disperso en la verificación MTP — ADOPTADO
+
+- Cambio: `GGML_VK_FA_SPARSE_VERIFY=1` usa la unión del tile (flip cm1) también para 2–8 tokens.
+  Splits de split_k con bloques intercalados (la unión llena solo la cabeza de la lista).
+  Compactación: cargas de hasta 8 filas sin cortocircuito, conteo desenrollado ×4, ballots en LDS.
+- Microbench FA (4 tok): 16K 202→140 µs, 41K 210→167 µs.
+- Servidor, ms por paso de verificación (ronda 2): 32K 82.28→81.90, 48K 83.66→83.26, t2 83.37→82.56 / 84.89→84.79.
+  Ganancia ~0,4 ms/paso (~0,5 %). Prompt corto sin cambio (no usa la ruta dispersa).
+- Prefill sin cambio: pp16K 490.9–493.2 vs 492.6–494.5; 32K 456–458; 48K 448–450.
+- Equivalencia: 4/4 prompts cortos iguales; eq_long 16K texto idéntico, needles 3/3.
+- best-config.json → q4-best-fav.
+
+## 08-dic 12:50–13:35 — palanca #4b: fila rep del pool rotada + indexer de 16 lanes — ADOPTADO
+
+- Causa: la clave agrupada de cada pool vive en la fila del último miembro. Las filas son de 512 B, así que
+  las lecturas del indexer van a paso fijo de 2 KB y caen en el mismo canal de DRAM.
+  Microbench (6912 claves, 4 tok): filas aleatorias 56 µs, filas reales 120 µs.
+- Cambio 1 (`LLAMA_QSA_REP_ROTATE=1`, src/llama-memory-hybrid-idx.cpp): la clave del pool pi va al miembro
+  pi % kpool. El valor no cambia. Microbench: 120 → 59 µs.
+- Cambio 2 (`GGML_VK_LI_CL=2`, lightning_indexer_cl.comp): 16 lanes leen cada clave juntas, butterfly
+  de 15 shuffles, para 2–4 tokens y ≤4 cabezas. Microbench: 59 → 55 µs. test-backend-ops 277/277 OK.
+- Servidor, ms por paso de verificación (ronda 2): 32K 82.42→81.68, t2 82.86→81.43, 48K 83.05→82.23.
+  Ganancia ~0,8 ms/paso (~1 %). Prompt corto sin cambio.
+- Prefill sin cambio: pp16K 492–495, 32K 457–460, 48K 448–451.
+- Equivalencia: 4/4 prompts cortos iguales; eq_long 16K texto idéntico al control, needles 3/3.
+- Mejora posible: claves agrupadas en un tensor contiguo (~20 µs/capa). Cambio mayor en la caché.
