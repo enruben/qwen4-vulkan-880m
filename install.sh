@@ -26,8 +26,8 @@ HF_CODEMTP=https://huggingface.co/beanscrack/Qwen4-35B-A3B-NVFP4-GGUF/resolve/ee
 CODEMTP=Qwen4-35B-A3B-MTP-coding-BF16.gguf
 CODEMTP_SHA=aedab74cd9c4bfc5607eedfba530678a018daff1c955d4a904d9a862f9ac833b
 # Draft files built here; the tools write them byte for byte the same (checked against these hashes)
-D2T=qwen4-d2t-64k.gguf
-D2T_SHA=181e144fc6a98fa0d784ab95168e93246e6c97c53138392177cb155d41870847
+D2T=qwen4-d2t-64k-q4_K.gguf
+D2T_SHA=f0fcb3860f465205605d914e5ee50766856560b54bc6aa47cf242de9dc922f32
 SHARD=qwen4-codemtp-blk40-q8_0.gguf
 SHARD_SHA=80da99f74bbfb14aedcd87e540323c017f1a9d06332a26b936c0bf8974e77f46
 
@@ -97,8 +97,8 @@ if ! verified "$D2T" "$D2T_SHA" || ! verified "$SHARD" "$SHARD_SHA"; then
   fi
   export GGUF_PY="$LLAMA_DIR/gguf-py" LIBGGML="$LLAMA_DIR/build/bin/libggml-base.so"
   if ! verified "$D2T" "$D2T_SHA"; then
-    say "Building the draft vocabulary table (d2t, 64K tokens)"
-    "$HERE/.venv/bin/python" -I "$HERE/tools/make_d2t.py" "$MODEL_DIR/$MAIN1" "$HERE/tools/d2t-64k-ids.txt" "$MODEL_DIR/$D2T.tmp"
+    say "Building the draft vocabulary table (d2t, 64K tokens, Q4_K head)"
+    "$HERE/.venv/bin/python" -I "$HERE/tools/make_d2t.py" "$MODEL_DIR/$MAIN1" "$HERE/tools/d2t-64k-ids.txt" "$MODEL_DIR/$D2T.tmp" q4_K
     mv "$MODEL_DIR/$D2T.tmp" "$MODEL_DIR/$D2T"
     verified "$D2T" "$D2T_SHA" || die "$D2T: sha256 differs from the reference build"
   fi

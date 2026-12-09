@@ -58,7 +58,9 @@ The laptop ran in its performance profile, plugged in, with other GPU users clos
 2. **CodeMTP draft head.** The MTP layer (`blk.40`) is replaced with
    [beanscrack's self-distilled CodeMTP head](https://huggingface.co/beanscrack/Qwen4-35B-A3B-NVFP4-GGUF), converted
    to Q8_0. The draft is always 1 token, plus up to 2 more while their probability is ≥ 0.35.
-3. **64K draft vocabulary (d2t).** The draft head scores 64K frequent tokens instead of the full vocabulary.
+3. **64K draft vocabulary (d2t).** The draft head scores 64K frequent tokens instead of the full vocabulary. Its LM
+   head is requantized from Q6_K to Q4_K (75 MB instead of 110 MB): copy and long-context decode +2–3 %, prose −1 %.
+   Only the draft changes, so the output is still the target model's.
 4. **Vulkan kernel fusions** for the small ops of Gated DeltaNet, hyper-connections and the MoE gate.
 5. **Expert lists in the verify pass.** A small kernel groups the 2–4 tokens of a verify batch by routed expert. Each
    expert is read once, and no GPU work goes to unused columns (patch 0020).

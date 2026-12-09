@@ -1536,3 +1536,31 @@ Adoptadas: #6 (parche 0029, +0,7 % prefill a 16K, +1,2–2,4 % a 32–48K) y #9c
 Rechazadas con medida: #10a, #10b, #4 (rama qwen4-gdn-cmh), 7a, #8.2. Sin aplicar: #5 (hc_norm tiene dos lectores),
 7b (no exacta), 7c (tile 32 ya medido igual), #8.1 y #8.4 (bajan la cuantización del borrador: decisión del usuario).
 Pendiente de publicar: rama sparse-list del repo (commits a12a70c y f0e0ee4; parches 0017–0028 con el autor noreply).
+
+### 09-dic 07:34–08:43 — #8.1: cabeza del borrador d2t-64k en Q4_K / Q5_K (queue-q4head.sh, requant_head.c)
+Recuantizada desde la Q6_K, sin imatrix: Q4_K 75,5 MB (rmse rel 7,3 %), Q5_K 92,3 MB (3,7 %). Sin pérdida para la
+salida: solo cambia el borrador. Aceptación (acc_pos n5, 12 prompts; r1 = r2 exacto, es determinista):
+| cabeza | acc | tok/paso | pos1 | pos2 |
+|---|---:|---:|---:|---:|
+| Q6_K (pm5d2) | 0,5107 | 2,433 | 0,690 | 0,414 |
+| Q5_K | 0,5116 | 2,418 (−0,6 %) | 0,676 | 0,408 |
+| Q4_K | 0,5063 | 2,394 (−1,6 %) | 0,675 | 0,394 |
+Bench ABBA (pm5d2 / hq4, medias de 2): prosa dec_short 29,91 → 29,57 (−1,1 %); dec tras 16K 53,9 → 55,3 (+2,6 %);
+copia 32K 52,3 → 53,6 (+2,5 %); copia 48K 50,3 (1 válida) → 52,9; código t1 32K 44,0 → 44,3; código t1 48K 42,4 → 46,5
+(la aceptación varía, ruido); prefill igual. El 2.º control dio agujas 0/3 a 48K: el modelo se negó a copiar el código
+(«I cannot comply...»), muestreo; 34 de 254 turnos de agente del ledger fallan agujas. No tiene relación con la cabeza.
+Resultado: mixto. Pierde un 1 % en prosa y gana un 2–3 % en copia y contexto largo. Sin adoptar todavía.
+
+### 09-dic 09:04–09:45 — #8.1 bis: cabeza Q5_K, bench ABBA (queue-q5head.sh)
+Medias con los 4 controles Q6_K de las dos colas (mismo build, misma config):
+| | Q6_K | Q5_K | Q4_K |
+|---|---:|---:|---:|
+| prosa dec_short | 29,87 | 29,69 (−0,6 %) | 29,57 (−1,0 %) |
+| copia 32K | 52,2 | 52,8 (+1,1 %) | 53,6 (+2,8 %) |
+| copia 48K | 51,2 | 52,4 (+2,5 %) | 52,9 (+3,5 %) |
+| código t2 48K | 41,0 (2.ª cola) | 41,4 | — (ruido) |
+Código t1: la aceptación varía 0,77–0,86 entre rondas; no decide. dec tras 16K: un control salió 45,75 (atípico).
+Prefill y agujas iguales (Q5_K 3/3 en todo). Q5_K queda entre Q6_K y Q4_K en todo: no es mejor que ninguna.
+ADOPTADA Q4_K (decisión del usuario, prioridad agéntica): best-config = q4-best-hq4. `tools/make_d2t.py` recibe el tipo
+de la cabeza (q4_K) y reproduce byte a byte el GGUF medido (sha f0fcb386…); install.sh lo construye como
+qwen4-d2t-64k-q4_K.gguf y serve.sh lo carga por defecto.
