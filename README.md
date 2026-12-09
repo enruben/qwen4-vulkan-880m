@@ -5,37 +5,43 @@ Faster local inference of [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/
 quantization, lossless speculative decoding. One patch (0027) computes a small convolution in f32 instead of f16: the
 greedy text changes, but the KL divergence to an f32 run stays the same.
 
-- **Code decode: about 2× faster** in an agentic coding session at 32K–48K tokens of context.
-- **Time to first token after a 3.4K-token tool result on a 47K context: 10.5 s instead of 14.6 s.**
-  Prefill is 14 % faster at 41K and 39 % faster for incremental prefill at 48K.
-- **Memory: 34.9 GiB instead of 41.9 GiB.** The per-layer token table stays in the mmapped file.
+- **Code decode: 2.2–2.5× faster** in an agentic coding session at 32K–48K tokens of context.
+- **Time to first token after a 3.4K-token tool result on a 47K context: 7.9 s instead of 14.6 s.**
+  Prefill of the first prompt is 62 % faster at 48K, incremental prefill 86 % faster.
+- **Memory: 33.0 GiB instead of 41.9 GiB.** The per-layer token table stays in the mmapped file.
 
 ## Results
 
-Measured on 2026-12-07. The build was made with `install.sh` from a clean checkout. Upstream and this build ran one after
-the other, with the server restarted for each. The RAM was cooled below 60 °C before every long phase (see the note on heat).
+Upstream was measured on 2026-12-07, this repo (patches 0001–0030) on 2026-12-09. Both builds were made from a clean
+checkout with the `install.sh` options, with the server restarted for each run. The RAM was cooled below 60 °C before
+every long phase (see the note on heat).
 
 | | upstream a274a39 | this repo | change |
 |---|---:|---:|---:|
-| Agentic session, 32K: prefill of the first prompt (tok/s) | 324 | 394 | **+22 %** |
-| Agentic session, 32K: incremental prefill of a 3.4K tool result (tok/s) | 261 | 344 | **+32 %** |
-| Agentic session, 32K: time to first token after the tool result | 13.2 s | 10.0 s | **−24 %** |
-| Agentic session, 32K: code decode (tok/s) | 19.4 | 37.3 | **+92 %** |
-| Agentic session, 48K: prefill of the first prompt (tok/s) | 301 | 381 | **+27 %** |
-| Agentic session, 48K: incremental prefill of a 3.4K tool result (tok/s) | 235 | 328 | **+39 %** |
-| Agentic session, 48K: time to first token after the tool result | 14.6 s | 10.5 s | **−28 %** |
-| Agentic session, 48K: code decode (tok/s) | 18.8 | 39.5 | **+110 %** |
-| Decode after a 16K prompt (tok/s) | 20.1 | 44.0 | **+119 %** |
-| Decode, short prompts, free prose (tok/s, mean of 6) | 21.2 | 28.6 | +35 % |
-| Prefill 16K (tok/s) | 414 | 429 | +3 % |
-| Prefill 41K (tok/s) | 344 | 392 | +14 % |
-| Peak memory in use (GiB) | 41.9 | 34.9 | −7.0 |
-| Needle retrieval at 16K, 41K and in the agentic sessions | 3/3 | 3/3 | |
+| Agentic session, 32K: prefill of the first prompt (tok/s) | 324 | 495 | **+53 %** |
+| Agentic session, 32K: incremental prefill of a tool result (tok/s) | 261 | 450 | **+72 %** |
+| Agentic session, 32K: time to first token after the tool result | 13.2 s | 8.8 s | **−33 %** |
+| Agentic session, 32K: code decode, first turn (tok/s) | 19.4 | 42.0 | **+117 %** |
+| Agentic session, 48K: prefill of the first prompt (tok/s) | 301 | 489 | **+62 %** |
+| Agentic session, 48K: incremental prefill of a 3.4K tool result (tok/s) | 235 | 438 | **+86 %** |
+| Agentic session, 48K: time to first token after the tool result | 14.6 s | 7.9 s | **−46 %** |
+| Agentic session, 48K: code decode, first turn (tok/s) | 18.8 | 46.7 | **+148 %** |
+| Decode after a 16K prompt (tok/s) | 20.1 | 55.4 | **+176 %** |
+| Decode, short prompts, free prose (tok/s, median) | 21.2 | 31.6 | **+49 %** |
+| Prefill 16K (tok/s) | 414 | 530 | **+28 %** |
+| Prefill 41K (tok/s), patches 0001–0018 only | 344 | 392 | +14 % |
+| Peak memory in use (GiB) | 41.9 | 33.0 | −8.9 |
+| Needle retrieval at 16K and in the agentic sessions | 3/3 | 3/3 | |
 
-- The table was measured with patches 0001–0018. Patches 0019–0025 came later. In A/B runs they add +8 %, +2–3 %,
-  +5–6 % and +2–3 % incremental prefill at 32–48K (time to first token at 32K 10.0 → 8.6 s), +2 %, +7 % and +3 % cold
-  prefill, +4.6 % short decode, +3–7 % agentic code decode and +1.5 % decode at 32–48K (patches 0024–0025), with the same
-  greedy output. Patches 0026–0029 add +2.4–4.3 %, +2.2 %, +0.3–0.4 % and +0.7–2.4 % prefill at 16–48K. Patch 0030 adds +8 % decode on copy turns and +2 % on agentic code. See `optim/PLAN.md`.
+- This repo has one bench round with patches 0001–0030 (2026-12-09 04:01, `optim/ledger.jsonl`, entry `q4-clean30`).
+  Upstream has three agentic runs; the 07-dec one is in the table. The short-prose decode is the median of 6 samples
+  for upstream and of 3 for this repo.
+- That run used the Q6_K LM head in the d2t draft. The default is now the Q4_K head (item 3 below): in ABBA runs it
+  gives copy decode +2.8 % at 32K and +3.5 % at 48K, prose decode −1.0 %, and the same prefill.
+- The 41K prefill was not measured with the latest build. Its row is the 07-dec run with patches 0001–0018. In A/B runs,
+  each of patches 0019–0029 added between +0.3 % and +7 % cold prefill at 16–48K (see `optim/PLAN.md`).
+- The incremental turn depends on the code that the first turn wrote. At 32K the tool result had 3.4K tokens on
+  upstream and 3.9K on this repo; at 48K both had 3.4K.
 - Upstream runs the command Unsloth recommends, without MTP: `-ot per_layer_token_embd=CPU`.
 - The agentic session sends real llama.cpp source files as `read_file` tool results, asks for C++ code (512 tokens), then
   adds a 3.4K-token tool result to the cached context and asks for more code.
