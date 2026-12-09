@@ -15,7 +15,8 @@ PORT="${PORT:-8090}"
 CTX="${CTX:-65536}"
 
 # MTP draft: CodeMTP head (patch 0012) + d2t table (patch 0002), both loaded as extra shards in one --shard option.
-SHARDS="${SHARDS:-$MODEL_DIR/qwen4-d2t-64k.gguf,$MODEL_DIR/qwen4-codemtp-blk40-q8_0.gguf}"
+# The d2t draft LM head is Q4_K (requantized from Q6_K): copy and long-context decode +2–3 %, prose −1 %.
+SHARDS="${SHARDS:-$MODEL_DIR/qwen4-d2t-64k-q4_K.gguf,$MODEL_DIR/qwen4-codemtp-blk40-q8_0.gguf}"
 SPEC=(--spec-type draft-mtp --spec-draft-n-max "${DRAFT_MAX:-5}" --spec-draft-p-min 0.35 --shard "$SHARDS")
 [ "${MTP:-1}" = 0 ] && SPEC=()
 export LLAMA_SPEC_P_MIN_FROM="${LLAMA_SPEC_P_MIN_FROM:-1}"      # the 1st draft token always, the next only if p >= 0.35

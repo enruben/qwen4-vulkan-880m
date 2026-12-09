@@ -1,5 +1,5 @@
 {
-    "name": "q4-best-pm5d2",
+    "name": "q4-best-hq4",
     "port": 8090,
     "env": {
         "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
@@ -30,7 +30,7 @@
         "--spec-draft-n-max",
         "5",
         "--shard",
-        "~/Documentos/qwen4/optim/d2t/d2t-64k.gguf,~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf",
+        "~/Documentos/qwen4/optim/d2t/d2t-64k-q4_K.gguf,~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf",
         "--spec-draft-p-min",
         "0.35",
         "--lazy-mode",
@@ -40,6 +40,6 @@
         "-ub",
         "2048"
     ],
-    "commit": "llama.cpp qwen4-opt 829297ac9 (parche 0030)",
-    "change": "best (sl) + borrador de hasta 5 tokens con umbral por posición 0,0.35,0.35,0.7,0.85 y listas de expertos hasta 8 tokens; sigue a la posición siguiente solo con p >= 0,0,0.6,0.7 (LLAMA_SPEC_P_CONT_POS); posiciones 4-5 solo si la verificación anterior aceptó >= 2 tokens (LLAMA_SPEC_DEEP_FROM/ACC)"
+    "commit": "llama.cpp qwen4-opt 829297ac9 (parche 0030); cabeza d2t Q4_K (make_d2t.py q4_K, sha f0fcb386)",
+    "change": "best (pm5d2) + cabeza del borrador d2t-64k recuantizada Q6_K -> Q4_K (requant_head.c, sin imatrix); #8.1"
 }
