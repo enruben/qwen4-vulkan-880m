@@ -1520,3 +1520,19 @@ Config: n_max 5, P_MIN_POS 0/0,35/0,35/0,7/0,85, P_CONT_POS 0/0/0,6/0,7, DEEP_FR
 Parche 0030 (common/speculative.cpp + listas de expertos hasta 8 tokens, antes TEMP efdcba624), commit 829297ac9.
 Salida: la verificación de 5–6 tokens cambia el lote, así que el texto greedy difiere en empates (ver c6), como con
 hnorm/CodeMTP. serve.sh lo activa por defecto (DRAFT_MAX 5).
+
+### 09-dic 03:56–04:20 — calificación: build limpio de a274a39 + parches 0001–0030 (queue-clean30.sh)
+- `git am` de los 30 parches limpio (worktree llama.cpp-clean23 reiniciado), build con las opciones de install.sh.
+- Greedy corto IGUAL 4/4 frente al build de desarrollo con la misma config (pm5d2).
+- eq_long 16K: el build de desarrollo es determinista consigo mismo (3/3 IGUAL); el limpio difiere desde el 1.er token.
+  Es el no determinismo entre procesos ya documentado (08-dic 03:05, también en upstream sin parches), agujas 3/3.
+  Las diferencias TEMP que no van en parches (QWEN4_MMQID_TILE, QWEN4_GDN_*, QWEN4_MM_TRACE, QWEN4_PERF_SHAPES,
+  eval-callback) solo actúan con sus variables y no están en la config.
+- Una ronda de bench del build limpio: dec_short 31,64; pp16K 529,5; copia 52,95 / 51,83; código t1 41,97 / 46,66;
+  agente pp 494,8 / 489,4; agujas 3/3. Igual que el de desarrollo.
+
+## STATUS 09-dic 04:20 — fin de la noche
+Adoptadas: #6 (parche 0029, +0,7 % prefill a 16K, +1,2–2,4 % a 32–48K) y #9c (parche 0030, copia +8 %, código +2 %).
+Rechazadas con medida: #10a, #10b, #4 (rama qwen4-gdn-cmh), 7a, #8.2. Sin aplicar: #5 (hc_norm tiene dos lectores),
+7b (no exacta), 7c (tile 32 ya medido igual), #8.1 y #8.4 (bajan la cuantización del borrador: decisión del usuario).
+Pendiente de publicar: rama sparse-list del repo (commits a12a70c y f0e0ee4; parches 0017–0028 con el autor noreply).
