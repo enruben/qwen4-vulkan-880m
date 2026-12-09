@@ -1,0 +1,123 @@
+From ae907e2ea0245486bbedae7fe846b2ed48eaf2b9 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?=
+ <129730697+enruben@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 03:55:44 +0100
+Subject: [PATCH] common, vulkan : deeper MTP drafts when the last verify
+ accepted enough tokens
+
+The MTP draft gets three switches (common/speculative.cpp):
+- LLAMA_SPEC_P_MIN_POS="t0,t1,...": the confidence threshold per draft
+  position, instead of one p_min;
+- LLAMA_SPEC_P_CONT_POS="c0,c1,...": after the token at position i, the
+  next one is drafted only if p >= c_i;
+- LLAMA_SPEC_DEEP_FROM=k, LLAMA_SPEC_DEEP_ACC=a: past k tokens, draft
+  only if the last verify accepted >= a tokens (copy and code runs, not
+  prose).
+GGML_VK_MMV_ID_LIST_MAX_N=8 keeps the verify of 5-6 tokens on the expert
+lists of the mat-vec MUL_MAT_ID (more than 4 slots of one expert get
+several entries).
+
+Radeon 880M, Qwen4-35B-A3B UD-Q4_K_XL, server bench, 2 rounds, n_max 5,
+thresholds 0/0.35/0.35/0.7/0.85, continue 0/0/0.6/0.7, deep 3/2: copy
+turn +8 %, agentic code decode +2 %, prose and prefill unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/speculative.cpp               | 35 ++++++++++++++++++++++++++--
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp |  5 ++--
+ 2 files changed, 36 insertions(+), 4 deletions(-)
+
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index 5fe0a4da1..0310848e8 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -1957,6 +1957,7 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+     // Row 0 corresponds to the sampled token, row N to the Nth accepted draft token.
+     std::vector<std::vector<float>> verify_h;
+     std::vector<int32_t> verify_h_rows;
++    std::vector<int32_t> last_acc; // tokens accepted at the last verify, see LLAMA_SPEC_DEEP_ACC
+ 
+     std::vector<int>                i_last;
+     std::vector<std::vector<float>> chain_h;
+@@ -2042,6 +2043,7 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+ 
+         verify_h.assign(n_seq, {});
+         verify_h_rows.assign(n_seq, 0);
++        last_acc.assign(n_seq, 0);
+ 
+         n_batch_tgt = (int32_t) llama_n_batch(ctx_tgt);
+         verify_row0.assign(n_seq, -1);
+@@ -2340,7 +2342,29 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+                 // only collect very high-confidence draft tokens
+                 // LLAMA_SPEC_P_MIN_FROM=k keeps the first k draft tokens whatever their confidence (k = 1: adaptive depth)
+                 static const int p_min_from = [] { const char * e = getenv("LLAMA_SPEC_P_MIN_FROM"); return e ? atoi(e) : 0; }();
+-                if (cur_p->data[0].p < params.p_min && (int) dparams.at(seq_id).result->size() >= p_min_from) {
++                // LLAMA_SPEC_P_MIN_POS="t0,t1,..." sets the threshold per draft position (the last one
++                // for the positions after it), instead of p_min and LLAMA_SPEC_P_MIN_FROM
++                static const auto parse_pos = [](const char * name) {
++                    std::vector<float> v;
++                    if (const char * e = getenv(name)) {
++                        std::string s(e);
++                        size_t a = 0;
++                        while (a <= s.size()) {
++                            const size_t b = std::min(s.find(',', a), s.size());
++                            if (b > a) { v.push_back(std::stof(s.substr(a, b - a))); }
++                            a = b + 1;
++                        }
++                    }
++                    return v;
++                };
++                static const std::vector<float> p_min_pos = parse_pos("LLAMA_SPEC_P_MIN_POS");
++                // LLAMA_SPEC_P_CONT_POS="c0,c1,...": after the token at position i, draft the next one only if p >= c_i
++                static const std::vector<float> p_cont_pos = parse_pos("LLAMA_SPEC_P_CONT_POS");
++                const size_t n_res = dparams.at(seq_id).result->size();
++                const bool low_p = p_min_pos.empty()
++                    ? (cur_p->data[0].p < params.p_min && (int) n_res >= p_min_from)
++                    : (cur_p->data[0].p < p_min_pos[std::min(n_res, p_min_pos.size() - 1)]);
++                if (low_p) {
+                     drafting[seq_id] = false;
+                     n_drafting--;
+ 
+@@ -2358,7 +2382,12 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+                     dp.result_q->emplace_back(cur_p->data, cur_p->data + cur_p->size);
+                 }
+ 
+-                if (params.n_max <= (int) result.size()) {
++                // LLAMA_SPEC_DEEP_FROM=k LLAMA_SPEC_DEEP_ACC=a: draft past k tokens only if the last verify accepted >= a
++                static const int deep_from = [] { const char * e = getenv("LLAMA_SPEC_DEEP_FROM"); return e ? atoi(e) : 0; }();
++                static const int deep_acc  = [] { const char * e = getenv("LLAMA_SPEC_DEEP_ACC");  return e ? atoi(e) : 0; }();
++                if (params.n_max <= (int) result.size() ||
++                    (deep_from > 0 && (int) result.size() >= deep_from && last_acc[seq_id] < deep_acc) ||
++                    (!p_cont_pos.empty() && cur_p->data[0].p < p_cont_pos[std::min(result.size() - 1, p_cont_pos.size() - 1)])) {
+                     drafting[seq_id] = false;
+                     n_drafting--;
+                     continue;
+@@ -2416,6 +2445,8 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
+             return;
+         }
+ 
++        last_acc[seq_id] = n_accepted;
++
+         const int32_t n_rows = verify_h_rows[seq_id];
+         if (n_rows <= 0) {
+             return;
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 1065b73a2..22a059ea8 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -9178,9 +9178,10 @@ static bool ggml_vk_mmv_id_list_select(ggml_backend_vk_context * ctx, const ggml
+     const ggml_tensor * src0 = dst->src[0];
+     const ggml_tensor * src1 = dst->src[1];
+     const ggml_tensor * ids  = dst->src[2];
+-    static const uint32_t max_n = ggml_vk_mmv_id_dedup_env("GGML_VK_MMV_ID_DEDUP_MAX_N", 4);
++    // GGML_VK_MMV_ID_LIST_MAX_N: expert lists for up to 8 tokens (default 4); an expert with more than 4 slots gets several entries
++    static const uint32_t max_n = std::min<uint32_t>(8, ggml_vk_mmv_id_dedup_env("GGML_VK_MMV_ID_LIST_MAX_N", 4));
+     if (ggml_vk_disable_mmv_id_list() || ggml_vk_disable_mmv_id_dedup() ||
+-        ids->ne[1] < 2 || ids->ne[1] > std::min<int64_t>(4, max_n) || ids->ne[0] * ids->ne[1] > MMV_ID_LIST_MAX_SLOTS ||
++        ids->ne[1] < 2 || ids->ne[1] > (int64_t) max_n || ids->ne[0] * ids->ne[1] > MMV_ID_LIST_MAX_SLOTS ||
+         (src0->type != GGML_TYPE_Q4_K && src0->type != GGML_TYPE_Q5_K && src0->type != GGML_TYPE_Q6_K) ||
+         src1->type != GGML_TYPE_F32 || !ggml_vk_dim01_contiguous(src0) || !ggml_vk_dim01_contiguous(src1) ||
+         ggml_nbytes(src0) > ctx->device->properties.limits.maxStorageBufferRange) {
+-- 
+2.56.1
+

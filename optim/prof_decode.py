@@ -21,6 +21,7 @@ t = r["t"]
 txt = open(log, errors="replace").read()[mark:]
 cls_ms, cls_n = collections.Counter(), collections.Counter()
 ops = collections.defaultdict(collections.Counter)
+ops_n = collections.defaultdict(collections.Counter)
 for b in txt.split("Vulkan Timings:")[1:]:
     body = b.split("Total time")[0]
     if "GATED_DELTA_NET" in body:
@@ -34,12 +35,13 @@ for b in txt.split("Vulkan Timings:")[1:]:
         m = re.match(r"(.+?): (\d+) x ([\d.]+) (us|ms)", l.strip())
         if m:
             v = int(m.group(2)) * float(m.group(3)) * (1000 if m.group(4) == "ms" else 1); s += v
-            k = re.sub(r" dst\(.*", "", m.group(1)).strip(" ,"); ops[c][k] += v
+            k = re.sub(r" dst\(.*", "", m.group(1)).strip(" ,"); ops[c][k] += v; ops_n[c][k] += int(m.group(2))
     cls_ms[c] += s; cls_n[c] += 1
 gpu = sum(cls_ms.values())
 print(f"{cfg['name']}: {t['predicted_n']} tokens en {t['predicted_ms']:.0f} ms ({t['predicted_per_second']:.2f} tok/s con logger) | "
       f"draft_n {t.get('draft_n')} aceptados {t.get('draft_n_accepted')} | GPU {gpu/1000:.0f} ms ({gpu/1000/t['predicted_n']:.2f} ms/token)")
 for c, v in cls_ms.most_common():
     print(f"== {c}: {cls_n[c]} grafos, {v/1000:.0f} ms, {v/cls_n[c]/1000:.2f} ms/grafo, {v/1000/t['predicted_n']:.2f} ms/token")
-    for k, w in ops[c].most_common(40):
-        print(f"   {w/cls_n[c]/1000:7.3f} ms/grafo  {k[:110]}")
+    for k, w in ops[c].most_common(int(os.environ.get("PROF_TOP", "40"))):
+        print(f"   {w/cls_n[c]/1000:7.3f} ms/grafo {ops_n[c][k]/cls_n[c]:6.1f} x/grafo  {k[:110]}")
+    print(f"   despachos por grafo: {sum(ops_n[c].values())/cls_n[c]:.0f}")
