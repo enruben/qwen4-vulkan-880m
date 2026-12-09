@@ -1434,3 +1434,89 @@ El barrido de mat-vec del 06-dic (logs/mmvtune) ya mide las dos formas con 16 va
 van a 28–30 µs con n=1..3 en todas (≈ 76–80 GB/s, techo ≈ 27.5 µs). wglarge/wgauto ganan ≤ 1 % en m=260; m=8192 k=256
 pierde con wglarge (+100–270 %). No hay desequilibrio de ola que arreglar. En el modelo real van a ~33–35 µs por llamada:
 la diferencia es el contexto (cachés frías, barreras), que el split-K no cambia.
+
+### 09-dic 00:00 — palanca #10b (pre-bloque GDN de decode en un kernel) — RECHAZADA sin código
+Perfil de decode con conteo de despachos (prof_decode.py, logs/decprof5-short.txt): verificación n=4 = 64,1 ms y 1948
+despachos por grafo. Las ops del pre-bloque GDN (CONCAT 41×, CONT_SSM_CONV_SILU 29×, RMS_NORM_SCALE 60×, SIGMOID 30×,
+SOFTPLUS_MUL 30×) suman ~0,85 ms por grafo con el logger, que serializa y las infla. Fusionarlas ahorraría ≤ 0,5–0,8 %
+de decode: por debajo del ruido (~1 %). Lo grande sigue siendo matmul (~54 ms) y GATED_DELTA_NET (2,0 ms, 30 × 66 µs).
+
+### 09-dic 00:10–00:45 — palanca #4 (GDN de prefill por bloques sin bf16) — RECHAZADA (rama qwen4-gdn-cmh)
+Perfil de prefill frío 32K (logs/ppprof-sl-32k.txt): FA 13,3 %, MUL_MAT q8_0 12288 10,6 %, GDN 10,1 %, HC_POST 5,7 %,
+m=260 5,0 %, DSV4_HC_PRE 3,8 %. La #5 del plan externo no aplica tal cual: hc_norm también lo lee DSV4_HC_PRE.
+- RADV no tiene VK_EXT_cooperative_matrix_maintenance1 (sin operaciones por elemento ni reducciones de coopmat) ni bf16.
+  Port de gated_delta_net_cm.comp (GGML_VK_GDN_CMH=1): operandos fp16 alto/bajo (3 productos, acumulador f32), las
+  operaciones por elemento con las componentes del acumulador y una matriz de coordenadas, replay como escaneo sin tokens.
+- Correcto: 79–82/98 tests, los fallos rozan el umbral (NMSE 1,0–1,9e-7 frente a 1e-7; ni escalar q ni partir por
+  elemento lo cambia: es la precisión de la WMMA fp16 de RDNA3).
+- Velocidad (QWEN4_GDN_PERF, 32 cabezas): 512 tokens 6,9 → 3,0 ms; 2048 tokens 12,5 → 11,6 ms (−7 %). ~17 µs por
+  chunk de 16 tokens y grupo: fases secuenciales con 2–4 subgrupos activos y 5 barreras por chunk. Con ub 2048 ≈ +0,7 %
+  de prefill y no bit-exacto: no compensa. Upstream ya dice que en RDNA3 el escaneo gana por debajo de ~4K tokens.
+
+### 09-dic 00:55–01:05 — palanca 7a (resto de cada experto en un tile estrecho, GGML_VK_MMID_SPLIT) — RECHAZADA sin commit
+count_experts escribía un segundo mapa con los restos de 1..R filas y un segundo despacho los calculaba con el tile s
+(32x32) en lugar de un tile 64x64 casi vacío. Correcto (MUL_MAT_ID 1302/1302). Microbench de expertos (QWEN4_MM_ID=2,
+2048 tokens, reparto aleatorio), µs q4_K gate/up, q5_K gate/up, q5_K down, q6_K down:
+base 7757/8369/9436/9883 y 7747/8424/9562/9856; R=16 7935/8419/10122/10271; R=24 7811/8589/10289/10186;
+R=32 7889/8562/10167/10272 y 7866/8408/10282/10300. Pierde siempre (+1–8 %): el tile 32x32 rinde mucho menos que el
+tile parcial de 64x64 al que sustituye. El 25–35 % de la ruta MUL_MAT_ID no está en los tiles parciales.
+
+### 09-dic 00:13–01:13 — palanca #9c: borrador de 4–5 tokens con umbral por posición (queue-pm.sh) — PARCIAL
+`LLAMA_SPEC_P_MIN_POS="t0,t1,..."` (common/speculative.cpp, TEMP): umbral por posición del borrador. Con #9a
+(GGML_VK_MMV_ID_LIST_MAX_N=8) la verificación de 5–6 tokens sigue en las listas de expertos.
+pm4 = n_max 4, "0,0.35,0.35,0.7"; pm5 = n_max 5, "0,0.35,0.35,0.7,0.85". Orden sl / pm4 / pm5 / pm5 / pm4 / sl.
+
+| | sl | pm4 | pm5 |
+|---|---:|---:|---:|
+| dec_short (prosa) | 31,15 / 30,65 | 28,36 / 28,33 (−8,6 %) | 27,96 / 28,00 (−9,9 %) |
+| copia 32K / 48K | 47,7 / 47,6 y 46,6 / 47,4 | 50,5 / 50,1 y (28,8*) / 49,9 | 52,5 / 51,7 y 52,0 / 51,7 (+9,5 %) |
+| código t1 32K / 48K | 40,0 / 44,2 y 40,5 / 44,3 | 42,1 / 42,8 y (24,4*) / 45,3 | 46,5 / 47,9 y 43,7 / 46,6 (+9,5 %) |
+| código t2 (media 4) | 38,6 | — | 41,8 (+8 %) |
+| pp16K / agente pp | igual | igual | igual |
+(*) una t1/edit de pm4 con 98–111 tokens y agujas 0/3: fallo de muestreo ya visto (salida corta).
+Aceptación por posición en copia (pm5): 1,0 / 0,99 / 0,97 / 0,86–0,91 / 0,61–0,64.
+Lectura: agéntico +8–10 %, prosa −10 %. La prosa paga el 4.º paso del borrador casi siempre (sigue tras un 3.º
+con p ≥ 0,35) y verifica 5 tokens. Siguiente: umbral aparte para seguir (`LLAMA_SPEC_P_CONT_POS`).
+
+### 09-dic 01:13–02:13 — #9c bis: umbral para seguir (LLAMA_SPEC_P_CONT_POS, queue-pmc.sh)
+`LLAMA_SPEC_P_CONT_POS="c0,c1,..."`: tras el token de la posición i, el borrador calcula la siguiente solo si p ≥ c_i.
+c8 = pm5 + "0,0,0.8,0.8"; c6 = pm5 + "0,0,0.6,0.7". Orden sl / c8 / c6 / c6 / c8 / sl.
+
+| | sl | c8 | c6 |
+|---|---:|---:|---:|
+| dec_short mediana | 30,97 / 30,96 | 28,63 / 28,74 | 30,25 / 30,14 |
+| dec_short media de los 3 prompts | 29,73 / 29,67 | 28,44 / 28,47 | 30,12 / 30,00 (+1 %) |
+| copia (media 4) | ~47,0 (una de 45,0) | 51,8 | 51,9 (+10 %) |
+| código t1 (media) | 42,7 (7 valores de las dos colas) | 45,0 | 45,0 (+5 %) |
+| código t2 (media) | 38,1 | 39,2 | 39,8 (+4 %) |
+La prosa depende mucho de la trayectoria por prompt (prompt 3: sl 26,6 frente a c6 30,2; prompt 1: 31,0 frente a 28,2).
+Una ronda sl tuvo una t1 de 71 tokens (fallo de muestreo conocido). Desempate: queue-pmc2.sh (equivalencia + prosa ×6).
+- 02:14–02:27 desempate (queue-pmc2.sh): prosa ×6 prompts, sl 30,89 / 30,87 (media 29,90) frente a c6 28,34 / 28,29
+  (media 28,67): **c6 pierde un 4 % en prosa**. Equivalencia greedy frente a sl: DIFIERE en los 4 prompts (car. 41–192),
+  en empates plausibles ("Harrow Head" / "Harrow Light", negrita o no): otros lotes de verificación (5–6 tokens), otra
+  numérica. No es basura.
+- Siguiente: puerta por historia, `LLAMA_SPEC_DEEP_FROM=3 LLAMA_SPEC_DEEP_ACC=3`: posiciones 4–5 solo si la verificación
+  anterior aceptó ≥ 3 tokens (modo copia/código). pm5d = c6 + puerta. queue-pmd.sh (prosa ×6 + agente + copia, ABBA).
+
+### 09-dic 02:28–03:11 — #9c ter: puerta por historia (pm5d, DEEP_FROM 3, DEEP_ACC 3, queue-pmd.sh)
+| (sl / pm5d, ABBA) | sl | pm5d |
+|---|---:|---:|
+| prosa ×6 (media) | 29,92 / 29,83 | 29,88 / 30,01 (igual) |
+| copia (media 4) | 47,4 | 51,7 (+9 %) |
+| código t1 (media 4) | 43,5 | 43,6 (igual) |
+| código t2 (media) | 42,2 (3 valores) | 41,5 (ruido) |
+La puerta devuelve la prosa y mantiene la copia; la ganancia en código de pm5/c6 desaparece (el código acepta ~0,8: la
+verificación anterior acepta < 3 a menudo). Ruido de código t1 entre colas: sl 39,96–45,28 (sd ~2). Siguiente: DEEP_ACC 2.
+
+### 09-dic 03:11–03:55 — #9c: DEEP_ACC 2 (pm5d2, queue-pmd2.sh) — ADOPTADA (best-config = q4-best-pm5d2, parche 0030)
+| (sl / pm5d2, ABBA) | sl | pm5d2 |
+|---|---:|---:|
+| prosa ×6 (media) | 29,90 / 29,89 | 29,90 / 29,98 (igual) |
+| copia (media 4) | 47,5 | 51,4 (+8 %) |
+| código t1 (media 4) | 44,2 | 45,0 (+2 %) |
+| código t2 (media 3) | 37,4 | 38,2 (+2 %) |
+| pp16K / agente pp | igual | igual |
+Config: n_max 5, P_MIN_POS 0/0,35/0,35/0,7/0,85, P_CONT_POS 0/0/0,6/0,7, DEEP_FROM 3, DEEP_ACC 2, MMV_ID_LIST_MAX_N 8.
+Parche 0030 (common/speculative.cpp + listas de expertos hasta 8 tokens, antes TEMP efdcba624), commit 829297ac9.
+Salida: la verificación de 5–6 tokens cambia el lote, así que el texto greedy difiere en empates (ver c6), como con
+hnorm/CodeMTP. serve.sh lo activa por defecto (DRAFT_MAX 5).

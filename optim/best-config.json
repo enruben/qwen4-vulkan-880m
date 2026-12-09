@@ -1,11 +1,10 @@
 {
-    "name": "q4-best-sl",
+    "name": "q4-best-pm5d2",
     "port": 8090,
     "env": {
         "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
         "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
         "LLAMA_MTP_HNORM_GLOBAL": "1",
-        "LLAMA_SPEC_P_MIN_FROM": "1",
         "GGML_VK_MMV_ID_DEDUP_N3_MIN_K": "1024",
         "GGML_VK_FA_SPARSE_PREFILL": "8192",
         "GGML_VK_FA_SPARSE_TILE": "4",
@@ -16,7 +15,12 @@
         "LLAMA_MTP_KV_ONLY": "1",
         "LLAMA_PLE_CONV_SSM": "1",
         "GGML_VK_CONV_CAT": "1",
-        "GGML_VK_FA_SPARSE_LIST": "1"
+        "GGML_VK_FA_SPARSE_LIST": "1",
+        "LLAMA_SPEC_P_MIN_POS": "0,0.35,0.35,0.7,0.85",
+        "GGML_VK_MMV_ID_LIST_MAX_N": "8",
+        "LLAMA_SPEC_P_CONT_POS": "0,0,0.6,0.7",
+        "LLAMA_SPEC_DEEP_FROM": "3",
+        "LLAMA_SPEC_DEEP_ACC": "2"
     },
     "args": [
         "-ot",
@@ -24,7 +28,7 @@
         "--spec-type",
         "draft-mtp",
         "--spec-draft-n-max",
-        "3",
+        "5",
         "--shard",
         "~/Documentos/qwen4/optim/d2t/d2t-64k.gguf,~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf",
         "--spec-draft-p-min",
@@ -36,6 +40,6 @@
         "-ub",
         "2048"
     ],
-    "commit": "llama.cpp qwen4-opt f8b055926 (parche 0029)",
-    "change": "best (cc) + la TOP_K_MASK de la QSA no se escribe en prefill: la FA flip construye la lista desde las picks y lee las filas en los bits altos de cada índice (GGML_VK_FA_SPARSE_LIST=1)"
+    "commit": "llama.cpp qwen4-opt 829297ac9 (parche 0030)",
+    "change": "best (sl) + borrador de hasta 5 tokens con umbral por posición 0,0.35,0.35,0.7,0.85 y listas de expertos hasta 8 tokens; sigue a la posición siguiente solo con p >= 0,0,0.6,0.7 (LLAMA_SPEC_P_CONT_POS); posiciones 4-5 solo si la verificación anterior aceptó >= 2 tokens (LLAMA_SPEC_DEEP_FROM/ACC)"
 }

@@ -16,9 +16,16 @@ CTX="${CTX:-65536}"
 
 # MTP draft: CodeMTP head (patch 0012) + d2t table (patch 0002), both loaded as extra shards in one --shard option.
 SHARDS="${SHARDS:-$MODEL_DIR/qwen4-d2t-64k.gguf,$MODEL_DIR/qwen4-codemtp-blk40-q8_0.gguf}"
-SPEC=(--spec-type draft-mtp --spec-draft-n-max "${DRAFT_MAX:-3}" --spec-draft-p-min 0.35 --shard "$SHARDS")
+SPEC=(--spec-type draft-mtp --spec-draft-n-max "${DRAFT_MAX:-5}" --spec-draft-p-min 0.35 --shard "$SHARDS")
 [ "${MTP:-1}" = 0 ] && SPEC=()
 export LLAMA_SPEC_P_MIN_FROM="${LLAMA_SPEC_P_MIN_FROM:-1}"      # the 1st draft token always, the next only if p >= 0.35
+# Up to 5 draft tokens (patch 0030): position thresholds, the 4th and 5th only after a verify that accepted >= 2 tokens
+# (copy and code runs, not prose), expert lists for the 6-token verify. Copy +8 %, code +2 %, prose unchanged.
+export LLAMA_SPEC_P_MIN_POS="${LLAMA_SPEC_P_MIN_POS:-0,0.35,0.35,0.7,0.85}"
+export LLAMA_SPEC_P_CONT_POS="${LLAMA_SPEC_P_CONT_POS:-0,0,0.6,0.7}"
+export LLAMA_SPEC_DEEP_FROM="${LLAMA_SPEC_DEEP_FROM:-3}"
+export LLAMA_SPEC_DEEP_ACC="${LLAMA_SPEC_DEEP_ACC:-2}"
+export GGML_VK_MMV_ID_LIST_MAX_N="${GGML_VK_MMV_ID_LIST_MAX_N:-8}"
 export LLAMA_MTP_HNORM_GLOBAL="${LLAMA_MTP_HNORM_GLOBAL:-1}"    # MTP hnorm over all streams, as CodeMTP was trained
 
 # Memory: the per-layer token table (10.7 GiB) stays on the CPU and is read lazily from the mmapped file
