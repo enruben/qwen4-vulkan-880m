@@ -5,6 +5,9 @@
 # OpenAI-compatible API at http://$HOST:$PORT/v1, model alias "qwen4-35b-a3b".
 # Override with environment variables, e.g.  CTX=32768 PORT=8091 ./serve.sh
 # Extra arguments are passed to llama-server.
+#
+# MODE=hybrid ./serve.sh: two agents at once, long prefills on the NPU (FastFlowLM) while the other agent keeps decoding
+# on the iGPU. Experimental, needs HYBRID=1 ./install.sh first; see "Hybrid mode" in README.md.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LLAMA_DIR="${LLAMA_DIR:-$HERE/llama.cpp}"
@@ -12,7 +15,12 @@ MODEL_DIR="${MODEL_DIR:-$HERE/models}"
 MODEL="${MODEL:-$MODEL_DIR/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf}"
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-8090}"
-CTX="${CTX:-65536}"
+MODE="${MODE:-normal}"
+case "$MODE" in
+  normal) CTX="${CTX:-65536}" ;;
+  hybrid) CTX="${CTX:-32768}" ;;   # split between the 2 slots (16K each); 64K does not fit next to the NPU engine
+  *) echo "MODE must be normal or hybrid" >&2; exit 2 ;;
+esac
 
 # MTP draft: CodeMTP head (patch 0012) + d2t table (patch 0002), both loaded as extra shards in one --shard option.
 # The d2t draft LM head is Q4_K (requantized from Q6_K): copy and long-context decode +2–3 %, prose −1 %.
@@ -61,10 +69,40 @@ UB="${UBATCH:-2048}"
 export LD_LIBRARY_PATH="$LLAMA_DIR/build/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 # Recommended sampling for Qwen4 (thinking mode).
-exec "$LLAMA_DIR/build/bin/llama-server" \
-  -m "$MODEL" --alias qwen4-35b-a3b \
-  --host "$HOST" --port "$PORT" --jinja \
-  -c "$CTX" -ngl 999 -np 1 -fa on -b "$UB" -ub "$UB" \
-  "${MEM[@]}" "${SPEC[@]}" \
-  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 \
-  "$@"
+LLAMA=("$LLAMA_DIR/build/bin/llama-server" -m "$MODEL" --alias qwen4-35b-a3b --jinja
+  -c "$CTX" -ngl 999 -fa on -b "$UB" -ub "$UB" "${MEM[@]}" "${SPEC[@]}"
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0)
+[ "$MODE" = normal ] && exec "${LLAMA[@]}" --host "$HOST" --port "$PORT" -np 1 "$@"
+
+# Hybrid mode: llama-server with 2 slots on an inner port, the NPU prefill engine (q4m_run --serve, in the FastFlowLM
+# container) and tools/hybrid_proxy.py on $PORT, which sends a long new prompt to the NPU while the other slot decodes.
+die() { echo "error: $*" >&2; exit 1; }
+FLM_DIR="${FLM_DIR:-$HERE/fastflowlm}"
+Q4M_BIN="$FLM_DIR/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin"
+FLM_MODEL="${FLM_MODEL:-$MODEL_DIR/flm/models/Qwen4-35B-A3B-NPU2}"
+XCL=/opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2
+[ -x "$Q4M_BIN/q4m_run" ] || die "no $Q4M_BIN/q4m_run: run HYBRID=1 ./install.sh first"
+[ -f "$FLM_MODEL/model.q4nx" ] || die "no FastFlowLM weights in $FLM_MODEL (HYBRID=1 ./install.sh, or set FLM_MODEL)"
+[ -e /dev/accel/accel0 ] || die "no NPU at /dev/accel/accel0 (amdxdna driver; the IOMMU must be on)"
+INNER_PORT="${INNER_PORT:-$((PORT + 1))}"
+STATE_DIR="${STATE_DIR:-$HERE/.hybrid-state}"   # slot files, 0.2-2 GB each while a handoff runs; on disk, not tmpfs
+mkdir -p "$STATE_DIR"
+rm -f "${STATE_DIR:?}"/req.json "${STATE_DIR:?}"/*.snap "${STATE_DIR:?}"/*.bin
+# CPU split measured on the Ryzen AI 9 365: llama.cpp on the Zen5 cores, the NPU engine on all 20 threads (its attention
+# and delta rule run on the CPU). FLM_CPUS=4-9,14-19 (Zen5c only) keeps more decode speed and delays the handoff.
+LLAMA_CPUS="${LLAMA_CPUS:-0-3,10-13}"
+FLM_CPUS="${FLM_CPUS:-0-19}"
+NAME="qwen4-npu-$PORT"
+taskset -c "$LLAMA_CPUS" "${LLAMA[@]}" --host 127.0.0.1 --port "$INNER_PORT" -np 2 --slot-save-path "$STATE_DIR" \
+  -t 4 -tb 8 "$@" &
+LLAMA_PID=$!
+trap 'podman stop -t 5 "$NAME" >/dev/null 2>&1; kill $LLAMA_PID 2>/dev/null; wait $LLAMA_PID 2>/dev/null' EXIT
+trap 'exit 130' INT TERM
+"$HERE/.venv/bin/python" -I "$HERE/tools/hybrid_proxy.py" --listen "$HOST:$PORT" \
+  --upstream "http://127.0.0.1:$INNER_PORT" --slots 2 --state-dir "$STATE_DIR" \
+  --npu-min "${NPU_MIN:-4096}" --npu-max "$((CTX / 2))" -- \
+  podman run --rm --init --name "$NAME" --network none --device /dev/accel/accel0 --ulimit memlock=-1:-1 \
+    --group-add keep-groups --security-opt label=disable \
+    -v "$FLM_MODEL:/model:ro" -v "$STATE_DIR:/h" -v "$Q4M_BIN:/b:ro" localhost/flm-dev:1.0.16 \
+    taskset -c "$FLM_CPUS" /b/q4m_run --serve /h --chunk 2048 --max-len "$CTX" \
+      --npu "$XCL/decode.xclbin" --prefill "$XCL/prefill_overlay.xclbin" /model

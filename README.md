@@ -101,6 +101,18 @@ The laptop ran in its performance profile, plugged in, with other GPU users clos
 
 The patches are in [`patches/`](patches/), one change per patch, on top of llama.cpp `a274a39`.
 
+## Two modes
+
+| | `normal` (default) | `hybrid` (experimental) |
+|---|---|---|
+| Engines | llama.cpp on the iGPU | llama.cpp on the iGPU + FastFlowLM prefill on the NPU |
+| Best for | one agent or chat, up to 64K context | two agents at once, 16K context each |
+| Output | the same weights for every token | a prompt prefilled on the NPU uses FastFlowLM's own 4-bit weights |
+| Extra needs | none | XDNA 2 NPU (`/dev/accel/accel0`), podman, +42 GB disk, nothing else large in RAM |
+| Install / run | `./install.sh`, `./serve.sh` | `HYBRID=1 ./install.sh`, `MODE=hybrid ./serve.sh` |
+
+Pick `normal` unless two agents often work at the same time. See [Hybrid mode](#hybrid-mode) for what it gains and costs.
+
 ## Install
 
 Needs git, cmake, a C++17 compiler, Vulkan headers and loader, `glslc`, python3 with venv, and curl.
@@ -112,6 +124,7 @@ cd qwen4-vulkan-880m
 ./install.sh                         # build + download + draft files
 MODEL_DIR=/data/models ./install.sh  # put the models somewhere else
 SKIP_MODEL=1 ./install.sh            # build only
+HYBRID=1 ./install.sh                # also the NPU engine for the hybrid mode
 ```
 
 `install.sh` pins every download by revision and sha256. It builds the d2t table and the CodeMTP shard locally and
@@ -130,11 +143,55 @@ LOW_MEMORY=0 ./serve.sh          # load the per-layer token table into RAM (+10.
 
 Extra arguments go to `llama-server`. The default context is 64K tokens.
 
+## Hybrid mode
+
+```bash
+HYBRID=1 ./install.sh            # FastFlowLM containers, the patched q4m_run engine and its weights (42 GB)
+MODE=hybrid ./serve.sh           # same API at http://127.0.0.1:8090/v1, 2 slots of 16K
+MODE=hybrid NPU_MIN=8192 ./serve.sh   # send only prompts with at least 8K new tokens to the NPU
+```
+
+On this machine the NPU prefills about as fast as the iGPU (490–520 tok/s at 16K), so it does not help one request.
+It helps when two agents share the server. In `normal` mode, a long prompt from agent B stops the decode of agent A
+until the prefill ends. In `hybrid` mode, [FastFlowLM](https://github.com/ROCm/FastFlowLM) prefills B on the NPU while A
+keeps decoding on the iGPU. `tools/hybrid_proxy.py` converts the NPU state into a llama.cpp slot file and loads it, and
+B then decodes on the iGPU. Two agents, B with an 8.5K-token code prompt (2026-12-15, one run, `optim/PLAN.md`):
+
+| | `normal` | `hybrid` |
+|---|---:|---:|
+| A decode while B prefills (tok/s) | 0.99 | 19.7 |
+| A tokens written in that time | 18 | 495 |
+| B time to first token | 17.5 s | 25.3 s |
+| B decode (tok/s) | 15.4 | 12.3 |
+
+- The proxy sends a prompt to the NPU only when the other slot is busy, at least `NPU_MIN` (4096) tokens are new and
+  the slot has cached less than a quarter of them. Every other request goes to the iGPU, as in `normal` mode. If the NPU
+  is busy or fails, the iGPU does the prefill.
+- **Not lossless for the NPU prompts.** FastFlowLM uses its own quantization (Q4_K experts). On 3 test prompts (2K, 8K,
+  16K) the first token after a handoff was the same as after an iGPU prefill with a similar quantization in llama.cpp.
+  The greedy text diverged after 5–19 tokens; switching that quantization for the UD weights changed the first token
+  in 2 of the 3. Prompts prefilled on the iGPU are unchanged.
+- The MTP draft state does not travel with the handoff: draft acceptance on that request drops from 0.45 to 0.41.
+- Memory: both engines keep their own copy of the weights. Measured minimum free memory: 4.4 GiB with a 32K context.
+  Close browsers and other large programs first. `serve.sh` loads llama-server first and then the NPU engine; the
+  other order ran out of memory.
+- CPU: FastFlowLM runs attention and the delta rule on the CPU. `FLM_CPUS` (default all 20 threads) and `LLAMA_CPUS`
+  (default the Zen 5 cores `0-3,10-13`, with `-t 4 -tb 8`) split the cores. `FLM_CPUS=4-9,14-19` gives A 26 tok/s
+  instead of 22 and B a slower first token (33 s instead of 26, measured with FastFlowLM-like weights in llama.cpp).
+- Heat: with continuous NPU prefills the RAM stays at about 73 °C, close to the 80 °C throttle.
+- The NPU needs the `amdxdna` driver with the IOMMU on: remove `amd_iommu=off` from the kernel command line if it is set.
+- FastFlowLM v1.0.16 runs in a podman container (Ubuntu 26.04 and XRT, `hybrid/Containerfile.*`).
+  `patches/flm/q4m_run-dump-serve.patch` adds the state dump and the resident `--serve` loop to its `q4m_run` harness.
+  FastFlowLM's runtime is MIT; its NPU kernels are AMD binaries under their own license (`LICENSE_BINARY.txt` in its
+  repository).
+
 ## Repository
 
 - `install.sh`, `serve.sh`: build, download and start.
-- `patches/`: the llama.cpp patches.
-- `tools/`: `make_d2t.py` (draft vocabulary table) and `codemtp_shard.py` (CodeMTP graft).
+- `patches/`: the llama.cpp patches; `patches/flm/`: the FastFlowLM `q4m_run` patch for the hybrid mode.
+- `tools/`: `make_d2t.py` (draft vocabulary table) and `codemtp_shard.py` (CodeMTP graft); `hybrid_proxy.py` and
+  `flm_state.py` (hybrid mode router and NPU state conversion).
+- `hybrid/`: the FastFlowLM container files.
 - `optim/`: the working log of the optimisation, in Spanish: every experiment, the ledger of runs, the theoretical
   ceilings and the benchmark harness.
 

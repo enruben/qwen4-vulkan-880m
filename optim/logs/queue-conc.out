@@ -1,0 +1,14 @@
+01:20:49 conc llama (1)
+{"mode": "llama", "b_tokens": 8507, "b_ttft_s": 17.19, "b_decode_tps": 14.99, "a_before": 40.04, "a_during_b_prefill": 1.0, "a_during_b_decode": 22.32, "a_after": 33.47, "a_tokens_in_b_prefill": 18}
+01:22:17 conc npu (2)
+  File "/usr/lib64/python3.14/urllib/request.py", line 611, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 400: Bad Request
+01:23:57 conc npu (3)
+  File "/usr/lib64/python3.14/urllib/request.py", line 611, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 400: Bad Request
+01:25:33 conc llama (4)
+{"mode": "llama", "b_tokens": 8507, "b_ttft_s": 17.47, "b_decode_tps": 16.0, "a_before": 39.64, "a_during_b_prefill": 0.93, "a_during_b_decode": 20.68, "a_after": 36.3, "a_tokens_in_b_prefill": 17}
+01:27:01 QUEUE_DONE conc
+01:27:01 limpieza hecha

@@ -1,0 +1,55 @@
+23:15:24 bench q4-best-hq4 (IOMMU on)
+23:15:40 healthy after 16.1 s
+23:16:12 dec_short 27.1 [27.6, 27.1, 26.15] accept 0.457
+23:16:41 pp_16384 488.5 tok/s over 13892 | dec 39.93 | needles 3/3
+23:18:11 pp_49152 468.6 tok/s over 41441 | dec 36.1 | needles 3/3
+23:18:12 bench q4-flmlike (IOMMU on)
+23:18:50 healthy after 7.5 s
+23:19:18 dec_short 30.05 [30.05, 31.14, 27.52] accept 0.478
+23:20:02 pp_16384 500.3 tok/s over 13892 | dec 54.53 | needles 3/3
+23:21:46 pp_49152 476.3 tok/s over 41441 | dec 50.0 | needles 3/3
+23:21:46 flm bench qwen4:35b-a3b -c 32768
+23:28:47 exit 0
+qwen4_moe npu: persistent decode (io 7fb2fc600000, watchdog 60000 polls)
+[FLM]  	TTFT: 61.7119s, Prefill Speed: 502.001 tokens/s, Decoding Speed: 13.8189 tokens/s
+[FLM]  	TTFT: 29.7594s, Prefill Speed: 520.886 tokens/s, Decoding Speed: 13.8747 tokens/s
+[FLM]  	TTFT: 14.3243s, Prefill Speed: 541.898 tokens/s, Decoding Speed: 13.9332 tokens/s
+[FLM]  	TTFT: 6.79565s, Prefill Speed: 572.886 tokens/s, Decoding Speed: 14.3875 tokens/s
+[FLM]  	TTFT: 3.09934s, Prefill Speed: 632.001 tokens/s, Decoding Speed: 15.0007 tokens/s
+[FLM]  	TTFT: 1.76411s, Prefill Speed: 561.751 tokens/s, Decoding Speed: 15.0181 tokens/s
+[FLM]  	TTFT: 61.7093s, Prefill Speed: 502.017 tokens/s, Decoding Speed: 13.9577 tokens/s
+[FLM]  	TTFT: 29.7334s, Prefill Speed: 521.348 tokens/s, Decoding Speed: 14.4135 tokens/s
+[FLM]  	TTFT: 14.3338s, Prefill Speed: 541.529 tokens/s, Decoding Speed: 14.2841 tokens/s
+[FLM]  	TTFT: 6.83812s, Prefill Speed: 569.305 tokens/s, Decoding Speed: 14.7307 tokens/s
+[FLM]  	TTFT: 3.09771s, Prefill Speed: 632.268 tokens/s, Decoding Speed: 14.5057 tokens/s
+[FLM]  	TTFT: 1.7555s, Prefill Speed: 564.515 tokens/s, Decoding Speed: 14.4678 tokens/s
+[FLM]  	TTFT: 61.4475s, Prefill Speed: 504.155 tokens/s, Decoding Speed: 14.4737 tokens/s
+[FLM]  	TTFT: 29.6778s, Prefill Speed: 522.332 tokens/s, Decoding Speed: 14.3413 tokens/s
+[FLM]  	TTFT: 14.3619s, Prefill Speed: 540.484 tokens/s, Decoding Speed: 14.4303 tokens/s
+[FLM]  	TTFT: 6.79132s, Prefill Speed: 573.255 tokens/s, Decoding Speed: 14.3096 tokens/s
+[FLM]  	TTFT: 3.08831s, Prefill Speed: 634.208 tokens/s, Decoding Speed: 14.7278 tokens/s
+[FLM]  	TTFT: 1.79999s, Prefill Speed: 550.549 tokens/s, Decoding Speed: 14.6292 tokens/s
+ Context Length |              TTFT (s) |      Prefill Speed (tok/s) |     Decoding Speed (tok/s)
+23:28:47 flm bench qwen4-dflash2:35b-a3b -c 32768
+23:35:40 exit 0
+qwen4_moe npu: persistent decode (io 7f8475e00000, watchdog 60000 polls)
+[FLM]  	TTFT: 61.4938s, Prefill Speed: 503.791 tokens/s, Decoding Speed: 13.0325 tokens/s
+[FLM]  	TTFT: 29.9273s, Prefill Speed: 517.973 tokens/s, Decoding Speed: 18.2606 tokens/s
+[FLM]  	TTFT: 14.3857s, Prefill Speed: 539.591 tokens/s, Decoding Speed: 13.189 tokens/s
+[FLM]  	TTFT: 6.83976s, Prefill Speed: 569.161 tokens/s, Decoding Speed: 18.0353 tokens/s
+[FLM]  	TTFT: 3.15826s, Prefill Speed: 620.119 tokens/s, Decoding Speed: 17.3114 tokens/s
+[FLM]  	TTFT: 1.7763s, Prefill Speed: 557.915 tokens/s, Decoding Speed: 26.097 tokens/s
+[FLM]  	TTFT: 61.3638s, Prefill Speed: 504.948 tokens/s, Decoding Speed: 17.4692 tokens/s
+[FLM]  	TTFT: 29.6843s, Prefill Speed: 522.207 tokens/s, Decoding Speed: 16.0595 tokens/s
+[FLM]  	TTFT: 14.3554s, Prefill Speed: 540.71 tokens/s, Decoding Speed: 22.4872 tokens/s
+[FLM]  	TTFT: 6.88782s, Prefill Speed: 565.209 tokens/s, Decoding Speed: 22.8708 tokens/s
+[FLM]  	TTFT: 3.14902s, Prefill Speed: 621.881 tokens/s, Decoding Speed: 15.181 tokens/s
+[FLM]  	TTFT: 1.7691s, Prefill Speed: 560.218 tokens/s, Decoding Speed: 19.1384 tokens/s
+[FLM]  	TTFT: 61.3452s, Prefill Speed: 504.996 tokens/s, Decoding Speed: 16.742 tokens/s
+[FLM]  	TTFT: 29.7696s, Prefill Speed: 520.718 tokens/s, Decoding Speed: 18.4012 tokens/s
+[FLM]  	TTFT: 14.4106s, Prefill Speed: 538.676 tokens/s, Decoding Speed: 18.6221 tokens/s
+[FLM]  	TTFT: 6.89019s, Prefill Speed: 565.03 tokens/s, Decoding Speed: 14.6359 tokens/s
+[FLM]  	TTFT: 3.11416s, Prefill Speed: 629.112 tokens/s, Decoding Speed: 19.3496 tokens/s
+[FLM]  	TTFT: 1.76145s, Prefill Speed: 562.655 tokens/s, Decoding Speed: 14.8088 tokens/s
+ Context Length |              TTFT (s) |      Prefill Speed (tok/s) |     Decoding Speed (tok/s)
+23:35:40 QUEUE_DONE flm-base

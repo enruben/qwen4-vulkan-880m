@@ -1,0 +1,8 @@
+FROM docker.io/library/ubuntu:26.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y software-properties-common curl ca-certificates \
+ && add-apt-repository -y ppa:lemonade-team/stable && apt-get update \
+ && apt-get install -y libxrt-npu2 \
+ && curl -fsSL -o /tmp/flm.deb https://github.com/ROCm/FastFlowLM/releases/download/v1.0.16/fastflowlm_1.0.16_ubuntu26.04_amd64.deb \
+ && apt-get install -y /tmp/flm.deb && rm -f /tmp/flm.deb && rm -rf /var/lib/apt/lists/*
+ENV FLM_MODEL_PATH=/models FLM_DISABLE_UPDATE_CHECK=1

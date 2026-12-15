@@ -12,3 +12,11 @@
 # trazas crudas del perfilador (1-2,5 MB cada una); los resúmenes van en decprof-*.txt / ppprof-*.txt
 /optim/logs/*-decprof.server.log
 /optim/logs/*-ppprof.server.log
+# modo híbrido: el clon de FastFlowLM, el venv y los ficheros de estado de los slots
+/fastflowlm/
+/.venv/
+/.hybrid-state/
+# volcados y estados de slot del traspaso FLM -> llama.cpp (0,1-1,8 GB cada uno); se quedan en disco
+/optim/handoff/**/*.bin
+/optim/handoff/**/*.snap
+/tools/__pycache__/

@@ -1,0 +1,18 @@
+0.00.069.750 W DEPRECATED: argument '-np' specified multiple times, use comma-separated values instead (only last value will be used)
+0.00.069.840 I srv  llama_server: initializing ...
+0.00.069.851 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.070.572 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.072.025 I srv    load_model: loading model '/home/rub/.lmstudio/models/qwen4-test/Qwen4-35B-A3B-flmlike-Q4Kexp-Q8.gguf'
+0.03.216.374 I cmn          init: llama threadpool init, n_threads = 4
+0.03.319.805 I common_speculative_init_result: creating MTP draft context against the target model '/home/rub/.lmstudio/models/qwen4-test/Qwen4-35B-A3B-flmlike-Q4Kexp-Q8.gguf'
+0.03.379.766 I srv    load_model: initializing, n_slots = 2, n_ctx_slot = 16384, kv_unified = 'false'
+0.03.416.356 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.03.416.396 I srv  server_run_i: model loaded
+0.03.416.629 I srv  server_on_li: listening on http://127.0.0.1:8090
+0.04.003.777 E llama_state_seq_load_file: error loading sequence state file: n_stream mismatch
+0.04.003.820 E srv    send_error: task id = 0, error: Unable to restore slot: No available space in KV cache or invalid slot save file
+0.04.003.833 W srv          stop: cancel task, id_task = 0
+0.04.004.870 E llama_state_seq_load_file: error loading sequence state file: n_stream mismatch
+0.04.004.880 E srv    send_error: task id = 2, error: Unable to restore slot: No available space in KV cache or invalid slot save file
+0.04.004.888 W srv          stop: cancel task, id_task = 2
+0.04.005.228 I srv    operator(): operator(): cleaning up before exit...

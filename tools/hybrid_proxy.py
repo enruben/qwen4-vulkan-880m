@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Hybrid mode router: prefill on the NPU (FastFlowLM), decode on the iGPU (llama.cpp).
+
+It sits in front of a llama-server started with -np N --slot-save-path STATE_DIR and forwards every request to it.
+A chat or completion request goes to its own slot. When another slot is busy (an agent is decoding) and the new prompt
+is long and mostly new to its slot, the NPU does the prefill instead of the iGPU: `q4m_run --serve` writes the state,
+flm_state.serialize() turns it into a llama.cpp slot file, POST /slots/<id>?action=restore loads it, and the request
+goes to llama-server, which then prefills only the last token. The decode of the other agent keeps most of its speed
+(0.9 -> 20-26 tok/s, optim/PLAN.md, 15-dic); the new request waits longer for its first token (1.5-1.9x).
+If the NPU is busy, not ready or fails, the request is served by llama.cpp alone.
+
+  hybrid_proxy.py --listen 127.0.0.1:8090 --upstream http://127.0.0.1:8091 --slots 2 --state-dir DIR -- FLM_COMMAND...
+
+FLM_COMMAND starts `q4m_run --serve DIR ...` (serve.sh builds it); it prints "ready", then "<key> dump: ..." after
+each prefill of DIR/req.json.
+"""
+import argparse
+import http.client
+import http.server
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import flm_state  # noqa: E402
+
+CHAT = {"/v1/chat/completions", "/chat/completions"}
+ROUTED = CHAT | {"/completion", "/completions", "/v1/completions"}
+HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-connection", "content-length", "host"}
+
+
+def log(msg):
+    print(time.strftime("%H:%M:%S"), msg, file=sys.stderr, flush=True)
+
+
+def lcp(a, b):
+    n = min(len(a), len(b))
+    i = 0
+    while i < n and a[i] == b[i]:
+        i += 1
+    return i
+
+
+class Upstream:
+    def __init__(self, url):
+        u = urllib.parse.urlsplit(url)
+        self.host, self.port = u.hostname, u.port or 80
+
+    def conn(self, timeout=3600):
+        return http.client.HTTPConnection(self.host, self.port, timeout=timeout)
+
+    def json(self, path, body, timeout=600):
+        c = self.conn(timeout)
+        try:
+            c.request("POST", path, body=json.dumps(body), headers={"Content-Type": "application/json"})
+            r = c.getresponse()
+            data = r.read()
+            if r.status != 200:
+                raise RuntimeError(f"{path}: HTTP {r.status} {data[:200]!r}")
+            return json.loads(data)
+        finally:
+            c.close()
+
+    def healthy(self):
+        try:
+            c = self.conn(5)
+            c.request("GET", "/health")
+            ok = c.getresponse().status == 200
+            c.close()
+            return ok
+        except OSError:
+            return False
+
+
+class Npu:
+    """The resident q4m_run: one prefill at a time, through DIR/req.json."""
+
+    def __init__(self, cmd, state_dir):
+        self.cmd, self.dir = cmd, state_dir
+        self.ready = threading.Event()
+        self.busy = threading.Lock()
+        self.cv = threading.Condition()
+        self.done = {}
+        self.proc = None
+        self.n = 0
+
+    def start(self):
+        self.proc = subprocess.Popen(self.cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for line in self.proc.stdout:
+            line = line.rstrip()
+            parts = line.split(" ", 2)
+            if line == "ready":
+                log("npu: ready")
+                self.ready.set()
+            elif len(parts) >= 2 and parts[1] in ("dump:", "error:"):
+                with self.cv:
+                    self.done[parts[0]] = line
+                    self.cv.notify_all()
+            elif not self.ready.is_set() or "error" in line.lower():
+                log("npu: " + line)
+        self.ready.clear()
+        with self.cv:
+            self.cv.notify_all()
+        log(f"npu: engine exited with code {self.proc.wait()}; llama.cpp serves every request from now on")
+
+    def prefill(self, ids):
+        """Prefill ids[:-1] on the NPU; returns the snapshot path and the engine's timing line."""
+        self.n += 1
+        key = f"r{self.n}"
+        tmp = os.path.join(self.dir, "req.json.tmp")
+        with open(tmp, "w") as f:
+            json.dump({key: {"ids": ids}}, f)
+        os.rename(tmp, os.path.join(self.dir, "req.json"))
+        with self.cv:
+            self.cv.wait_for(lambda: key in self.done or not self.ready.is_set(), timeout=120 + len(ids) / 100)
+            line = self.done.pop(key, None)
+        if line is None:
+            self.ready.clear()   # a prefill that never ended leaves the engine in an unknown state
+            raise RuntimeError("the NPU prefill did not finish")
+        if " dump:" not in line:
+            raise RuntimeError(line)
+        return os.path.join(self.dir, key + ".snap"), line.split(" dump: ", 1)[1]
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+
+
+class Slots:
+    def __init__(self, n):
+        self.ids = [[] for _ in range(n)]
+        self.busy = [False] * n
+        self.cv = threading.Condition()
+
+    def acquire(self, ids):
+        """Wait for a free slot; take the one whose cached prompt shares the longest prefix with ids."""
+        with self.cv:
+            self.cv.wait_for(lambda: not all(self.busy))
+            free = [i for i, b in enumerate(self.busy) if not b]
+            best = max(free, key=lambda i: (lcp(self.ids[i], ids), -i))
+            others = any(self.busy)
+            self.busy[best] = True
+            return best, lcp(self.ids[best], ids), others
+
+    def release(self, i, ids):
+        with self.cv:
+            self.ids[i] = ids
+            self.busy[i] = False
+            self.cv.notify_all()
+
+
+def make_handler(args, up, npu, slots):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def _body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            return self.rfile.read(n) if n else None
+
+        def _forward(self, body):
+            c = up.conn()
+            try:
+                hdrs = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
+                c.request(self.command, self.path, body=body, headers=hdrs)
+                r = c.getresponse()
+                self.send_response(r.status, r.reason)
+                for k, v in r.getheaders():
+                    if k.lower() not in HOP:
+                        self.send_header(k, v)
+                length = r.getheader("Content-Length")
+                if length is not None:
+                    self.send_header("Content-Length", length)
+                    self.end_headers()
+                    self.wfile.write(r.read())
+                else:
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.end_headers()
+                    while True:
+                        chunk = r.read1(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+                        self.wfile.flush()
+                    self.wfile.write(b"0\r\n\r\n")
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True   # the client left; closing the upstream connection stops the generation
+            finally:
+                c.close()
+
+        def _prompt_ids(self, path, body):
+            if path in CHAT:
+                text = up.json("/apply-template", body)["prompt"]
+            else:
+                p = body.get("prompt")
+                if isinstance(p, list) and p and all(isinstance(t, int) for t in p):
+                    return p
+                if not isinstance(p, str):
+                    return None
+                text = p
+            return up.json("/tokenize", {"content": text, "add_special": True})["tokens"]
+
+        def _routed(self, raw):
+            try:
+                body = json.loads(raw)
+                ids = self._prompt_ids(urllib.parse.urlsplit(self.path).path, body) if isinstance(body, dict) else None
+            except Exception as e:   # noqa: BLE001 - anything odd goes to llama.cpp untouched
+                log(f"pass-through ({e})")
+                ids = None
+            if not ids:
+                return self._forward(raw)
+            slot, reuse, others = slots.acquire(ids)
+            route = "igpu"
+            try:
+                new = len(ids) - reuse
+                if (others and new >= args.npu_min and reuse * 4 <= new and len(ids) <= args.npu_max
+                        and npu.ready.is_set() and npu.busy.acquire(blocking=False)):
+                    t0 = time.monotonic()
+                    snap = state = None
+                    try:
+                        snap, timing = npu.prefill(ids)
+                        t1 = time.monotonic()
+                        state = os.path.join(args.state_dir, os.path.basename(snap)[:-5] + ".bin")
+                        flm_state.serialize(snap, ids, state, n_stream=args.slots)
+                        up.json(f"/slots/{slot}?action=restore", {"filename": os.path.basename(state)})
+                        route = (f"npu ({timing}; convert + restore {time.monotonic() - t1:.2f} s, "
+                                 f"total {time.monotonic() - t0:.1f} s)")
+                    except Exception as e:   # noqa: BLE001 - fall back to the iGPU prefill
+                        route = f"igpu (npu failed: {e})"
+                    finally:
+                        npu.busy.release()
+                        for f in (snap, state):
+                            if f and os.path.exists(f):
+                                os.remove(f)
+                log(f"slot {slot}: {len(ids)} tokens, {reuse} cached, prefill on {route}")
+                body["id_slot"] = slot
+                body["cache_prompt"] = True
+                self._forward(json.dumps(body).encode())
+            finally:
+                slots.release(slot, ids)
+
+        def _handle(self):
+            raw = self._body()
+            if self.command == "POST" and urllib.parse.urlsplit(self.path).path in ROUTED and raw:
+                self._routed(raw)
+            else:
+                self._forward(raw)
+
+        do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = _handle
+
+    return Handler
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--listen", default="127.0.0.1:8090")
+    ap.add_argument("--upstream", default="http://127.0.0.1:8091")
+    ap.add_argument("--slots", type=int, default=2, help="llama-server -np")
+    ap.add_argument("--state-dir", required=True, help="llama-server --slot-save-path, shared with the NPU engine")
+    ap.add_argument("--npu-min", type=int, default=4096, help="fewest new prompt tokens worth an NPU prefill")
+    ap.add_argument("--npu-max", type=int, default=32768, help="longest prompt for the NPU (q4m_run --max-len)")
+    ap.add_argument("flm", nargs=argparse.REMAINDER, help="-- command that starts q4m_run --serve")
+    args = ap.parse_args()
+    cmd = args.flm[1:] if args.flm[:1] == ["--"] else args.flm
+    if not cmd:
+        ap.error("missing the NPU engine command after --")
+    up = Upstream(args.upstream)
+    log(f"waiting for llama-server at {args.upstream}")
+    while not up.healthy():
+        time.sleep(1)
+    npu = Npu(cmd, args.state_dir)
+    npu.start()   # after llama-server: its loading peak and the NPU engine's do not overlap
+    host, port = args.listen.rsplit(":", 1)
+    srv = http.server.ThreadingHTTPServer((host, int(port)), make_handler(args, up, npu, Slots(args.slots)))
+    srv.daemon_threads = True
+    log(f"listening on http://{args.listen} ({args.slots} slots; the NPU engine is loading)")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        npu.stop()
+
+
+if __name__ == "__main__":
+    main()
