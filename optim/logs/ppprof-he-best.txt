@@ -1,0 +1,42 @@
+he-best-ppprof frio: prompt_n 13895 (cache 13) prompt_ms 30024 (462.8 tok/s) | GPU 29595 ms en 16 grafos | RAM [59.8, 45]
+   3656.7 ms  12.4%  x   640  MUL_MAT_ID q4_K m=512 k=2048 n_expert=256
+   3200.9 ms  10.8%  x   567  MUL_MAT bf16 m=260 k=8192
+   2700.3 ms   9.1%  x    80  FLASH_ATTN_EXT
+   2693.7 ms   9.1%  x   240  GDN_CACHE_CPY GATED_DELTA_NET
+   1855.9 ms   6.3%  x   112  MUL_MAT q4_K m=12288 k=2048
+   1683.0 ms   5.7%  x   567  MUL_MAT bf16 m=8192 k=256
+   1656.8 ms   5.6%  x   280  MUL_MAT q4_K m=2048 k=4096
+   1542.4 ms   5.2%  x   624  HC_POST_GATE_RMS_NORM_MUL SCALE
+   1366.1 ms   4.6%  x    98  MUL_MAT q6_K m=12288 k=2048
+   1152.6 ms   3.9%  x   140  MUL_MAT_ID_MUL_MMQ MUL_MAT_ID q6_K m=2048 k=512 n_expert=256
+   1086.0 ms   3.7%  x   140  MUL_MAT_ID_MUL_MMQ MUL_MAT_ID q4_K m=2048 k=512 n_expert=256
+   1026.8 ms   3.5%  x   648  DSV4_HC_PRE
+    855.9 ms   2.9%  x    77  MUL_MAT q4_K m=8192 k=2048
+    595.6 ms   2.0%  x   337  MULTI_ADD ADD
+    511.2 ms   1.7%  x   658  MUL_MAT q4_K m=512 k=2048
+    487.2 ms   1.6%  x   649  SIGMOID_MUL SIGMOID
+    404.1 ms   1.4%  x   232  CONT_SSM_CONV_SILU CONT
+    396.6 ms   1.3%  x   640  GLU
+    361.4 ms   1.2%  x   323  CONCAT
+    178.6 ms   0.6%  x   280  MUL_MAT f32 m=256 k=2048
+    156.1 ms   0.5%  x    80  LIGHTNING_INDEXER
+    153.3 ms   0.5%  x   300  RMS_NORM_SCALE RMS_NORM(128,16,2048,1)
+    152.5 ms   0.5%  x   185  CONT
+    137.2 ms   0.5%  x     8  MUL_MAT q8_0 m=2048 k=4096
+    129.9 ms   0.4%  x   150  RMS_NORM_MUL RMS_NORM(128,32,2048,1)
+    123.0 ms   0.4%  x   210  MUL_MAT bf16 m=64 k=2048
+    120.1 ms   0.4%  x    70  MUL_MAT bf16 m=512 k=2048
+    116.1 ms   0.4%  x   140  MUL_MAT q6_K m=2048 k=512
+    113.8 ms   0.4%  x   140  MUL_MAT q4_K m=2048 k=512
+     70.9 ms   0.2%  x   248  ROPE
+     66.2 ms   0.2%  x    77  MUL_MAT bf16 m=128 k=2048
+     58.4 ms   0.2%  x   280  MUL_MAT f32 m=1 k=2048
+     53.1 ms   0.2%  x    50  RMS_NORM_MUL RMS_NORM(256,16,2048,1)
+     52.8 ms   0.2%  x    30  RMS_NORM_MUL RMS_NORM(2048,4,2048,1)
+     44.1 ms   0.1%  x    16  SSM_CONV_SILU SSM_CONV
+     35.9 ms   0.1%  x    24  REPEAT
+     34.3 ms   0.1%  x    10  TOP_K K=512 (2624,2048,1,1)
+     33.6 ms   0.1%  x    10  TOP_K K=512 (2112,2048,1,1)
+     33.3 ms   0.1%  x    10  TOP_K K=512 (3520,2044,1,1)
+     33.1 ms   0.1%  x   649  SCALE_SILU SCALE
+
