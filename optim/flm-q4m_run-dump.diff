@@ -1,0 +1,95 @@
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp
+index 84182c6d..5a51e002 100644
+--- a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp
+@@ -32,6 +32,7 @@
+ #include <string>
+ #include <string_view>
+ #include <vector>
++#include <thread>
+ 
+ #include "../qwen4_moe_host.hpp"
+ #include "../qwen4_moe_decode.hpp"
+@@ -314,14 +315,58 @@ void run_spec(model& m, q4m_dflash2::drafter& dr, const std::string& key, const
+ 
+ }  // namespace
+ 
++
++/// \brief --dump: prefill ids[0 .. n-2] (the last token is left for the decode engine), save the snapshot to <dir>/<key>.snap
++///        format: magic "Q4MSNAP1", int32 length, kv_from, next_pos, NL, N_ATTN, KVD, then u64-count-prefixed arrays:
++///        tokens(i32), pos(i32), kc[N_ATTN](u16 bf16), vc[N_ATTN](u16), idx_raw[N_ATTN](f32), idx_pool[N_ATTN](f32),
++///        conv[NL](f32), ssm[NL](f32), ple_hist(f32)
++void dump_state(model& m, const std::string& key, const std::vector<int>& ids, int chunk, const std::string& dir) {
++    using clk = std::chrono::steady_clock;
++    m.reset();
++    const int n = (int)ids.size() - 1;
++    const auto t0 = clk::now();
++    for (int i = 0; i < n; i += chunk) {
++        const int T = std::min(chunk, n - i);
++        std::vector<float> h((size_t)T * D);
++        m.forward(ids.data() + i, T, h.data());
++    }
++    const double pre_s = std::chrono::duration<double>(clk::now() - t0).count();
++    snapshot s;
++    const auto t1 = clk::now();
++    m.save(s, 0);
++    const double save_ms = std::chrono::duration<double, std::milli>(clk::now() - t1).count();
++    FILE* f = std::fopen((dir + "/" + key + ".snap").c_str(), "wb");
++    if (!f) throw std::runtime_error("cannot write " + dir + "/" + key + ".snap");
++    std::fwrite("Q4MSNAP1", 1, 8, f);
++    const int32_t hdr[6] = {s.length, s.kv_from, s.next_pos, NL, N_ATTN, KVD};
++    std::fwrite(hdr, sizeof hdr, 1, f);
++    auto put = [&](const auto& v) {
++        const uint64_t c = v.size();
++        std::fwrite(&c, 8, 1, f);
++        if (c) std::fwrite(v.data(), sizeof(v[0]), c, f);
++    };
++    put(s.tokens); put(s.pos);
++    for (int i = 0; i < N_ATTN; ++i) put(s.kc[i]);
++    for (int i = 0; i < N_ATTN; ++i) put(s.vc[i]);
++    for (int i = 0; i < N_ATTN; ++i) put(s.idx_raw[i]);
++    for (int i = 0; i < N_ATTN; ++i) put(s.idx_pool[i]);
++    for (int i = 0; i < NL; ++i) put(s.conv[i]);
++    for (int i = 0; i < NL; ++i) put(s.ssm[i]);
++    put(s.ple_hist);
++    std::fclose(f);
++    std::printf("%s dump: %d tokens prefilled in %.2f s (%.1f tok/s), save %.1f ms\n", key.c_str(), n, pre_s, n / pre_s, save_ms);
++}
++
+ int main(int argc, char** argv) {
+     bool logits = false;
+     int chunk = 512, max_len = 4096, decode = 0, verify8 = 0, spec = 0;
+     std::string npu, prefill, verify, draft_path;
++    std::string dump_dir;
+     std::vector<std::string> args;
+     for (int i = 1; i < argc; ++i) {
+         const std::string a = argv[i];
+         if (a == "--logits") logits = true;
++        else if (a == "--dump" && i + 1 < argc) dump_dir = argv[++i];
+         else if (a == "--npu" && i + 1 < argc) npu = argv[++i];
+         else if (a == "--prefill" && i + 1 < argc) prefill = argv[++i];
+         else if (a == "--verify" && i + 1 < argc) verify = argv[++i];
+@@ -388,6 +433,11 @@ int main(int argc, char** argv) {
+         }
+         const bool prof = std::getenv("Q4M_NPU_PROF") != nullptr;
+ 
++        if (std::getenv("Q4M_WAIT")) {   // modo residente: el modelo ya está cargado; espera al fichero de ids
++            std::printf("ready\n"); std::fflush(stdout);
++            while (!std::ifstream(args[1]).good()) std::this_thread::sleep_for(std::chrono::milliseconds(20));
++            std::this_thread::sleep_for(std::chrono::milliseconds(50));
++        }
+         std::ifstream pf(args[1]);
+         if (!pf) throw std::runtime_error("cannot open " + args[1]);
+         const auto prompts = nlohmann::json::parse(pf);
+@@ -401,6 +451,11 @@ int main(int argc, char** argv) {
+         const auto t1 = std::chrono::steady_clock::now();
+         for (const auto& key : keys) {
+             const std::vector<int> ids = prompts[key]["ids"].get<std::vector<int>>();
++            if (!dump_dir.empty()) {
++                dump_state(m, key, ids, chunk, dump_dir);
++                if (np && prof) np->print_profile(1);
++                continue;
++            }
+             if (spec > 0) {
+                 run_spec(m, *dr, key, ids, spec, chunk, 248077);
+                 if (nv && prof) nv->print_profile(1);

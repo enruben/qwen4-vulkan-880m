@@ -1,0 +1,114 @@
+01:07:09 RAM a 57.5 °C tras 45 s de espera
+01:07:27 healthy after 18.1 s
+01:08:22 dec_short 29.71 [30.35, 31.52, 27.83, 31.48, 29.08, 28.56] accept 0.479
+01:09:23 pp_16384 460.7 tok/s over 13892 | dec 47.43 | needles 3/3
+01:09:24 reuse_16384 {'processed': 19, 'ms': 345, 'cached': 13948}
+{
+ "name": "q4-flmlike-c32-z5",
+ "time": "2026-12-15T01:06:23",
+ "args": [
+  "-ot",
+  "per_layer_token_embd=CPU",
+  "--spec-type",
+  "draft-mtp",
+  "--spec-draft-n-max",
+  "5",
+  "--shard",
+  "~/Documentos/qwen4/optim/d2t/d2t-64k-q4_K.gguf,~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf",
+  "--spec-draft-p-min",
+  "0.35",
+  "--lazy-mode",
+  "on",
+  "-b",
+  "2048",
+  "-ub",
+  "2048",
+  "-t",
+  "4",
+  "-tb",
+  "8"
+ ],
+ "env": {
+  "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+  "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
+  "LLAMA_MTP_HNORM_GLOBAL": "1",
+  "GGML_VK_MMV_ID_DEDUP_N3_MIN_K": "1024",
+  "GGML_VK_FA_SPARSE_PREFILL": "8192",
+  "GGML_VK_FA_SPARSE_TILE": "4",
+  "LLAMA_QSA_INDEXER_ROWS": "1",
+  "GGML_VK_FA_SPARSE_VERIFY": "1",
+  "LLAMA_QSA_REP_ROTATE": "1",
+  "GGML_VK_LI_CL": "2",
+  "LLAMA_MTP_KV_ONLY": "1",
+  "LLAMA_PLE_CONV_SSM": "1",
+  "GGML_VK_CONV_CAT": "1",
+  "GGML_VK_FA_SPARSE_LIST": "1",
+  "LLAMA_SPEC_P_MIN_POS": "0,0.35,0.35,0.7,0.85",
+  "GGML_VK_MMV_ID_LIST_MAX_N": "8",
+  "LLAMA_SPEC_P_CONT_POS": "0,0,0.6,0.7",
+  "LLAMA_SPEC_DEEP_FROM": "3",
+  "LLAMA_SPEC_DEEP_ACC": "2",
+  "MODEL": "~/.lmstudio/models/qwen4-test/Qwen4-35B-A3B-flmlike-Q4Kexp-Q8.gguf",
+  "CTX": "32768"
+ },
+ "env_start": {
+  "profile": "performance",
+  "epp": "performance",
+  "ac": true,
+  "llama_servers": 0,
+  "lid": "open"
+ },
+ "ram_c_start": 57.5,
+ "cool_wait_s": 45,
+ "startup_s": 18.1,
+ "ttft_short_ms": 463.8,
+ "dec_short": 29.71,
+ "dec_short_all": [
+  30.35,
+  31.52,
+  27.83,
+  31.48,
+  29.08,
+  28.56
+ ],
+ "draft_accept": 0.479,
+ "draft_n": 1802,
+ "tele_dec": {
+  "sclk": 2293.5,
+  "fclk": 1347.1,
+  "ppt_w": 38.1,
+  "busy": 70.1,
+  "n": 215,
+  "profiles": [
+   "performance"
+  ]
+ },
+ "ram_pp_16384": [
+  59.5,
+  30
+ ],
+ "tele_pp_16384": {
+  "sclk": 2137.5,
+  "fclk": 1198.4,
+  "ppt_w": 36.7,
+  "busy": 67.3,
+  "n": 125,
+  "profiles": [
+   "performance"
+  ]
+ },
+ "pp_16384": 460.7,
+ "pp_16384_tokens": 13892,
+ "dec_16384": 47.43,
+ "accept_16384": 0.895,
+ "needles_16384": "3/3",
+ "reuse_16384": {
+  "processed": 19,
+  "ms": 345,
+  "cached": 13948
+ },
+ "ok": true,
+ "mem_gib": 24.66,
+ "ram_c_end": 63.5,
+ "flags": []
+}

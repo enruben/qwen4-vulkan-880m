@@ -1,0 +1,96 @@
+[FLM]  Loading model: /models/models/Qwen4-35B-A3B-NPU2
+[FLM]  Draft package: /models/models/Qwen4-35B-A3B-DFlash2-NPU2
+qwen4_moe npu: 10 layers packed, 5.2 GB, 1.1 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 2.1 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 3.0 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 4.0 s
+qwen4_moe npu: persistent decode (io 7f8475e00000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 4.1 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe verify: io 7f8450a00000, 32 header units, y 448 units per channel, setup 0.0 s
+[FLM]  DFlash2 drafter loaded from /models/models/Qwen4-35B-A3B-DFlash2-NPU2
+[FLM]  Chat format: qwen_xml with reasoning
+[FLM]  Starting benchmark with 6 stages...
+[FLM]  Starting benchmark for 32k and iteration 1...
+
+[FLM]  DFlash acceptance length: 2.00, hit rate: 33.3%.
+[FLM]  	TTFT: 61.4938s, Prefill Speed: 503.791 tokens/s, Decoding Speed: 13.0325 tokens/s
+[FLM]  Starting benchmark for 16k and iteration 1...
+
+[FLM]  DFlash acceptance length: 1.82, hit rate: 26.0%.
+[FLM]  	TTFT: 29.9273s, Prefill Speed: 517.973 tokens/s, Decoding Speed: 18.2606 tokens/s
+[FLM]  Starting benchmark for 8k and iteration 1...
+
+[FLM]  DFlash acceptance length: 1.00, hit rate: 16.0%.
+[FLM]  	TTFT: 14.3857s, Prefill Speed: 539.591 tokens/s, Decoding Speed: 13.189 tokens/s
+[FLM]  Starting benchmark for 4k and iteration 1...
+
+[FLM]  DFlash acceptance length: 1.73, hit rate: 24.7%.
+[FLM]  	TTFT: 6.83976s, Prefill Speed: 569.161 tokens/s, Decoding Speed: 18.0353 tokens/s
+[FLM]  Starting benchmark for 2k and iteration 1...
+
+[FLM]  DFlash acceptance length: 1.73, hit rate: 25.3%.
+[FLM]  	TTFT: 3.15826s, Prefill Speed: 620.119 tokens/s, Decoding Speed: 17.3114 tokens/s
+[FLM]  Starting benchmark for 1k and iteration 1...
+
+[FLM]  DFlash acceptance length: 2.88, hit rate: 46.0%.
+[FLM]  	TTFT: 1.7763s, Prefill Speed: 557.915 tokens/s, Decoding Speed: 26.097 tokens/s
+[FLM]  Starting benchmark for 32k and iteration 2...
+
+[FLM]  DFlash acceptance length: 1.73, hit rate: 28.4%.
+[FLM]  	TTFT: 61.3638s, Prefill Speed: 504.948 tokens/s, Decoding Speed: 17.4692 tokens/s
+[FLM]  Starting benchmark for 16k and iteration 2...
+
+[FLM]  DFlash acceptance length: 1.58, hit rate: 24.4%.
+[FLM]  	TTFT: 29.6843s, Prefill Speed: 522.207 tokens/s, Decoding Speed: 16.0595 tokens/s
+[FLM]  Starting benchmark for 8k and iteration 2...
+
+[FLM]  DFlash acceptance length: 2.44, hit rate: 37.3%.
+[FLM]  	TTFT: 14.3554s, Prefill Speed: 540.71 tokens/s, Decoding Speed: 22.4872 tokens/s
+[FLM]  Starting benchmark for 4k and iteration 2...
+
+[FLM]  DFlash acceptance length: 2.44, hit rate: 37.3%.
+[FLM]  	TTFT: 6.88782s, Prefill Speed: 565.209 tokens/s, Decoding Speed: 22.8708 tokens/s
+[FLM]  Starting benchmark for 2k and iteration 2...
+
+[FLM]  DFlash acceptance length: 1.38, hit rate: 19.8%.
+[FLM]  	TTFT: 3.14902s, Prefill Speed: 621.881 tokens/s, Decoding Speed: 15.181 tokens/s
+[FLM]  Starting benchmark for 1k and iteration 2...
+
+[FLM]  DFlash acceptance length: 1.82, hit rate: 28.2%.
+[FLM]  	TTFT: 1.7691s, Prefill Speed: 560.218 tokens/s, Decoding Speed: 19.1384 tokens/s
+[FLM]  Starting benchmark for 32k and iteration 3...
+
+[FLM]  DFlash acceptance length: 1.58, hit rate: 25.7%.
+[FLM]  	TTFT: 61.3452s, Prefill Speed: 504.996 tokens/s, Decoding Speed: 16.742 tokens/s
+[FLM]  Starting benchmark for 16k and iteration 3...
+
+[FLM]  DFlash acceptance length: 1.82, hit rate: 26.3%.
+[FLM]  	TTFT: 29.7696s, Prefill Speed: 520.718 tokens/s, Decoding Speed: 18.4012 tokens/s
+[FLM]  Starting benchmark for 8k and iteration 3...
+
+[FLM]  DFlash acceptance length: 1.82, hit rate: 27.4%.
+[FLM]  	TTFT: 14.4106s, Prefill Speed: 538.676 tokens/s, Decoding Speed: 18.6221 tokens/s
+[FLM]  Starting benchmark for 4k and iteration 3...
+
+[FLM]  DFlash acceptance length: 1.21, hit rate: 19.5%.
+[FLM]  	TTFT: 6.89019s, Prefill Speed: 565.03 tokens/s, Decoding Speed: 14.6359 tokens/s
+[FLM]  Starting benchmark for 2k and iteration 3...
+
+[FLM]  DFlash acceptance length: 2.10, hit rate: 30.4%.
+[FLM]  	TTFT: 3.11416s, Prefill Speed: 629.112 tokens/s, Decoding Speed: 19.3496 tokens/s
+[FLM]  Starting benchmark for 1k and iteration 3...
+
+[FLM]  DFlash acceptance length: 1.21, hit rate: 18.9%.
+[FLM]  	TTFT: 1.76145s, Prefill Speed: 562.655 tokens/s, Decoding Speed: 14.8088 tokens/s
+[FLM]  === Benchmark Results ===
+
+ Context Length |              TTFT (s) |      Prefill Speed (tok/s) |     Decoding Speed (tok/s)
+----------------------------------------------------------------------------------------------------
+             1k |       1.769 ±   0.006 |         560.26 ±      1.94 |       20.01 ±      4.65
+             2k |       3.140 ±   0.019 |         623.70 ±      3.89 |       17.28 ±      1.70
+             4k |       6.873 ±   0.023 |         566.47 ±      1.91 |       18.51 ±      3.38
+             8k |      14.384 ±   0.023 |         539.66 ±      0.83 |       18.10 ±      3.81
+            16k |      29.794 ±   0.101 |         520.30 ±      1.75 |       17.57 ±      1.07
+            32k |      61.401 ±   0.066 |         504.58 ±      0.56 |       15.75 ±      1.94
+----------------------------------------------------------------------------------------------------
+

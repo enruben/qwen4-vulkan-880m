@@ -1605,3 +1605,146 @@ Brave cerrado antes de medir.
 
 - El decode greedy varía entre 38,6 y 45,2 tok/s por la aceptación (143–159 borradores), sin relación con la temperatura.
 - Margen pequeño: unos 3 °C bajo el umbral. Cargas más largas (48K) o el verano pueden cruzarlo. `sudo ./fan.sh max` añade margen.
+
+### 14-dic 23:15–23:35 — FastFlowLM v1.0.16 en la NPU frente a llama.cpp (queue-flm-base.sh, logs/queue-flm-base.out)
+Cambios de máquina antes de medir: `amd_iommu=off` quitado de la línea de arranque (copia en `/etc/default/grub.orig-iommu`);
+el driver `amdxdna` lo exigía para crear `/dev/accel/accel0`. Kernel 7.3.3 → 7.3.8. FLM corre en un contenedor Ubuntu 26.04
+(imagen `flm:1.0.16`, XRT del PPA lemonade-team), modelos en `~/flm-models`. NPU aie2p de 8 columnas, firmware 1.1.2.64.
+`q4-flmlike`: UD-Q4_K_XL recuantizado a expertos Q4_K + resto Q8_0 + LM head Q8_0, como `qwen4:35b-a3b` de FLM
+(31,5 GB, 4,68 BPW; recuantizado dos veces, solo para medir velocidad).
+
+| | dec corto | pp 16K | dec 16K | pp 32K/48K | dec 32K/48K |
+|---|---:|---:|---:|---:|---:|
+| llama.cpp `q4-best-hq4` (IOMMU on) | 27,1 | 488,5 | 39,9 | 468,6 (48K) | 36,1 (48K) |
+| llama.cpp `q4-flmlike` | 30,1 | 500,3 | 54,5 | 476,3 (48K) | 50,0 (48K) |
+| FLM `qwen4:35b-a3b` (NPU, `flm bench`) | 14,7 (1k) | 521,5 | 14,2 | 502,7 (32K) | 14,1 (32K) |
+| FLM `qwen4-dflash2:35b-a3b` | 20,0 ± 4,7 (1k) | 520,3 | 17,6 ± 1,1 | 504,6 (32K) | 15,8 ± 1,9 (32K) |
+
+- FLM: el decode es la mitad que el de llama.cpp. El prefill es parecido (+4–7 %). TTFT a 32K: 61,6 s.
+- DFlash2 de FLM con los prompts de `flm bench`: aceptación 1,2–2,4, +7–36 %. Lejos del 2,7× que anuncian en Strix Halo (math con thinking).
+- `q4-flmlike` a 16K/48K: +37 %/+39 % en una sola muestra; la respuesta cambia con los pesos y la aceptación también.
+  El 12-dic el decode greedy del best varió 38,6–45,2 solo por aceptación. Falta repetir y medir KLD antes de concluir.
+- best dec corto 27,1 frente a 29,9 publicado: dispersión 26,2–27,6; kernel nuevo e IOMMU a la vez, sin separar.
+
+### 14-dic 23:43–00:01 — q4-flmlike ABBA ×6 reps + KLD (queue-flmlike-abba.sh, logs/queue-flmlike-abba.out)
+
+| | best A1 | flmlike B1 | flmlike B2 | best A2 |
+|---|---:|---:|---:|---:|
+| dec corto (mediana de 6) | 28,1 | 29,96 | 29,99 | 28,03 |
+| pp 16K | 495,5 | 502,2 | 503,4 | 496,2 |
+| dec 16K (1 muestra) | 52,3 | 50,7 | 49,8 | 51,3 |
+| pp 48K | 470,3 | 476,8 | 476,7 | 472,1 |
+| dec 48K (1 muestra) | 42,2 | 42,4 | 49,7 | 41,9 |
+
+KLD frente a base-f32 (UD-Q4_K_XL, 20 × 2048, wiki): 0,0400 (suelo del motor f16, kld-old: 0,0185); misma top-1 92,2 %
+(suelo 94,6 %); PPL +0,5 %; KLD p99 0,46.
+- **RECHAZADO**. Gana +6,8 % en dec corto y +1,3 % en prefill, nada estable en decode largo (prioridad agéntica)
+  y dobla la KLD. El +37 % de la corrida anterior (best 39,9 a 16K) era aceptación: hoy el best da 51–52.
+- Abierto: dec corto del best 28,1 frente a 29,9 publicado (−6 %), tras IOMMU on + kernel 7.3.8. Sin separar.
+
+### 15-dic 00:24–01:03 — fase 0 NPU+iGPU: FLM qwen4 residente junto a llama.cpp (queue-npu-p0{,b,c}.sh)
+Objetivo: ¿caben los dos motores y cuánto se estorban? FLM `qwen4:35b-a3b` en la NPU (contenedor) + llama.cpp en la iGPU.
+Carga de FLM: `flm_load.py`, prompts únicos de ~15K tokens (wiki), max_tokens 1, sin parar.
+
+- p0 (best UD-Q4_K_XL, CTX 64K; FLM -c 64K): **no cabe**. FLM ocupa ~23,5 GB; mem-guard para llama-server al cargar.
+- p0b (q4-flmlike, -3 GB): A cabe por poco (mínimo 2,2 GiB libres). B no arranca: la espera térmica no baja de 73 °C de RAM
+  en 20 min con FLM haciendo prefill, y al arrancar llama con FLM activo MemAvailable cae a 1,3 GiB (mem-guard).
+- p0c (q4-flmlike CTX 32K, FLM `--prefix-slots 0`, la carga de FLM empieza cuando llama responde): cabe, mínimo 4,9 GiB libres.
+
+| p0c | llama solo (ABBA) | + FLM residente parado | + FLM en prefill sin parar |
+|---|---:|---:|---:|
+| llama dec corto | 30,0 | 30,0 | 18,9 (−37 %) |
+| llama pp 16K | 503 | 492 | 358 (−29 %) |
+| llama dec 16K (1 muestra) | 50–54 | 53,9 | 36,2 |
+| FLM prefill ~15K | 505 (solo) | — | 336–361 (−30 %) |
+
+- Prefill conjunto ≈ 710 tok/s (+40 % frente a un motor), a costa de −37 % en el decode que coincide.
+- FLM hace en la CPU (AVX-512, todos los núcleos) la atención y la regla delta del prefill; se prueba repartir núcleos (p0d).
+- Con FLM en prefill continuo la RAM se queda en ~73 °C (umbral de estrangulamiento ~80 °C, 12-dic).
+
+### 15-dic 01:04–01:40 — fase 0d (reparto de núcleos) y fase 1: traspaso del estado FLM (NPU) → llama.cpp (iGPU)
+**0d** (`queue-npu-p0d.sh`): FLM con `taskset` en los Zen5c (4-9,14-19), llama en los Zen5 (0-3,10-13, `-t 4 -tb 8`).
+FLM solo baja a 372–379 tok/s (−25 %): su prefill depende de la CPU (atención y regla delta en AVX-512).
+Con los dos activos: llama dec corto 22,2 (−26 %, antes −37 %), pp 16K 392; FLM ~272. Queda el choque de ancho de banda.
+`ggml-xdna` (PR #34330): RECHAZADO sin probar, con las cifras de su autor en qwen4exp (pp512 182 frente a 244 de Vulkan,
+top-1 igual 90 %).
+
+**Fase 1, traspaso** (prompt de código de 4325 tokens, `handoff/`):
+- `q4m_run` de flm-dev-kit (v1.0.16, compilado en `flm-dev:1.0.16`) + opción `--dump`: prefill de n−1 tokens en la NPU
+  y volcado del snapshot (`model::save`). 4324 tokens en 8,54 s (506 tok/s); guardar 24 ms; 178 MB.
+- `llstate.py`: parser del fichero de slot (cabecera server_tokens, attn con ext, recurrente con rs_replay, indexador,
+  apéndice SCKP/SDFT opcional). `flm2llama.py`: conversión. Mapeo medido (correlación con el estado nativo):
+  K/V iguales (bf16→f16); conv [9][8192] con las 3 últimas posiciones en las columnas 0..2 si rs_pend = 0; cabezas v
+  entrelazadas (llama h ← FLM [0,2,..,30,1,3,..,31]); ssm con esa permutación y traspuesto; PLE [15][8192], columnas 0..8;
+  idx.k = [raw | pool del grupo]. Serializador sin plantilla: idéntico byte a byte al de la plantilla.
+- Restaurar (`/slots/0?action=restore`) tarda 0,02–0,06 s y el servidor solo procesa 1 token.
+
+| continuación greedy (128 tok) | primer token (logprob) | 2.º candidato | greedy igual a la ref. |
+|---|---|---|---|
+| nativo flmlike (referencia) | 6374 (−1,11) | 1465 | — |
+| nativo restaurado sin apéndice (control) | idéntico | idéntico | 82/128 |
+| nativo + K/V de FLM | 6374 (−0,64) | 41570 | 39/128 |
+| **todo de FLM** | 6374 (−0,88) | 88073 | 15/128, texto coherente |
+| nativo con pesos UD (otra cuantización) | 6374 (−1,36) | 41570 / 88073 | diverge en el 2.º token |
+
+- La diferencia del estado de FLM es del orden de un cambio de cuantización (UD frente a flmlike), no de un error de
+  layout. Aceptación del borrador 0,41 frente a 0,45 (el apéndice con el estado del borrador no viaja).
+
+### 15-dic 01:20–01:34 — fase 2: dos agentes a la vez, prefill de B en la NPU con traspaso (conc.py, queue-conc*.sh)
+Servidor `q4-flmlike-c32-z5` + `-np 2` (llama en los Zen5, -t 4). A: decode greedy largo (slot 0). A los 5 s llega B:
+prompt de código de 8507 tokens (slot 1), 64 tokens de respuesta. Modo `npu`: `q4m_run` residente (`Q4M_WAIT=1`, Zen5c)
+hace el prefill de B y vuelca el estado; `flm2llama.serialize(n_stream=2)` + `/slots/1?action=restore`; B sigue en llama.
+Primer intento: HTTP 400 `n_stream mismatch` (con -np 2 la caché tiene 2 streams); arreglado en el serializador.
+
+| | llama (×3) | npu + traspaso (×2) |
+|---|---:|---:|
+| A antes de B | 39,6–40,4 | 40,0 |
+| **A durante el prefill de B** | **0,88–1,0 tok/s** (16–18 tok en 17 s) | **26,1–26,2 tok/s** (851–863 tok) |
+| TTFT de B | 17,2–17,5 s | 32,8–33,2 s (NPU 283–287 tok/s + serializar 0,6 s + restaurar 0,07 s) |
+| decode de B | 15,0–16,0 | 14,9–16,3 |
+| A durante el decode de B | 20,3–22,3 | 21,1–22,7 |
+
+- En llama.cpp, el prefill de B (chunks de 2048) para el decode de A casi del todo. Con la NPU, A sigue a 26 tok/s.
+- B tarda el doble en empezar: la NPU con 12 hilos Zen5c y compitiendo por la RAM va a 285 tok/s (506 sola).
+- A los 33 s: npu ≈ 860 tokens de A y B listo; llama ≈ 17 + ~16 s × 21 ≈ 350 de A y ~240 de B.
+
+**2b** (`queue-conc3.sh`, FLM en los 20 hilos): prefill de B 351–367 tok/s, TTFT de B 25,8–27,0 s; A durante el prefill
+21,4–22,9 tok/s (547–601 tokens). Es un dial: Zen5c (A 26 / B 33 s), todo (A 22 / B 26 s), solo llama (A 0,9 / B 17 s).
+
+### 15-dic 01:38–01:43 — calidad del traspaso en 3 prompts (queue-hq.sh, handoff/q{2k,8k,16k})
+Primer token tras el prompt (top-3 con logprob). Referencia: prefill nativo q4-flmlike. Calibración: nativo con pesos UD.
+
+| prompt | nativo flmlike | **FLM → llama** | nativo UD | greedy FLM = ref |
+|---|---|---|---|---|
+| 2K (1823 tok) | 57626 (−0,61), 2, 550 | **57626** (−0,26), 550, 60856 | 57626 (−0,80), 550, 8482 | 19/128 |
+| 8K (8507) | 1465 (−0,97), 2665, 32 | **1465** (−1,30), 2665, 1237 | 2665 (−0,85), 1465, 32 | 7/128 |
+| 16K (16814) | 53 (−1,03), 13386, 47 | **53** (−1,13), 47, 550 | 13386 (−1,43), 2665, 53 | 5/128 |
+
+- El top-1 del traspaso coincide con el nativo en los 3; el de UD (otra cuantización) no coincide en 8K ni en 16K.
+  Textos coherentes en los 3 (en 16K los dos empiezan con la misma llamada a herramienta).
+- Prefill de FLM solo (20 hilos): 593 / 522 / 492 tok/s frente a llama 492 / 488 / 484 (n−1, en pared).
+
+### STATUS 15-dic 01:45 — NPU + iGPU
+- Hecho: FLM en contenedor; coexistencia (cabe con q4-flmlike CTX 32K y FLM sin caché de prefijos, 4,9 GiB libres);
+  traspaso de estado FLM → llama.cpp sin plantilla (`flm2llama.serialize`), validado hasta 16K; demo de 2 agentes.
+- Resultado: una petición sola no gana (la NPU hace el prefill a la misma velocidad que la iGPU). Con dos agentes,
+  el decode de A pasa de 0,9 a 22–26 tok/s mientras B hace el prefill, a cambio de 1,5–1,9× de TTFT para B.
+- Límites: memoria (dos copias de los pesos: obliga a expertos Q4_K en llama, KLD 0,040 frente a 0,0185 de suelo),
+  ancho de banda compartido (A −35 % mientras la NPU trabaja), la CPU (FLM hace atención y regla delta en AVX-512).
+- Pendiente / decisiones: (1) política del router (qué prefill va a la NPU y con cuántos núcleos); (2) servidor
+  persistente de prefill NPU (q4m_run en bucle) + proxy delante de llama-server; (3) estado del borrador MTP tras el
+  traspaso (aceptación 0,41 frente a 0,45); (4) compartir pesos entre motores para no bajar a Q4_K (semanas).
+
+### 15-dic 01:43–01:47 — el best UD-Q4_K_XL sí cabe junto a FLM (queue-conc4.sh, configs/q4-best-c32-z5.json)
+Con CTX 32K, FLM sin caché de prefijos y la carga de FLM después de arrancar llama: mínimo 4,4 GiB libres, sin mem-guard.
+El fallo de p0 venía de CTX 64K + la caché de prefijos de FLM + arrancar llama con FLM activo, no de los pesos UD.
+
+| UD, 2 agentes | npu (FLM 20 hilos) | solo llama |
+|---|---:|---:|
+| A durante el prefill de B | 19,7 tok/s (495 tok) | 0,99 tok/s (18 tok) |
+| TTFT de B | 25,3 s | 17,5 s |
+| decode de B | 12,3 | 15,4 |
+
+- El decode sigue con los pesos UD (sin pérdida). El prefill de B en la NPU usa los pesos de FLM (expertos Q4_K), así que
+  el contexto de B entra con la calidad de esa cuantización (tabla de calidad de arriba).
+- Una sola muestra por modo; el decode de B más bajo en npu (12,3) está sin explicar (¿estado del borrador ausente?).

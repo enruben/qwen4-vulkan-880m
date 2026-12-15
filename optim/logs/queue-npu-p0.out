@@ -1,0 +1,23 @@
+00:24:20 mem: used 10081 MiB, avail 53053 MiB, swap 8525 MiB
+00:24:20 arranco FLM serve qwen4:35b-a3b
+00:24:31 FLM responde; calentamiento
+00:24:31,00:24:33,511,1.57,326.2
+00:24:33 mem: used 33976 MiB, avail 29158 MiB, swap 8550 MiB
+00:24:33 FLM solo: 3 prefills ~16K
+00:24:33,00:25:02,14716,29.45,499.7
+00:25:02,00:25:32,14971,29.31,510.8
+00:25:32,00:26:00,14589,28.73,507.8
+00:26:00 mem: used 36185 MiB, avail 26949 MiB, swap 8346 MiB
+00:26:00 A: best con FLM residente y parado
+00:26:38 mem-guard: MemAvailable 1527504 kB, paro llama-server 325008
+00:26:35 healthy after 34.1 s
+ "error": "<HTTPError 503: 'Service Unavailable'>",
+ "mem_gib": 0.0,
+00:26:39 mem: used 33906 MiB, avail 29228 MiB, swap 13705 MiB
+00:26:39 B: best mientras FLM hace prefills ~16K sin parar
+00:27:12 mem-guard: MemAvailable 1559452 kB, paro llama-server 326419
+ "error": "RuntimeError('server did not become healthy')",
+ "mem_gib": 0.0,
+00:27:13 mem: used 34642 MiB, avail 28492 MiB, swap 13178 MiB
+00:27:13 QUEUE_DONE npu-p0
+00:27:45 limpieza hecha
