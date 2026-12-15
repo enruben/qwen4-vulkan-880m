@@ -1748,3 +1748,17 @@ El fallo de p0 venía de CTX 64K + la caché de prefijos de FLM + arrancar llama
 - El decode sigue con los pesos UD (sin pérdida). El prefill de B en la NPU usa los pesos de FLM (expertos Q4_K), así que
   el contexto de B entra con la calidad de esa cuantización (tabla de calidad de arriba).
 - Una sola muestra por modo; el decode de B más bajo en npu (12,3) está sin explicar (¿estado del borrador ausente?).
+
+### 15-dic 22:00–22:20 — modo híbrido empaquetado (`MODE=hybrid ./serve.sh`, `HYBRID=1 ./install.sh`)
+- `q4m_run --serve DIR` (parche `patches/flm/q4m_run-dump-serve.patch`): bucle residente, `DIR/req.json` →
+  `DIR/<clave>.snap`, una petición tras otra. Dos peticiones seguidas (q2k, q8k): 455 y 427 tok/s, volcados
+  idénticos byte a byte a los del 15-dic (`handoff/q2k.snap`, `q8k.snap`). Sin `--init`, el contenedor no paraba con SIGTERM.
+- `tools/hybrid_proxy.py` delante de llama-server (`-np 2`, `--slot-save-path`): elige el slot con el prefijo común más
+  largo; manda el prefill a la NPU si el otro slot está ocupado, hay ≥ `NPU_MIN` (4096) tokens nuevos y el slot tenía
+  cacheado menos de un cuarto. Si la NPU falla o está ocupada, prefill en la iGPU.
+- Prueba con el motor NPU simulado (sirve los volcados reales, no cabían los dos motores: 33 GB libres con otras
+  aplicaciones): A en chat (35 tokens, igual que el `prompt_n` del servidor: la tokenización de `/apply-template` +
+  `/tokenize` coincide), B con q8k por `/completion`: restaurado en 1,6 s (conversión + restore), **`prompt_n` de B = 1**,
+  texto de B coherente. Sin procesos huérfanos al parar.
+- Con `-np 2` y CTX 32K cada slot tiene 16K (`n_ctx_slot = 16384`): `--npu-max` = CTX/2. Pasaba igual en `conc.py`.
+- Falta: la prueba de extremo a extremo con el motor real y los pesos UD a la vez (necesita ~55 GB libres).
