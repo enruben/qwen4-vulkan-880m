@@ -1564,3 +1564,30 @@ Prefill y agujas iguales (Q5_K 3/3 en todo). Q5_K queda entre Q6_K y Q4_K en tod
 ADOPTADA Q4_K (decisión del usuario, prioridad agéntica): best-config = q4-best-hq4. `tools/make_d2t.py` recibe el tipo
 de la cabeza (q4_K) y reproduce byte a byte el GGUF medido (sha f0fcb386…); install.sh lo construye como
 qwen4-d2t-64k-q4_K.gguf y serve.sh lo carga por defecto.
+
+### 11-dic 01:05–03:10 — darrellbest Qwen4-35B-A3B-Heretic Q4_K_M con la pila optimizada (queue-heretic*.sh)
+Equivalente más cercano a UD-Q4_K_XL en el repo (no hay UD). Diferencias del GGUF: 40 bloques sin MTP (la capa MTP va
+en `mtp-…-Q8_0.gguf`); `hc_*`, `ssm_beta_alpha`, `output_hc_*` en BF16 (unsloth: Q8_0); no expertos en Q4_K/Q6_K
+(unsloth: Q8_0); expertos Q4_K con la mitad de `ffn_down_exps` en Q6_K. `output.weight` idéntico byte a byte (la d2t
+sirve igual, sha f0fcb386). Unión con `~/Documentos/qwen4-heretic/merge_mtp.py` (block_count 41, nextn 1) y shard
+CodeMTP rehecho contra ese layout (`codemtp_shard.py`, hc_* quedan BF16). Entorno: Brave abierto (AVISO en toda la cola).
+- KLD 20×2048 wiki.test, motor parcheado (env best) frente a upstream a274a39: 0,0175, top-1 igual 94,3 %, PPL 6,785
+  frente a 6,782 (ratio 1,0005 ± 0,0016). Mismo orden que el ruido f16 con unsloth (0,0185).
+- Aceptación (acc_pos n5, 12 prompts): control unsloth 2,394 tok/paso (igual que el 09-dic); Heretic + CodeMTP 2,477
+  (+3,4 %); Heretic + su MTP propia 2,170 (hnorm global) / 2,042 (por flujo). Al bench: CodeMTP.
+- Bench ABBA (medias de 2) control unsloth / Heretic, y upstream sobre Heretic (1 ronda):
+| | upstream Heretic | control unsloth | Heretic optimizado | Heretic frente a control |
+|---|---:|---:|---:|---:|
+| prosa dec_short | 23,2 | 29,2 | 30,6 | +4,9 % |
+| prefill 16K | 421 | 523 | 464 | −11,2 % |
+| dec tras 16K | 21,8 | 55,6 | 53,1 (49,4 / 56,8) | ruido |
+| copia 32K / 48K | 20,8 / 20,2 | 52,7 / 51,0 | 54,3 / 53,4 | +3,1 / +4,6 % |
+| agente 32K: pp t1 / código t1 | 362 / 21,0 | 488 / 45,1 | 438 / 47,3 | −10,3 / +5 % |
+| agente 48K: pp t1 / código t1 | 335 / 20,4 | 482 / 42,0 | 433 / 45,0 | −10,1 / +7 % |
+| agente 48K: pp t2 / TTFT t2 | 256 / 13,5 s | 428 / 8,0 s | 391 / 8,8 s | −8,6 / +9,5 % |
+Agujas 3/3 en todo. Heretic optimizado frente a Heretic upstream: código +121–125 %, TTFT 48K −35 %, prefill 16K +10 %.
+- Perfil del prefill 16K (prof_prefill.py, GPU 29,1 s frente a 25,8 s): +2,56 s en las matmul de los `hc_*` BF16
+  (m=260 k=8192: 3,20 s frente a 1,32 s en Q8_0; m=8192 k=256: 1,68 frente a 1,01) y ~+1 s en las densas K-quant
+  frente a Q8_0 (la MMQ int8 de Q8_0 rinde más). Expertos −0,2 s. El decode gana porque lee menos bytes.
+- Palanca posible (cambia el fichero, decide el usuario): `hc_*` BF16 → F16. Exacto salvo 0,0127 % de los valores
+  (subnormales de f16); usaría la ruta f16 en vez de bf16.
