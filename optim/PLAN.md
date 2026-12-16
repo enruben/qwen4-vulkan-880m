@@ -1762,3 +1762,17 @@ El fallo de p0 venía de CTX 64K + la caché de prefijos de FLM + arrancar llama
   texto de B coherente. Sin procesos huérfanos al parar.
 - Con `-np 2` y CTX 32K cada slot tiene 16K (`n_ctx_slot = 16384`): `--npu-max` = CTX/2. Pasaba igual en `conc.py`.
 - Falta: la prueba de extremo a extremo con el motor real y los pesos UD a la vez (necesita ~55 GB libres).
+
+### 16-dic — VÍA A INVESTIGAR (sin código): lookup con umbral de confianza, idea de qwengine
+Fuente: `satellitedown/qwengine`, `src/text/prompt_lookup.{h,cpp}` (motor CUDA/NVFP4; solo la idea es portable).
+- Distinta de #9b (n-gram fijo además del MTP, rechazada el 08-dic). Cada ventana (8, 4, 2 tokens) lleva una
+  estimación de aceptación (aciertos/fallos de los verify anteriores). Una coincidencia más larga que la ventana sube la
+  estimación (texto copiado).
+- Con estimación ≥ 0,96 verifica la propuesta del lookup sola, **sin borrador MTP**: ahorra el coste del borrador en los
+  tramos de copia y alarga el borrador allí.
+- Caché entre peticiones: anillo de 64K tokens con las salidas recientes (ventanas 8 y 4). Solo gana al lookup del
+  contexto si este falla o si da un 5 % más de tokens aceptados esperados. Su cifra de 1.618 tok/s con esta caché sale de
+  repetir el mismo prompt (`-r 3`): no vale como referencia.
+- Riesgo aquí: en la 880M el verify con más tokens cuesta más (n=1 45 ms, n=2 53 ms). Solo compensa con rachas largas.
+- Prueba propuesta: `agent 32K --edit` (copia) y código de la sesión agéntica, ABBA frente a `kvo`/best-config.
+  Criterio: decode de copia sube y el de código/prosa no baja más de un 1 %.
