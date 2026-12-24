@@ -1,0 +1,32 @@
+[
+ {
+  "rep": 0,
+  "b_ttft_s": 23.790959013975225,
+  "b_prompt_n": 8513,
+  "b_decode_tps": 14.502979748657863,
+  "b_srv_decode_tps": 14.502635566263464,
+  "b_acc": 0.538,
+  "b_draft_n": 65,
+  "a_before": 29.195213721115948,
+  "a_during_b_prefill": 2.3717545460959553,
+  "a_during_b_decode": 22.568247211413947,
+  "a_tokens_in_b_prefill": 57,
+  "a_acc": 0.634,
+  "b_text": "He revisado ambos ficheros. A continuación presento tres mejoras concretas de rendimiento, cada una con su diagnóstico, la propuesta y una estimación del impacto.\n\n## 1. Eliminar el `std::map` por `buft` en el bucle de capas de `llama_kv_cache`"
+ },
+ {
+  "rep": 1,
+  "b_ttft_s": 23.6984985480085,
+  "b_prompt_n": 8513,
+  "b_decode_tps": 18.590024298258466,
+  "b_srv_decode_tps": 18.59050343968577,
+  "b_acc": 0.683,
+  "b_draft_n": 60,
+  "a_before": 32.66656183993288,
+  "a_during_b_prefill": 2.257745635789447,
+  "a_during_b_decode": 24.79213042688904,
+  "a_tokens_in_b_prefill": 54,
+  "a_acc": 0.653,
+  "b_text": "He revisado ambos ficheros. Antes de las mejoras, dos observaciones de corrección que encontré de paso:\n\n- En `llama-kv-cache.h`, `ggml_gen_hadamard` hace `assert(tensor->type == GGML_TYPE_F32)` en la primera línea, así que"
+ }
+]

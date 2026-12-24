@@ -1,0 +1,32 @@
+[
+ {
+  "rep": 0,
+  "b_ttft_s": 19.686910606978927,
+  "b_prompt_n": 8513,
+  "b_decode_tps": 11.271795683556967,
+  "b_srv_decode_tps": 11.271950109990971,
+  "b_acc": 0.507,
+  "b_draft_n": 69,
+  "a_before": 36.478255915901194,
+  "a_during_b_prefill": 1.1860756150034288,
+  "a_during_b_decode": 16.64610888337646,
+  "a_tokens_in_b_prefill": 24,
+  "a_acc": 0.647,
+  "b_text": "He analizado en detalle los dos fragmentos de código. El primero (`llama-kv-cache.cpp`) gestiona la asignación de memoria y la pre-computación de matrices de rotación (Hadamard) para la caché de claves/valores (KV Cache). El segundo (`llama-memory"
+ },
+ {
+  "rep": 1,
+  "b_ttft_s": 17.695922287006397,
+  "b_prompt_n": 8513,
+  "b_decode_tps": 13.799902039870302,
+  "b_srv_decode_tps": 13.799577995762435,
+  "b_acc": 0.63,
+  "b_draft_n": 54,
+  "a_before": 35.40159478744466,
+  "a_during_b_prefill": 0.8022342347212407,
+  "a_during_b_decode": 22.127672091225826,
+  "a_tokens_in_b_prefill": 15,
+  "a_acc": 0.622,
+  "b_text": "He revisado ambos ficheros. A continuación presento tres mejoras concretas de rendimiento, cada una con su justificación y una propuesta de implementación.\n\n---\n\n## 1. Eliminar el `std::map` en `init_rotation` y usar un `std::unordered_map`\n\n**Problema"
+ }
+]

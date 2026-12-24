@@ -1817,7 +1817,15 @@ Idea: tras el restore el borrador MTP está vacío; si la iGPU hace el prefill d
 - t512 no sube la aceptación y apenas cambia el TTFT; t2048 frena a A. Código quitado del proxy.
 - La aceptación de B no sirve para comparar modos: 25–32 pasos por muestra y B escribe otro texto en cada modo. El efecto
   aislado del borrador vacío es el del 15-dic (mismo estado, con y sin apéndice): 0,45 frente a 0,41.
-- `UBATCH=512` ahorra 1,45 GiB pero el prefill de B en la iGPU pasa de 17,8–18,8 s a 24,2–24,8 s (+33 % a 8,5K):
-  no vale como valor por defecto del modo híbrido.
+- `UBATCH=512` ahorra 1,45 GiB pero el prefill de B en la iGPU pasa de 17,8–18,8 s a 24,2–24,8 s: no vale como
+  valor por defecto del modo híbrido. Repetido en limpio (queue-ub.sh, 6–7 GiB libres, sin tests de otras sesiones),
+  B en la iGPU con FLM cargado, ABBA × 2 reps:
+
+  | | UB 2048 (4) | UB 512 (4) |
+  |---|---:|---:|
+  | TTFT de B | 17,6–19,7 s (mediana 18,3) | 23,2–24,8 s (mediana 23,8) |
+  | A durante el prefill de B | 0,8–1,2 tok/s | 2,1–2,4 tok/s |
+
+  +30 %, no era la memoria: con dos slots cada lote de B deja pasar un paso de A, y con 512 hay 4× más rondas.
 - Los dos cortes del mem-guard (12:31, 12:33) vinieron de otra sesión: `bin/rails test` de lernmi en Docker con ≥ 10
   workers (5,4 GB, +1,3–1,4 GB en 2 s). Con la máquina así, el modo híbrido no cabe; cerrar ruby-lsp dio ~1–1,5 GiB.
