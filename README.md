@@ -172,9 +172,11 @@ B then decodes on the iGPU. Two agents, B with an 8.5K-token code prompt (2026-1
   The greedy text diverged after 5–19 tokens; switching that quantization for the UD weights changed the first token
   in 2 of the 3. Prompts prefilled on the iGPU are unchanged.
 - The MTP draft state does not travel with the handoff: draft acceptance on that request drops from 0.45 to 0.41.
-- Memory: both engines keep their own copy of the weights. Measured minimum free memory: 4.4 GiB with a 32K context.
-  Close browsers and other large programs first. `serve.sh` loads llama-server first and then the NPU engine; the
-  other order ran out of memory.
+- Memory: both engines keep their own copy of the weights, and about 51 GB of it cannot go to swap (llama.cpp's GPU
+  buffers and FastFlowLM's locked buffers). Start with about 50 GiB available: `serve.sh` warns below that. With
+  49 GiB at start, 2–4 GiB stayed free; a parallel test suite or an editor's language servers next to it was enough
+  for the OOM killer. zram swap also uses RAM. Close browsers and other large programs first. `serve.sh` loads
+  llama-server first and then the NPU engine; the other order ran out of memory.
 - CPU: FastFlowLM runs attention and the delta rule on the CPU. `FLM_CPUS` (default all 20 threads) and `LLAMA_CPUS`
   (default the Zen 5 cores `0-3,10-13`, with `-t 4 -tb 8`) split the cores. `FLM_CPUS=4-9,14-19` gives A 26 tok/s
   instead of 22 and B a slower first token (33 s instead of 26, measured with FastFlowLM-like weights in llama.cpp).

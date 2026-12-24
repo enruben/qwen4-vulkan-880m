@@ -84,6 +84,13 @@ XCL=/opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2
 [ -x "$Q4M_BIN/q4m_run" ] || die "no $Q4M_BIN/q4m_run: run HYBRID=1 ./install.sh first"
 [ -f "$FLM_MODEL/model.q4nx" ] || die "no FastFlowLM weights in $FLM_MODEL (HYBRID=1 ./install.sh, or set FLM_MODEL)"
 [ -e /dev/accel/accel0 ] || die "no NPU at /dev/accel/accel0 (amdxdna driver; the IOMMU must be on)"
+# Memory: the two engines pin about 51 GB (llama.cpp GTT 30 GB, FastFlowLM's locked buffers 21 GB) that cannot go to
+# swap; zram swap also lives in RAM. Measured on 2026-12-24: 49 GiB available at start left 2-4 GiB during a handoff.
+AVAIL=$(awk '/MemAvailable/{print int($2 / 1048576)}' /proc/meminfo)
+if [ "$AVAIL" -lt "${HYBRID_MIN_GIB:-50}" ]; then
+  echo "warning: $AVAIL GiB available, the hybrid mode needs about 50 GiB; close large programs first:" >&2
+  ps -eo rss,comm --sort=-rss | awk 'NR > 1 && NR <= 6 {printf "  %5.1f GiB %s\n", $1 / 1048576, $2}' >&2
+fi
 INNER_PORT="${INNER_PORT:-$((PORT + 1))}"
 STATE_DIR="${STATE_DIR:-$HERE/.hybrid-state}"   # slot files, 0.2-2 GB each while a handoff runs; on disk, not tmpfs
 mkdir -p "$STATE_DIR"
@@ -96,7 +103,10 @@ NAME="qwen4-npu-$PORT"
 taskset -c "$LLAMA_CPUS" "${LLAMA[@]}" --host 127.0.0.1 --port "$INNER_PORT" -np 2 --slot-save-path "$STATE_DIR" \
   -t 4 -tb 8 "$@" &
 LLAMA_PID=$!
-trap 'podman stop -t 5 "$NAME" >/dev/null 2>&1; kill $LLAMA_PID 2>/dev/null; wait $LLAMA_PID 2>/dev/null' EXIT
+PROXY_PID=
+# The proxy runs in the background and the shell waits for it: a TERM sent to serve.sh alone (not to its process group)
+# then runs the trap at once instead of after the proxy exits.
+trap 'podman stop -t 5 "$NAME" >/dev/null 2>&1; kill $PROXY_PID $LLAMA_PID 2>/dev/null; wait $PROXY_PID $LLAMA_PID 2>/dev/null' EXIT
 trap 'exit 130' INT TERM
 "$HERE/.venv/bin/python" -I "$HERE/tools/hybrid_proxy.py" --listen "$HOST:$PORT" \
   --upstream "http://127.0.0.1:$INNER_PORT" --slots 2 --state-dir "$STATE_DIR" \
@@ -104,5 +114,7 @@ trap 'exit 130' INT TERM
   podman run --rm --init --name "$NAME" --network none --device /dev/accel/accel0 --ulimit memlock=-1:-1 \
     --group-add keep-groups --security-opt label=disable \
     -v "$FLM_MODEL:/model:ro" -v "$STATE_DIR:/h" -v "$Q4M_BIN:/b:ro" localhost/flm-dev:1.0.16 \
-    taskset -c "$FLM_CPUS" /b/q4m_run --serve /h --chunk 2048 --max-len "$CTX" \
-      --npu "$XCL/decode.xclbin" --prefill "$XCL/prefill_overlay.xclbin" /model
+    taskset -c "$FLM_CPUS" /b/q4m_run --serve /h --chunk 2048 --max-len "$((CTX / 2))" \
+      --npu "$XCL/decode.xclbin" --prefill "$XCL/prefill_overlay.xclbin" /model &
+PROXY_PID=$!
+wait $PROXY_PID

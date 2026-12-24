@@ -27,8 +27,9 @@ GDN = [il for il in range(40) if il % 4 != 3]   # Gated DeltaNet layers; every 4
 
 
 def load(path):
-    b = open(path, "rb").read()
-    if b[:8] != b"Q4MSNAP1":
+    """Map the dump without reading it into memory; K/V stay raw bf16 (uint16) until serialize() converts them."""
+    b = np.memmap(path, dtype=np.uint8, mode="r")
+    if bytes(b[:8]) != b"Q4MSNAP1":
         raise ValueError(f"{path}: not a Q4MSNAP1 dump")
     length, kv_from, next_pos, NL, NA, KVD = struct.unpack_from("<6i", b, 8)
     o = 8 + 24
@@ -41,14 +42,11 @@ def load(path):
         o += n * np.dtype(dt).itemsize
         return a
 
-    def bf16(a):
-        return (a.astype(np.uint32) << 16).view(np.float32)
-
     s = dict(length=length, kv_from=kv_from, next_pos=next_pos, NL=NL, N_ATTN=NA, KVD=KVD)
     s["tokens"] = arr(np.int32)
     s["pos"] = arr(np.int32).reshape(-1, 3)
-    s["kc"] = [bf16(arr(np.uint16)).reshape(-1, KVD) for _ in range(NA)]
-    s["vc"] = [bf16(arr(np.uint16)).reshape(-1, KVD) for _ in range(NA)]
+    s["kc"] = [arr(np.uint16).reshape(-1, KVD) for _ in range(NA)]
+    s["vc"] = [arr(np.uint16).reshape(-1, KVD) for _ in range(NA)]
     s["idx_raw"] = [arr(np.float32).reshape(-1, 128) for _ in range(NA)]
     s["idx_pool"] = [arr(np.float32).reshape(-1, 128) for _ in range(NA)]
     s["conv"] = [arr(np.float32) for _ in range(NL)]
@@ -59,35 +57,48 @@ def load(path):
     return s
 
 
+def bf16_to_f16(a):
+    return (a.astype(np.uint32) << 16).view(np.float32).astype(np.float16)
+
+
 def serialize(snap_path, ids, out_path, n_stream=1):
     """Write the state of the first `length` tokens of `ids` as a llama.cpp slot file.
     n_stream: KV streams of the server (-np N without --kv-unified: N). The data goes in the first stream and the
-    others stay empty; on restore llama.cpp moves it to the stream of the target slot. Returns the size in bytes."""
+    others stay empty; on restore llama.cpp moves it to the stream of the target slot. Returns the size in bytes.
+    The file is written as it is built, one layer at a time: the peak memory stays near one layer's state."""
     s = load(snap_path)
     P = s["length"]
-    if list(s["tokens"]) != list(ids[:P]):
+    if not np.array_equal(s["tokens"], np.asarray(ids[:P], dtype=np.int32)):
         raise ValueError("the dumped tokens are not the prompt")
-    o = bytearray()
-    u32 = lambda v: o.extend(struct.pack("<I", v))
-    i32 = lambda v: o.extend(struct.pack("<i", v))
-    u64 = lambda v: o.extend(struct.pack("<Q", v))
-    arr = lambda a, dt: o.extend(np.ascontiguousarray(a, dtype=dt).tobytes())
+    with open(out_path, "wb", buffering=1 << 20) as f:
+        _write(f, s, P, ids, n_stream)
+        return f.tell()
+
+
+def _write(f, s, P, ids, n_stream):
+    u32 = lambda v: f.write(struct.pack("<I", v))
+    i32 = lambda v: f.write(struct.pack("<i", v))
+    u64 = lambda v: f.write(struct.pack("<Q", v))
+    arr = lambda a, dt: f.write(np.ascontiguousarray(a, dtype=dt).data)
     u32(0x67677371)
     u32(4)                                                    # LLAMA_STATE_SEQ_MAGIC, VERSION
     toks = [-1, 1, P] + [int(t) for t in ids[:P]] + [0]       # server_tokens::serialize
     u32(len(toks))
-    o.extend(struct.pack(f"<{len(toks)}i", *toks))
+    f.write(struct.pack(f"<{len(toks)}i", *toks))
+    meta = np.zeros((P, 6), np.int32)                         # pos, n_seq_id, ext {x, y, tok}, seq 0
+    meta[:, 0] = meta[:, 2] = meta[:, 3] = np.arange(P)
+    meta[:, 1] = 1
+    meta[:, 4] = np.asarray(ids[:P], dtype=np.int32)
 
     def cells_meta():
-        for p in range(P):
-            i32(p); u32(1); i32(p); i32(p); i32(int(ids[p])); i32(0)   # pos, n_seq_id, ext {x, y, tok}, seq 0
+        f.write(meta.data)
 
     # attention cache
     u32(n_stream); u32(P); cells_meta()
     u32(0); u32(s["N_ATTN"]); u32(0); u32(0)
     for kind in ("kc", "vc"):
         for a in range(s["N_ATTN"]):
-            i32(1); u64(1024); arr(s[kind][a], np.float16)
+            i32(1); u64(1024); arr(bf16_to_f16(s[kind][a]), np.float16)
     for _ in range(n_stream - 1):
         u32(0)
     # recurrent cache
@@ -112,7 +123,7 @@ def serialize(snap_path, ids, out_path, n_stream=1):
         i32(0); u64(ss.nbytes); arr(ss, np.float32)
     for il in GDN:                                            # pending rollback entries: empty
         for nb in (49152, 98304, 1536):
-            u64(nb); o.extend(bytes(nb))
+            u64(nb); f.write(bytes(nb))
     # indexer cache
     u32(n_stream); u32(P); cells_meta()
     u32(0); u32(s["N_ATTN"]); u32(0); u32(0)
@@ -126,5 +137,3 @@ def serialize(snap_path, ids, out_path, n_stream=1):
         i32(1); u64(512); arr(k, np.float16)
     for _ in range(n_stream - 1):
         u32(0)
-    open(out_path, "wb").write(o)
-    return len(o)

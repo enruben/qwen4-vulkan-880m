@@ -1776,3 +1776,48 @@ Fuente: `satellitedown/qwengine`, `src/text/prompt_lookup.{h,cpp}` (motor CUDA/N
 - Riesgo aquí: en la 880M el verify con más tokens cuesta más (n=1 45 ms, n=2 53 ms). Solo compensa con rachas largas.
 - Prueba propuesta: `agent 32K --edit` (copia) y código de la sesión agéntica, ABBA frente a `kvo`/best-config.
   Criterio: decode de copia sube y el de código/prosa no baja más de un 1 %.
+
+### 24-dic 10:34–12:15 — modo híbrido de extremo a extremo (queue-e2e.sh, e2e.py, logs/e2e-*.json)
+`MODE=hybrid ./serve.sh` real: llama UD-Q4_K_XL (CTX 32K, `-np 2`) + `q4m_run --serve` + `hybrid_proxy.py`. A y B por
+el proxy (`/completion`); B = `handoff/prompt8k.txt` (8513 tokens) con una línea distinta por repetición. `hyb`:
+NPU_MIN 4096; `igpu`: NPU_MIN enorme (FLM cargado y parado). Brave y Teams cerrados antes; 37–49 GiB libres al arrancar.
+
+| | hyb (2 reps) | igpu (4 reps) |
+|---|---:|---:|
+| A durante el prefill de B | 19,1–19,8 tok/s (533–634 tok) | 0,8–1,6 tok/s (15–31 tok) |
+| TTFT de B | 28,1–32,1 s | 17,8–18,8 s |
+| decode de B | 14,5–14,7 | 14,0–17,2 |
+| aceptación del borrador de B | 0,48–0,54 | 0,50–0,72 |
+| A durante el decode de B | 17,0–18,5 | 20,0–24,4 |
+
+- Funciona de punta a punta: `prompt_n` de B = 1 tras el restore; texto de B coherente.
+- El decode de B de 12,3 del 15-dic (una muestra) no se repite. Lo que sí baja es la aceptación del borrador: tras un
+  restore sin apéndice SDFT, `load_slot_draft` vacía el contexto del borrador MTP, que no ve el prompt de B.
+- Fallos encontrados y arreglados:
+  - `serve.sh` no paraba con un TERM enviado solo a él: el proxy iba en primer plano y bash retrasa la trampa hasta que
+    termina. Ahora el proxy va en segundo plano con `wait`. La cola se quedó colgada 85 min por esto.
+  - `q4m_run --max-len` era CTX; el proxy nunca le manda más de CTX/2. Ahora CTX/2.
+  - `flm_state.serialize` montaba el fichero entero en memoria: pico 955 MB (8K) / 1709 MB (16K). Ahora mapea el volcado
+    y escribe por capas: 331 / 561 MB (casi todo páginas del fichero), 0,29 / 0,51 s, salida idéntica byte a byte.
+- Memoria: el OOM killer mató `q4m_run` a las 10:42 y el mem-guard paró llama dos veces (< 1,5 GiB). Causa: 51 GB que no
+  pueden ir a swap (GTT de llama 30 GB, shmem bloqueada de FLM 21,3 GB) y zram (prioridad 100, lleno: 16 GB en 5,6 GB de
+  RAM) con las páginas de ruby-lsp, python, node y clamd. Con 49 GiB al arrancar quedan 2–4 GiB, que se erosionan
+  ~1,5 GiB por tanda porque esos procesos recuperan páginas del swap. `serve.sh` avisa ahora si hay menos de 50 GiB.
+
+### 24-dic 12:16–12:34 — palanca: la NPU sin los últimos N tokens de B (`--npu-tail`, queue-tail.sh) — RECHAZADA
+Idea: tras el restore el borrador MTP está vacío; si la iGPU hace el prefill de los últimos N tokens, el servidor copia
+`t_h_nextn` a `ctx_dft` y el borrador ve el contexto reciente. Todo con `UBATCH=512` (para ganar margen de memoria), 3 reps.
+
+| UB 512 | t0 | t512 | t2048 (2 reps) | igpu |
+|---|---:|---:|---:|---:|
+| TTFT de B | 26,0–27,4 s | 24,3–29,3 s | 27,1–32,2 s | 24,2–24,8 s |
+| A durante el prefill de B | 20,2–21,0 | 17,6–20,8 | 14,9–15,6 | 2,0–3,0 |
+| aceptación de B | 0,47–0,57 | 0,41–0,49 | 0,45 | 0,58–0,63 |
+
+- t512 no sube la aceptación y apenas cambia el TTFT; t2048 frena a A. Código quitado del proxy.
+- La aceptación de B no sirve para comparar modos: 25–32 pasos por muestra y B escribe otro texto en cada modo. El efecto
+  aislado del borrador vacío es el del 15-dic (mismo estado, con y sin apéndice): 0,45 frente a 0,41.
+- `UBATCH=512` ahorra 1,45 GiB pero el prefill de B en la iGPU pasa de 17,8–18,8 s a 24,2–24,8 s (+33 % a 8,5K):
+  no vale como valor por defecto del modo híbrido.
+- Los dos cortes del mem-guard (12:31, 12:33) vinieron de otra sesión: `bin/rails test` de lernmi en Docker con ≥ 10
+  workers (5,4 GB, +1,3–1,4 GB en 2 s). Con la máquina así, el modo híbrido no cabe; cerrar ruby-lsp dio ~1–1,5 GiB.

@@ -1,0 +1,47 @@
+[
+ {
+  "rep": 0,
+  "b_ttft_s": 25.57245234097354,
+  "b_prompt_n": 513,
+  "b_decode_tps": 12.479628076750348,
+  "b_srv_decode_tps": 12.479601793734764,
+  "b_acc": 0.458,
+  "b_draft_n": 72,
+  "a_before": 30.252357560421558,
+  "a_during_b_prefill": 18.257283054996396,
+  "a_during_b_decode": 16.247578332007627,
+  "a_tokens_in_b_prefill": 464,
+  "a_acc": 0.606,
+  "b_text": "He analizado en detalle los dos fragmentos de código. El primero (`llama-kv-cache.h/cpp`) gestiona la memoria de caché KV (incluyendo rotaciones Hadamard para cuantización) y el segundo (`llama-memory-hybrid-idx.h/cpp`) gestiona una memoria híbrida"
+ },
+ {
+  "rep": 1,
+  "b_ttft_s": 24.311820557981264,
+  "b_prompt_n": 513,
+  "b_decode_tps": 13.903354391143461,
+  "b_srv_decode_tps": 13.90288065480361,
+  "b_acc": 0.413,
+  "b_draft_n": 75,
+  "a_before": 35.414870168200565,
+  "a_during_b_prefill": 19.500528219373003,
+  "a_during_b_decode": 21.63230663997798,
+  "a_tokens_in_b_prefill": 472,
+  "a_acc": 0.625,
+  "b_text": "He revisado ambos ficheros. A continuación presento tres mejoras concretas de rendimiento, cada una con su justificación y una propuesta de implementación.\n\n---\n\n## 1. Eliminar el `std::map` en `init_rotation` y usar un `std::unordered_map`\n\n**Problema"
+ },
+ {
+  "rep": 2,
+  "b_ttft_s": 26.71318353904644,
+  "b_prompt_n": 513,
+  "b_decode_tps": 14.598753604921281,
+  "b_srv_decode_tps": 14.598763415220809,
+  "b_acc": 0.431,
+  "b_draft_n": 72,
+  "a_before": 41.64114132383358,
+  "a_during_b_prefill": 20.811390470902875,
+  "a_during_b_decode": 17.382997886887154,
+  "a_tokens_in_b_prefill": 551,
+  "a_acc": 0.625,
+  "b_text": "He analizado en detalle los dos fragmentos de código. El primero (`llama-kv-cache.h`) gestiona la asignación de memoria y la pre-computación de matrices de rotación (Walsh-Hadamard) para la caché KV. El segundo (`llama-memory-hybrid-idx.h"
+ }
+]
