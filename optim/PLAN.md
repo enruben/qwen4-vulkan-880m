@@ -1591,3 +1591,17 @@ Agujas 3/3 en todo. Heretic optimizado frente a Heretic upstream: código +121�
   frente a Q8_0 (la MMQ int8 de Q8_0 rinde más). Expertos −0,2 s. El decode gana porque lee menos bytes.
 - Palanca posible (cambia el fichero, decide el usuario): `hc_*` BF16 → F16. Exacto salvo 0,0127 % de los valores
   (subnormales de f16); usaría la ruta f16 en vez de bf16.
+
+### 12-dic 14:30–14:45 — base refrigerada: la RAM no llega a 80 °C (queue-heat-base.sh, logs/queue-heat-base.out)
+heat.py con el best (q4-best-hq4), 16 prefills de 16K seguidos (~10 min de carga), ventilador en automático (PWM 66–73).
+Brave cerrado antes de medir.
+
+| | 07-dic (sin base) | 12-dic (base refrigerada) |
+|---|---:|---:|
+| RAM en reposo | ~60 °C | 42–46 °C |
+| RAM máxima | 80,2 °C en el prefill 6 | **77,2 °C**, meseta desde el prefill 13 |
+| estrangulamiento | sí: decode −42 %, prefill −25 % | **no**: prefill 16K 512–525 tok/s en los 16 ciclos |
+| enfriado 77 → 60 °C | — | ~80 s de reposo |
+
+- El decode greedy varía entre 38,6 y 45,2 tok/s por la aceptación (143–159 borradores), sin relación con la temperatura.
+- Margen pequeño: unos 3 °C bajo el umbral. Cargas más largas (48K) o el verano pueden cruzarlo. `sudo ./fan.sh max` añade margen.
