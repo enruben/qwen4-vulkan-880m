@@ -1,0 +1,20 @@
+{
+ "name": "he-upstream",
+ "port": 8090,
+ "env": {
+  "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp-ref/build/bin",
+  "LLAMA_SERVER": "~/Documentos/qwen4/llama.cpp-ref/build/bin/llama-server",
+  "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
+  "MODEL": "~/Documentos/qwen4-heretic/models/Qwen4-35B-A3B-Heretic-Q4_K_M.gguf"
+ },
+ "args": [
+  "-ot",
+  "per_layer_token_embd=CPU",
+  "-b",
+  "2048",
+  "-ub",
+  "2048"
+ ],
+ "commit": "upstream a274a39 sin parches (llama.cpp-ref)",
+ "change": "upstream a274a39 sin parches sobre Heretic Q4_K_M (comando de unsloth, sin MTP)"
+}

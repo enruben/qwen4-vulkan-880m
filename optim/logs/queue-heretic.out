@@ -1,0 +1,76 @@
+01:19:39 AVISO: entorno no válido al empezar
+01:19:39 build llama-perplexity upstream
+01:19:39 kld base: upstream a274a39 sobre Heretic
+01:19:39 kld parcheado (env best) frente a upstream
+0.12.010.504 E kl_divergence: failed to open /home/rub/Documentos/qwen4-heretic/base-upstream.kld
+01:19:52 acc q4-best-hq4 (he-ctl) 
+01:24:19 acc-q4-best-hq4-n5-he-ctl: acc 0.5063 tok/paso 2.394 por pos [0.6752, 0.3935, 0.231, 0.064, 0.0302] (2546 pasos)
+acc-q4-best-hq4-n5-he-ctl acc 0.5063 tok/paso 2.394 pos [0.675, 0.394, 0.231, 0.064, 0.03]
+01:24:19 acc he-best (he-r1) 
+01:29:32 acc-he-best-n5-he-r1: acc 0.5312 tok/paso 2.4766 por pos [0.6961, 0.4273, 0.2571, 0.0669, 0.0295] (2474 pasos)
+acc-he-best-n5-he-r1 acc 0.5312 tok/paso 2.4766 pos [0.696, 0.427, 0.257, 0.067, 0.029]
+01:29:33 acc he-own (he-r1) 
+01:35:14 acc-he-own-n5-he-r1: acc 0.4895 tok/paso 2.17 por pos [0.7101, 0.3446, 0.1113, 0.004, 0.0] (2823 pasos)
+acc-he-own-n5-he-r1 acc 0.4895 tok/paso 2.17 pos [0.71, 0.345, 0.111, 0.004, 0.0]
+01:35:14 acc he-own (he-r1-hnorm0) --env LLAMA_MTP_HNORM_GLOBAL=0
+01:41:15 acc-he-own-n5-he-r1-hnorm0: acc 0.4637 tok/paso 2.0423 por pos [0.7074, 0.268, 0.0646, 0.0024, 0.0] (3000 pasos)
+acc-he-own-n5-he-r1-hnorm0 acc 0.4637 tok/paso 2.0423 pos [0.707, 0.268, 0.065, 0.002, 0.0]
+01:41:15 ACC_DONE
+01:41:15 Heretic al bench: he-best
+01:41:16 AVISO: entorno cambiado antes de q4-best-hq4
+01:41:16 bench q4-best-hq4
+01:44:59 healthy after 8.0 s
+01:45:54 dec_short 29.27 [31.23, 28.96, 27.68, 28.84, 32.84, 29.57] accept 0.471
+01:47:42 pp_16384 522.2 tok/s over 13892 | dec 54.86 | needles 3/3
+01:52:49 agent_32768 edit: copy dec 52.01 (768 tok) acc 0.967 pos [1.0, 0.993, 0.972, 0.818, 0.573]
+01:52:50 agent_32768 t1: 31885 tok pp 487.5 | code dec 45.8 (512 tok) acc 0.827
+01:52:50 agent_32768 t2: +3430 tok (cache 32396) pp 437.8 ttft 7859 ms | code dec 39.97 (384 tok) acc 0.73 | needles 3/3
+01:58:20 agent_49152 edit: copy dec 51.21 (768 tok) acc 0.954 pos [1.0, 0.986, 0.945, 0.814, 0.545]
+01:58:21 agent_49152 t1: 46724 tok pp 482.7 | code dec 41.07 (512 tok) acc 0.766
+01:58:21 agent_49152 t2: +3430 tok (cache 47235) pp 429.6 ttft 8009 ms | code dec 40.68 (384 tok) acc 0.738 | needles 3/3
+01:58:22 AVISO: entorno cambiado antes de he-best
+01:58:22 bench he-best
+01:59:24 healthy after 7.5 s
+02:00:18 dec_short 30.59 [31.64, 30.08, 28.49, 29.57, 34.34, 31.11] accept 0.469
+02:01:49 pp_16384 464.2 tok/s over 13892 | dec 49.35 | needles 3/3
+02:06:04 agent_32768 edit: copy dec 53.85 (768 tok) acc 0.954 pos [0.986, 0.979, 0.958, 0.86, 0.58]
+02:06:05 agent_32768 t1: 31885 tok pp 438.0 | code dec 44.5 (512 tok) acc 0.796
+02:06:05 agent_32768 t2: +3429 tok (cache 32396) pp 396.5 ttft 8673 ms | code dec 41.72 (167 tok) acc 0.744 | needles 3/3
+02:10:59 agent_49152 edit: copy dec 53.93 (768 tok) acc 0.963 pos [1.0, 0.993, 0.957, 0.865, 0.624]
+02:11:00 agent_49152 t1: 46724 tok pp 433.6 | code dec 45.0 (512 tok) acc 0.808
+02:11:00 agent_49152 t2: +3430 tok (cache 47235) pp 389.5 ttft 8830 ms | code dec 42.8 (207 tok) acc 0.77 | needles 3/3
+02:11:00 AVISO: entorno cambiado antes de he-best
+02:11:00 bench he-best
+02:11:57 healthy after 7.0 s
+02:12:51 dec_short 30.66 [31.67, 30.11, 28.31, 29.61, 34.15, 31.22] accept 0.469
+02:14:19 pp_16384 464.2 tok/s over 13892 | dec 56.8 | needles 3/3
+02:18:34 agent_32768 edit: copy dec 54.84 (768 tok) acc 0.978 pos [0.993, 0.993, 0.964, 0.879, 0.643]
+02:18:36 agent_32768 t1: 31885 tok pp 437.4 | code dec 50.1 (512 tok) acc 0.868
+02:18:36 agent_32768 t2: +3430 tok (cache 32396) pp 397.1 ttft 8660 ms | code dec 47.03 (384 tok) acc 0.855 | needles 3/3
+02:23:33 agent_49152 edit: copy dec 52.81 (768 tok) acc 0.953 pos [1.0, 0.986, 0.938, 0.819, 0.576]
+02:23:34 agent_49152 t1: 46724 tok pp 432.2 | code dec 44.92 (512 tok) acc 0.791
+02:23:34 agent_49152 t2: +3430 tok (cache 47235) pp 392.3 ttft 8765 ms | code dec 44.77 (384 tok) acc 0.784 | needles 3/3
+02:23:35 AVISO: entorno cambiado antes de q4-best-hq4
+02:23:35 bench q4-best-hq4
+02:24:27 healthy after 7.0 s
+02:25:22 dec_short 29.17 [31.21, 28.77, 27.72, 28.76, 32.71, 29.57] accept 0.471
+02:26:53 pp_16384 523.6 tok/s over 13892 | dec 56.29 | needles 3/3
+02:31:03 agent_32768 edit: copy dec 53.42 (768 tok) acc 0.98 pos [0.993, 0.993, 0.971, 0.878, 0.676]
+02:31:04 agent_32768 t1: 31885 tok pp 488.1 | code dec 44.32 (512 tok) acc 0.813
+02:31:04 agent_32768 t2: +3943 tok (cache 31881) pp 442.9 ttft 8930 ms | code dec 36.26 (141 tok) acc 0.622 | needles 3/3
+02:36:06 agent_49152 edit: copy dec 50.82 (768 tok) acc 0.948 pos [0.993, 0.979, 0.938, 0.814, 0.559]
+02:36:07 agent_49152 t1: 46724 tok pp 480.3 | code dec 42.92 (512 tok) acc 0.774
+02:36:07 agent_49152 t2: +3430 tok (cache 47235) pp 426.1 ttft 8077 ms | code dec 35.6 (384 tok) acc 0.642 | needles 3/3
+02:36:08 AVISO: entorno cambiado antes de he-upstream
+02:36:08 bench he-upstream
+02:37:07 healthy after 9.5 s
+02:37:43 dec_short 23.23 [23.23, 23.2, 23.23] accept None
+02:39:02 pp_16384 421.1 tok/s over 13892 | dec 21.84 | needles 3/3
+02:44:31 agent_32768 edit: copy dec 20.81 (768 tok) acc None pos None
+02:44:33 agent_32768 t1: 31885 tok pp 362.1 | code dec 21.0 (512 tok) acc None
+02:44:33 agent_32768 t2: +3430 tok (cache 32396) pp 285.6 ttft 12057 ms | code dec 20.83 (237 tok) acc None | needles 3/3
+02:51:20 agent_49152 edit: copy dec 20.19 (768 tok) acc None pos None
+02:51:23 agent_49152 t1: 46724 tok pp 334.8 | code dec 20.37 (512 tok) acc None
+02:51:23 agent_49152 t2: +3430 tok (cache 47235) pp 255.8 ttft 13459 ms | code dec 20.17 (172 tok) acc None | needles 3/3
+02:51:24 QUEUE_DONE heretic
+02:51:24 telemetría parada, power-profile-auto arrancado
