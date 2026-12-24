@@ -1,0 +1,10 @@
+10:34:05 e2e hyb (1): avail 37 GiB
+10:34:59 listo en 54 s, avail 3 GiB
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+{"rep": 0, "b_ttft_s": 28.1, "b_prompt_n": 1, "b_decode_tps": 14.68, "b_srv_decode_tps": 14.68, "b_acc": 0.54, "b_draft_n": 67, "a_before": 34.16, "a_during_b_prefill": 19.05, "a_during_b_decode": 17.01, "a_tokens_in_b_prefill": 533, "a_acc": 0.59}
+{"rep": 1, "b_ttft_s": 32.11, "b_prompt_n": 1, "b_decode_tps": 14.52, "b_srv_decode_tps": 14.52, "b_acc": 0.48, "b_draft_n": 71, "a_before": 33.32, "a_during_b_prefill": 19.82, "a_during_b_decode": 18.45, "a_tokens_in_b_prefill": 634, "a_acc": 0.66}
+10:34:59 slot 0: 45 tokens, 0 cached, prefill on igpu
+10:35:32 slot 1: 8513 tokens, 0 cached, prefill on npu (8512 tokens prefilled in 24.69 s (344.7 tok/s), save 126.4 ms; convert + restore 2.23 s, total 27.4 s)
+10:36:01 slot 0: 45 tokens, 45 cached, prefill on igpu
+10:36:37 slot 1: 8513 tokens, 3 cached, prefill on npu (8512 tokens prefilled in 26.72 s (318.6 tok/s), save 185.4 ms; convert + restore 4.00 s, total 31.8 s)
+12:02:34 limpieza hecha

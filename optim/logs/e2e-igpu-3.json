@@ -1,0 +1,47 @@
+[
+ {
+  "rep": 0,
+  "b_ttft_s": 24.765992790984455,
+  "b_prompt_n": 8513,
+  "b_decode_tps": 14.497549497199694,
+  "b_srv_decode_tps": 14.496988998396127,
+  "b_acc": 0.59,
+  "b_draft_n": 61,
+  "a_before": 32.27069805703239,
+  "a_during_b_prefill": 2.2033494456030103,
+  "a_during_b_decode": 21.40639624656021,
+  "a_tokens_in_b_prefill": 55,
+  "a_acc": 0.676,
+  "b_text": "He revisado ambos ficheros. A continuación presento tres mejoras concretas de rendimiento, cada una con su diagnóstico, la propuesta y una estimación del impacto.\n\n---\n\n## 1. Eliminar el `getenv` por llamada en `kpool_rep_member` (fichero 2)\n\n"
+ },
+ {
+  "rep": 1,
+  "b_ttft_s": 24.18012860097224,
+  "b_prompt_n": 8513,
+  "b_decode_tps": 16.389166385305018,
+  "b_srv_decode_tps": 16.388227217827897,
+  "b_acc": 0.633,
+  "b_draft_n": 60,
+  "a_before": 32.77472899200725,
+  "a_during_b_prefill": 2.000080251803543,
+  "a_during_b_decode": 21.597086386448208,
+  "a_tokens_in_b_prefill": 49,
+  "a_acc": 0.679,
+  "b_text": "He revisado ambos ficheros. A continuación presento tres mejoras concretas de rendimiento, cada una con su justificación y una propuesta de implementación.\n\n---\n\n## 1. Eliminar la copia de `heads_attn` en `init_batch`\n\n**Problema:** En `llama_memory_h"
+ },
+ {
+  "rep": 2,
+  "b_ttft_s": 24.443460415001027,
+  "b_prompt_n": 8513,
+  "b_decode_tps": 15.323474776251473,
+  "b_srv_decode_tps": 15.323400364696926,
+  "b_acc": 0.578,
+  "b_draft_n": 64,
+  "a_before": 40.64455041899143,
+  "a_during_b_prefill": 2.9631339176182943,
+  "a_during_b_decode": 17.761462531812416,
+  "a_tokens_in_b_prefill": 73,
+  "a_acc": 0.658,
+  "b_text": "He analizado en detalle los dos fragmentos de código. El primero (`llama-kv-cache.h/cpp`) gestiona la asignación de memoria y tensores para el caché KV (incluyendo optimizaciones como rotaciones Hadamard), y el segundo (`llama-memory-hybrid-idx.h"
+ }
+]

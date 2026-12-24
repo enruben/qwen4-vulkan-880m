@@ -1,0 +1,47 @@
+[
+ {
+  "rep": 0,
+  "b_ttft_s": 26.66292460996192,
+  "b_prompt_n": 1,
+  "b_decode_tps": 14.058551257346313,
+  "b_srv_decode_tps": 14.057987637004015,
+  "b_acc": 0.567,
+  "b_draft_n": 60,
+  "a_before": 25.220659634875584,
+  "a_during_b_prefill": 20.14802180761516,
+  "a_during_b_decode": 14.282969067096085,
+  "a_tokens_in_b_prefill": 535,
+  "a_acc": 0.577,
+  "b_text": "He revisado ambos ficheros. A continuación presento tres mejoras concretas de rendimiento, cada una con su justificación y una propuesta de implementación.\n\n---\n\n### 1. Eliminar el `std::map` en `init_rotation` y usar un `std::unordered_map`\n\n**Problema"
+ },
+ {
+  "rep": 1,
+  "b_ttft_s": 26.02847484598169,
+  "b_prompt_n": 1,
+  "b_decode_tps": 14.50588457541753,
+  "b_srv_decode_tps": 14.505761089654353,
+  "b_acc": 0.465,
+  "b_draft_n": 71,
+  "a_before": 35.040999761724386,
+  "a_during_b_prefill": 21.036328892276362,
+  "a_during_b_decode": 19.80466266961849,
+  "a_tokens_in_b_prefill": 543,
+  "a_acc": 0.653,
+  "b_text": "He revisado ambos ficheros. A continuación presento tres mejoras concretas de rendimiento, cada una con su justificación y una propuesta de implementación.\n\n---\n\n## 1. Eliminar el `std::map` en el bucle caliente de `init_rotation`\n\n**Problema:** En `ll"
+ },
+ {
+  "rep": 2,
+  "b_ttft_s": 27.353120902960654,
+  "b_prompt_n": 1,
+  "b_decode_tps": 14.666396083759,
+  "b_srv_decode_tps": 14.665610121971318,
+  "b_acc": 0.471,
+  "b_draft_n": 68,
+  "a_before": 41.714394234348994,
+  "a_during_b_prefill": 20.29811822575055,
+  "a_during_b_decode": 18.394909701302478,
+  "a_tokens_in_b_prefill": 550,
+  "a_acc": 0.671,
+  "b_text": "He revisado ambos ficheros. A continuación presento un análisis técnico y tres propuestas concretas de mejora de rendimiento, centradas en la gestión de memoria, la eficiencia de CPU en el bucle principal y la optimización de acceso a datos (DRAM).\n\n### 1. Optimización de la Inicialización"
+ }
+]

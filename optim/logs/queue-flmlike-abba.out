@@ -1,0 +1,29 @@
+23:43:28 bench q4-best-hq4
+23:43:36 healthy after 7.5 s
+23:44:33 dec_short 28.1 [30.17, 27.81, 26.51, 27.83, 31.5, 28.37] accept 0.471
+23:45:02 pp_16384 495.5 tok/s over 13892 | dec 52.27 | needles 3/3
+23:46:32 pp_49152 470.3 tok/s over 41441 | dec 42.16 | needles 3/3
+23:46:33 bench q4-flmlike
+23:47:14 healthy after 6.0 s
+23:48:09 dec_short 29.96 [30.74, 31.81, 27.9, 31.67, 29.18, 28.74] accept 0.479
+23:48:59 pp_16384 502.2 tok/s over 13892 | dec 50.67 | needles 3/3
+23:50:43 pp_49152 476.8 tok/s over 41441 | dec 42.38 | needles 3/3
+23:50:43 bench q4-flmlike
+23:51:37 healthy after 8.1 s
+23:52:31 dec_short 29.99 [30.74, 31.75, 27.99, 31.54, 29.24, 28.75] accept 0.479
+23:53:21 pp_16384 503.4 tok/s over 13892 | dec 49.82 | needles 3/3
+23:55:07 pp_49152 476.7 tok/s over 41441 | dec 49.68 | needles 3/3
+23:55:08 bench q4-best-hq4
+23:56:02 healthy after 8.5 s
+23:56:59 dec_short 28.03 [29.87, 27.67, 26.63, 27.78, 31.29, 28.28] accept 0.471
+23:57:52 pp_16384 496.2 tok/s over 13892 | dec 51.3 | needles 3/3
+23:59:40 pp_49152 472.1 tok/s over 41441 | dec 41.88 | needles 3/3
+23:59:41 kld flmlike frente a base-f32 (UD-Q4_K_XL)
+chunk             PPL               ln(PPL(Q)/PPL(base))          KL Divergence              Δp RMS            Same top p
+Mean PPL(Q)                   :   6.557714 ±   0.118188
+Mean PPL(base)                :   6.524090 ±   0.117329
+Mean PPL(Q)/PPL(base)         :   1.005154 ±   0.002462
+Mean PPL(Q)-PPL(base)         :   0.033624 ±   0.016042
+RMS Δp    :  5.329 ± 0.113 %
+Same top p: 92.199 ± 0.187 %
+00:01:11 QUEUE_DONE flmlike-abba

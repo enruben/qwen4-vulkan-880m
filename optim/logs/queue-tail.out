@@ -1,0 +1,127 @@
+12:16:10 e2e t512 (1): avail 49 GiB
+12:16:35 listo en 25 s, avail 5 GiB
+{"rep": 0, "b_ttft_s": 25.57, "b_prompt_n": 513, "b_decode_tps": 12.48, "b_srv_decode_tps": 12.48, "b_acc": 0.46, "b_draft_n": 72, "a_before": 30.25, "a_during_b_prefill": 18.26, "a_during_b_decode": 16.25, "a_tokens_in_b_prefill": 464, "a_acc": 0.61}
+{"rep": 1, "b_ttft_s": 24.31, "b_prompt_n": 513, "b_decode_tps": 13.9, "b_srv_decode_tps": 13.9, "b_acc": 0.41, "b_draft_n": 75, "a_before": 35.41, "a_during_b_prefill": 19.5, "a_during_b_decode": 21.63, "a_tokens_in_b_prefill": 472, "a_acc": 0.62}
+{"rep": 2, "b_ttft_s": 26.71, "b_prompt_n": 513, "b_decode_tps": 14.6, "b_srv_decode_tps": 14.6, "b_acc": 0.43, "b_draft_n": 72, "a_before": 41.64, "a_during_b_prefill": 20.81, "a_during_b_decode": 17.38, "a_tokens_in_b_prefill": 551, "a_acc": 0.62}
+12:17:36 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:18:03 slot 1: 8513 tokens, 3 cached, prefill on npu (8000 tokens prefilled in 20.58 s (388.8 tok/s), save 86.9 ms; convert + restore 1.60 s, total 22.5 s)
+12:18:32 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:19:02 slot 1: 8513 tokens, 3 cached, prefill on npu (8000 tokens prefilled in 21.49 s (372.3 tok/s), save 121.0 ms; convert + restore 1.92 s, total 24.9 s)
+12:20:03 e2e t0 (2): avail 49 GiB
+12:20:28 listo en 25 s, avail 4 GiB
+{"rep": 0, "b_ttft_s": 26.66, "b_prompt_n": 1, "b_decode_tps": 14.06, "b_srv_decode_tps": 14.06, "b_acc": 0.57, "b_draft_n": 60, "a_before": 25.22, "a_during_b_prefill": 20.15, "a_during_b_decode": 14.28, "a_tokens_in_b_prefill": 535, "a_acc": 0.58}
+{"rep": 1, "b_ttft_s": 26.03, "b_prompt_n": 1, "b_decode_tps": 14.51, "b_srv_decode_tps": 14.51, "b_acc": 0.47, "b_draft_n": 71, "a_before": 35.04, "a_during_b_prefill": 21.04, "a_during_b_decode": 19.8, "a_tokens_in_b_prefill": 543, "a_acc": 0.65}
+{"rep": 2, "b_ttft_s": 27.35, "b_prompt_n": 1, "b_decode_tps": 14.67, "b_srv_decode_tps": 14.67, "b_acc": 0.47, "b_draft_n": 68, "a_before": 41.71, "a_during_b_prefill": 20.3, "a_during_b_decode": 18.39, "a_tokens_in_b_prefill": 550, "a_acc": 0.67}
+12:21:29 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:22:00 slot 1: 8513 tokens, 3 cached, prefill on npu (8512 tokens prefilled in 23.35 s (364.6 tok/s), save 80.5 ms; convert + restore 1.77 s, total 25.7 s)
+12:22:25 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:22:57 slot 1: 8513 tokens, 3 cached, prefill on npu (8512 tokens prefilled in 24.74 s (344.0 tok/s), save 99.8 ms; convert + restore 1.75 s, total 27.1 s)
+12:23:55 e2e igpu (3): avail 49 GiB
+12:24:19 listo en 24 s, avail 5 GiB
+{"rep": 0, "b_ttft_s": 24.77, "b_prompt_n": 8513, "b_decode_tps": 14.5, "b_srv_decode_tps": 14.5, "b_acc": 0.59, "b_draft_n": 61, "a_before": 32.27, "a_during_b_prefill": 2.2, "a_during_b_decode": 21.41, "a_tokens_in_b_prefill": 55, "a_acc": 0.68}
+{"rep": 1, "b_ttft_s": 24.18, "b_prompt_n": 8513, "b_decode_tps": 16.39, "b_srv_decode_tps": 16.39, "b_acc": 0.63, "b_draft_n": 60, "a_before": 32.77, "a_during_b_prefill": 2.0, "a_during_b_decode": 21.6, "a_tokens_in_b_prefill": 49, "a_acc": 0.68}
+{"rep": 2, "b_ttft_s": 24.44, "b_prompt_n": 8513, "b_decode_tps": 15.32, "b_srv_decode_tps": 15.32, "b_acc": 0.58, "b_draft_n": 64, "a_before": 40.64, "a_during_b_prefill": 2.96, "a_during_b_decode": 17.76, "a_tokens_in_b_prefill": 73, "a_acc": 0.66}
+12:25:31 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:25:36 slot 1: 8513 tokens, 3 cached, prefill on igpu
+12:26:39 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:26:44 slot 1: 8513 tokens, 3 cached, prefill on igpu
+12:28:23 e2e t2048 (4): avail 51 GiB
+12:28:48 listo en 25 s, avail 6 GiB
+12:31:34 mem-guard: MemAvailable 1367876 kB, paro llama-server 3326926
+{"rep": 0, "b_ttft_s": 32.23, "b_prompt_n": 2049, "b_decode_tps": 10.81, "b_srv_decode_tps": 10.81, "b_acc": 0.45, "b_draft_n": 73, "a_before": 22.8, "a_during_b_prefill": 14.86, "a_during_b_decode": 13.39, "a_tokens_in_b_prefill": 477, "a_acc": 0.59}
+{"rep": 1, "b_ttft_s": 27.09, "b_prompt_n": 2049, "b_decode_tps": 14.97, "b_srv_decode_tps": 14.97, "b_acc": 0.45, "b_draft_n": 74, "a_before": 31.97, "a_during_b_prefill": 15.57, "a_during_b_decode": 20.91, "a_tokens_in_b_prefill": 420, "a_acc": 0.65}
+Traceback (most recent call last):
+  File "/home/rub/Documentos/qwen4/optim/e2e.py", line 75, in <module>
+    main(*sys.argv[1:5])
+    ~~~~^^^^^^^^^^^^^^^^
+  File "/home/rub/Documentos/qwen4/optim/e2e.py", line 67, in main
+    x = one(base, pb, r)
+  File "/home/rub/Documentos/qwen4/optim/e2e.py", line 54, in one
+    tb1, tbe = sb[0], sb[-1]
+               ~~^^^
+IndexError: list index out of range
+12:29:59 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:30:24 slot 1: 8513 tokens, 3 cached, prefill on npu (6464 tokens prefilled in 20.01 s (323.1 tok/s), save 79.7 ms; convert + restore 0.39 s, total 20.6 s)
+12:31:01 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:31:29 slot 1: 8513 tokens, 3 cached, prefill on npu (6464 tokens prefilled in 20.44 s (316.3 tok/s), save 67.2 ms; convert + restore 1.62 s, total 23.1 s)
+12:32:10 e2e t512 (5): avail 51 GiB
+12:32:36 listo en 26 s, avail 7 GiB
+12:33:34 mem-guard: MemAvailable 1323364 kB, paro llama-server 3375612
+{"rep": 0, "b_ttft_s": 29.3, "b_prompt_n": 513, "b_decode_tps": 14.63, "b_srv_decode_tps": 14.63, "b_acc": 0.49, "b_draft_n": 69, "a_before": 33.36, "a_during_b_prefill": 17.62, "a_during_b_decode": 16.11, "a_tokens_in_b_prefill": 514, "a_acc": 0.59}
+Exception in thread Thread-2 (stream):
+Traceback (most recent call last):
+  File "/usr/lib64/python3.14/threading.py", line 1083, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/usr/lib64/python3.14/threading.py", line 1025, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rub/Documentos/qwen4/optim/e2e.py", line 20, in stream
+    with urllib.request.urlopen(req, timeout=3600) as r:
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/urllib/request.py", line 187, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/urllib/request.py", line 487, in open
+    response = self._open(req, data)
+  File "/usr/lib64/python3.14/urllib/request.py", line 504, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+                              '_open', req)
+  File "/usr/lib64/python3.14/urllib/request.py", line 464, in _call_chain
+    result = func(*args)
+  File "/usr/lib64/python3.14/urllib/request.py", line 1362, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/urllib/request.py", line 1337, in do_open
+    r = h.getresponse()
+  File "/usr/lib64/python3.14/http/client.py", line 1478, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.14/http/client.py", line 343, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.14/http/client.py", line 312, in _read_status
+    raise RemoteDisconnected("Remote end closed connection without"
+                             " response")
+http.client.RemoteDisconnected: Remote end closed connection without response
+Traceback (most recent call last):
+  File "/home/rub/Documentos/qwen4/optim/e2e.py", line 75, in <module>
+    main(*sys.argv[1:5])
+    ~~~~^^^^^^^^^^^^^^^^
+  File "/home/rub/Documentos/qwen4/optim/e2e.py", line 67, in main
+    x = one(base, pb, r)
+  File "/home/rub/Documentos/qwen4/optim/e2e.py", line 52, in one
+    stream(base, {"prompt": f"<!-- run {rep} -->\n" + prompt_b, "n_predict": 64, "temperature": 0, "top_k": 1}, sb, ob)
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rub/Documentos/qwen4/optim/e2e.py", line 20, in stream
+    with urllib.request.urlopen(req, timeout=3600) as r:
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/urllib/request.py", line 187, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/urllib/request.py", line 487, in open
+    response = self._open(req, data)
+  File "/usr/lib64/python3.14/urllib/request.py", line 504, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+                              '_open', req)
+  File "/usr/lib64/python3.14/urllib/request.py", line 464, in _call_chain
+    result = func(*args)
+  File "/usr/lib64/python3.14/urllib/request.py", line 1362, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/urllib/request.py", line 1337, in do_open
+    r = h.getresponse()
+  File "/usr/lib64/python3.14/http/client.py", line 1478, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.14/http/client.py", line 343, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.14/http/client.py", line 312, in _read_status
+    raise RemoteDisconnected("Remote end closed connection without"
+                             " response")
+http.client.RemoteDisconnected: Remote end closed connection without response
+12:32:36 slot 0: 45 tokens, 0 cached, prefill on igpu
+12:33:08 slot 1: 8513 tokens, 0 cached, prefill on npu (8000 tokens prefilled in 24.70 s (323.8 tok/s), save 81.5 ms; convert + restore 1.51 s, total 26.5 s)
+12:34:20 QUEUE_DONE e2e
+12:34:20 limpieza hecha

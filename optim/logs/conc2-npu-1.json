@@ -1,0 +1,42 @@
+{
+ "mode": "npu",
+ "b_tokens": 8507,
+ "npu_dump": "b dump: 8506 tokens prefilled in 29.61 s (287.2 tok/s), save 88.9 ms",
+ "npu_s": 31.859050358998502,
+ "serialize_s": 0.602692554000896,
+ "restore_s": 0.08083824400091544,
+ "state_mb": 294.921028,
+ "b_ttft_s": 32.778879038000014,
+ "b_decode_tps": 14.909188995979838,
+ "b_timings": {
+  "cache_n": 8506,
+  "prompt_n": 1,
+  "prompt_ms": 143.325,
+  "prompt_per_token_ms": 143.325,
+  "prompt_per_second": 6.977149834292692,
+  "predicted_n": 64,
+  "predicted_ms": 4225.738,
+  "predicted_per_token_ms": 67.07520634920635,
+  "predicted_per_second": 14.908638443746392,
+  "draft_n": 63,
+  "draft_n_accepted": 33
+ },
+ "a_before": 40.01124179856282,
+ "a_during_b_prefill": 26.10773210598868,
+ "a_during_b_decode": 21.06679847893113,
+ "a_after": 33.43394690916612,
+ "a_timings": {
+  "cache_n": 0,
+  "prompt_n": 45,
+  "prompt_ms": 4483.968,
+  "prompt_per_token_ms": 99.64373333333333,
+  "prompt_per_second": 10.035754046416033,
+  "predicted_n": 1200,
+  "predicted_ms": 44708.042,
+  "predicted_per_token_ms": 37.28777481234362,
+  "predicted_per_second": 26.818441299665952,
+  "draft_n": 1248,
+  "draft_n_accepted": 743
+ },
+ "a_tokens_in_b_prefill": 851
+}

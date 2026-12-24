@@ -1,0 +1,120 @@
+12:09:49 waiting for llama-server at http://127.0.0.1:8091
+0.00.189.350 I srv  llama_server: initializing ...
+0.00.189.363 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.190.122 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.191.591 I srv    load_model: loading model '/home/rub/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf'
+0.07.794.458 I cmn          init: llama threadpool init, n_threads = 4
+0.07.923.854 I common_speculative_init_result: creating MTP draft context against the target model '/home/rub/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf'
+0.07.954.589 I srv    load_model: initializing, n_slots = 2, n_ctx_slot = 16384, kv_unified = 'false'
+0.08.001.026 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.08.001.073 I srv  server_run_i: model loaded
+0.08.001.298 I srv  server_on_li: listening on http://127.0.0.1:8091
+12:09:57 listening on http://127.0.0.1:8090 (2 slots; the NPU engine is loading)
+12:09:59 npu: qwen4_moe npu: 10 layers packed, 5.2 GB, 2.3 s
+12:10:02 npu: qwen4_moe npu: 20 layers packed, 10.4 GB, 4.6 s
+12:10:06 npu: qwen4_moe npu: 30 layers packed, 15.6 GB, 9.3 s
+12:10:12 npu: qwen4_moe npu: 40 layers packed, 20.8 GB, 14.6 s
+12:10:12 npu: qwen4_moe npu: persistent decode (io 7fe6cda00000, watchdog 60000 polls)
+12:10:12 npu: qwen4_moe npu: 21.35 GB of weights in 15.2 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+12:10:12 npu: config.json: ok
+12:10:12 npu: model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 73 ms
+12:10:12 npu: npu decode: 21.35 GB of weights, setup 15.2 s
+12:10:12 npu: npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+12:10:12 npu: ready
+12:10:13 slot 0: 45 tokens, 0 cached, prefill on igpu
+0.24.277.700 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.24.278.853 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+0.28.750.824 I slot print_timing: id  0 | task 0 | n_gen =    109, tg =  35.54 t/s, tg_3s =  35.86 t/s
+0.31.822.520 I slot print_timing: id  0 | task 0 | n_gen =    195, tg =  31.75 t/s, tg_3s =  28.00 t/s
+0.34.832.235 I slot print_timing: id  0 | task 0 | n_gen =    271, tg =  29.60 t/s, tg_3s =  25.25 t/s
+0.37.929.542 I slot print_timing: id  0 | task 0 | n_gen =    316, tg =  25.78 t/s, tg_3s =  14.53 t/s
+0.41.020.391 I slot print_timing: id  0 | task 0 | n_gen =    373, tg =  24.30 t/s, tg_3s =  18.44 t/s
+0.44.123.796 I slot print_timing: id  0 | task 0 | n_gen =    424, tg =  22.97 t/s, tg_3s =  16.43 t/s
+0.47.143.001 I slot print_timing: id  0 | task 0 | n_gen =    471, tg =  21.93 t/s, tg_3s =  15.57 t/s
+0.50.257.868 I slot print_timing: id  0 | task 0 | n_gen =    520, tg =  21.14 t/s, tg_3s =  15.73 t/s
+0.53.325.282 I slot print_timing: id  0 | task 0 | n_gen =    585, tg =  21.15 t/s, tg_3s =  21.19 t/s
+0.56.368.924 I slot print_timing: id  0 | task 0 | n_gen =    661, tg =  21.53 t/s, tg_3s =  24.97 t/s
+0.59.415.492 I slot print_timing: id  0 | task 0 | n_gen =    758, tg =  22.46 t/s, tg_3s =  31.84 t/s
+12:10:49 slot 1: 8513 tokens, 0 cached, prefill on npu (8512 tokens prefilled in 24.85 s (342.5 tok/s), save 79.0 ms; convert + restore 5.97 s, total 31.5 s)
+1.00.951.318 I slot       select: id  1 | task -1 | selected slot by id (1)
+1.00.951.365 I slot launch_slot_: id  1 | task 318 | processing task, is_child = 0
+1.02.524.233 I slot print_timing: id  0 | task 0 | n_gen =    818, tg =  22.19 t/s, tg_3s =  19.30 t/s
+1.05.124.715 I slot print_timing: id  1 | task 318 | prompt eval time =     170.59 ms /     1 tokens (  170.59 ms per token,     5.86 tokens per second)
+1.05.124.720 I slot print_timing: id  1 | task 318 |        eval time =    3993.51 ms /    64 tokens (   63.39 ms per token,    15.78 tokens per second)
+1.05.124.721 I slot print_timing: id  1 | task 318 |       total time =    4164.11 ms /    65 tokens
+1.05.124.726 I slot print_timing: id  1 | task 318 |    graphs reused =        115
+1.05.124.726 I slot print_timing: id  1 | task 318 |   graph reallocs =          0    /     0        (same size) / (changed size)
+1.05.124.731 I slot print_timing: id  1 | task 318 | draft acceptance = 0.53846 (   35 accepted /    65 generated), mean len =  2.25
+1.05.124.731 I slot print_timing: id  1 | task 318 |      acc per pos = (0.714, 0.429, 0.107, 0.000, 0.000) steps = 28
+1.05.140.743 I slot      release: id  1 | task 318 | stop processing: n_tokens = 8576, truncated = 0
+1.05.591.424 I slot print_timing: id  0 | task 0 | n_gen =    884, tg =  22.14 t/s, tg_3s =  21.52 t/s
+1.08.622.349 I slot print_timing: id  0 | task 0 | n_gen =   1006, tg =  23.42 t/s, tg_3s =  40.25 t/s
+1.11.659.668 I slot print_timing: id  0 | task 0 | n_gen =   1115, tg =  24.24 t/s, tg_3s =  35.89 t/s
+1.13.980.779 I slot print_timing: id  0 | task 0 | prompt eval time =    1432.46 ms /    45 tokens (   31.83 ms per token,    31.41 tokens per second)
+1.13.980.783 I slot print_timing: id  0 | task 0 |        eval time =   48269.20 ms /  1200 tokens (   40.26 ms per token,    24.84 tokens per second)
+1.13.980.783 I slot print_timing: id  0 | task 0 |       total time =   49701.67 ms /  1245 tokens
+1.13.980.784 I slot print_timing: id  0 | task 0 |    graphs reused =        155
+1.13.980.785 I slot print_timing: id  0 | task 0 |   graph reallocs =          0    /     0        (same size) / (changed size)
+1.13.980.789 I slot print_timing: id  0 | task 0 | draft acceptance = 0.60307 (  746 accepted /  1237 generated), mean len =  2.65
+1.13.980.789 I slot print_timing: id  0 | task 0 |      acc per pos = (0.755, 0.466, 0.298, 0.088, 0.040) steps = 453
+1.13.981.110 I slot      release: id  0 | task 0 | stop processing: n_tokens = 1244, truncated = 0
+12:11:13 slot 0: 45 tokens, 45 cached, prefill on igpu
+1.23.989.778 I slot       select: id  0 | task -1 | selected slot by id (0)
+1.24.039.286 I slot launch_slot_: id  0 | task 458 | processing task, is_child = 0
+1.24.120.985 W srv          stop: cancel task, id_task = 458
+1.24.161.222 I srv    operator(): operator(): cleaning up before exit...
+12:11:18 pass-through ([Errno 111] Connection refused)
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 55566)
+Traceback (most recent call last):
+  File "/usr/lib64/python3.14/socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/socketserver.py", line 766, in __init__
+    self.handle()
+    ~~~~~~~~~~~^^
+  File "/usr/lib64/python3.14/http/server.py", line 500, in handle
+    self.handle_one_request()
+    ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.14/http/server.py", line 488, in handle_one_request
+    method()
+    ~~~~~~^^
+  File "/home/rub/Documentos/qwen4/tools/hybrid_proxy.py", line 254, in _handle
+    self._routed(raw)
+    ~~~~~~~~~~~~^^^^^
+  File "/home/rub/Documentos/qwen4/tools/hybrid_proxy.py", line 220, in _routed
+    return self._forward(raw)
+           ~~~~~~~~~~~~~^^^^^
+  File "/home/rub/Documentos/qwen4/tools/hybrid_proxy.py", line 174, in _forward
+    c.request(self.command, self.path, body=body, headers=hdrs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/http/client.py", line 1386, in request
+    self._send_request(method, url, body, headers, encode_chunked)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/http/client.py", line 1432, in _send_request
+    self.endheaders(body, encode_chunked=encode_chunked)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/http/client.py", line 1381, in endheaders
+    self._send_output(message_body, encode_chunked=encode_chunked)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/http/client.py", line 1141, in _send_output
+    self.send(msg)
+    ~~~~~~~~~^^^^^
+  File "/usr/lib64/python3.14/http/client.py", line 1085, in send
+    self.connect()
+    ~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.14/http/client.py", line 1051, in connect
+    self.sock = self._create_connection(
+                ~~~~~~~~~~~~~~~~~~~~~~~^
+        (self.host,self.port), self.timeout, self.source_address)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/socket.py", line 874, in create_connection
+    raise exceptions[0]
+  File "/usr/lib64/python3.14/socket.py", line 859, in create_connection
+    sock.connect(sa)
+    ~~~~~~~~~~~~^^^^
+ConnectionRefusedError: [Errno 111] Connection refused
+----------------------------------------

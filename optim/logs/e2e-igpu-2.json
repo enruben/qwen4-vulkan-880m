@@ -1,0 +1,32 @@
+[
+ {
+  "rep": 0,
+  "b_ttft_s": 18.80996463500196,
+  "b_prompt_n": 8513,
+  "b_decode_tps": 14.985769994577865,
+  "b_srv_decode_tps": 14.985745701410206,
+  "b_acc": 0.623,
+  "b_draft_n": 61,
+  "a_before": 35.803848252628974,
+  "a_during_b_prefill": 1.608296412999827,
+  "a_during_b_decode": 19.991504086559267,
+  "a_tokens_in_b_prefill": 31,
+  "a_acc": 0.653,
+  "b_text": "He revisado ambos ficheros. El primero (`llama-kv-cache.cpp`) gestiona la caché KV con rotación Hadamard para cuantización, y el segundo (`llama-memory-hybrid-idx.cpp`) implementa una memoria híbrida con un indexer que mantiene pools de claves. Aquí van"
+ },
+ {
+  "rep": 1,
+  "b_ttft_s": 17.80888974998379,
+  "b_prompt_n": 8513,
+  "b_decode_tps": 13.97852363849207,
+  "b_srv_decode_tps": 13.978649941988605,
+  "b_acc": 0.5,
+  "b_draft_n": 66,
+  "a_before": 34.80161441083768,
+  "a_during_b_prefill": 0.7974980092220305,
+  "a_during_b_decode": 21.753540664307415,
+  "a_tokens_in_b_prefill": 15,
+  "a_acc": 0.689,
+  "b_text": "He revisado ambos ficheros. A continuación presento tres mejoras concretas de rendimiento, cada una con su justificación y una propuesta de implementación.\n\n---\n\n## 1. Eliminar el `std::map` en `init_rotation` y usar un array indexado por puntero\n\n**Problema"
+ }
+]

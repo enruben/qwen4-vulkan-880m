@@ -1,0 +1,29 @@
+12:03:14 e2e igpu (2): avail 47 GiB
+12:03:52 listo en 38 s, avail 4 GiB
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+{"rep": 0, "b_ttft_s": 18.81, "b_prompt_n": 8513, "b_decode_tps": 14.99, "b_srv_decode_tps": 14.99, "b_acc": 0.62, "b_draft_n": 61, "a_before": 35.8, "a_during_b_prefill": 1.61, "a_during_b_decode": 19.99, "a_tokens_in_b_prefill": 31, "a_acc": 0.65}
+{"rep": 1, "b_ttft_s": 17.81, "b_prompt_n": 8513, "b_decode_tps": 13.98, "b_srv_decode_tps": 13.98, "b_acc": 0.5, "b_draft_n": 66, "a_before": 34.8, "a_during_b_prefill": 0.8, "a_during_b_decode": 21.75, "a_tokens_in_b_prefill": 15, "a_acc": 0.69}
+12:03:53 slot 0: 45 tokens, 0 cached, prefill on igpu
+12:03:58 slot 1: 8513 tokens, 0 cached, prefill on igpu
+12:04:59 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:05:04 slot 1: 8513 tokens, 3 cached, prefill on igpu
+12:06:36 e2e igpu (3): avail 49 GiB
+12:07:02 listo en 26 s, avail 4 GiB
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+{"rep": 0, "b_ttft_s": 18.14, "b_prompt_n": 8513, "b_decode_tps": 17.24, "b_srv_decode_tps": 17.24, "b_acc": 0.72, "b_draft_n": 53, "a_before": 31.64, "a_during_b_prefill": 1.11, "a_during_b_decode": 21.35, "a_tokens_in_b_prefill": 21, "a_acc": 0.62}
+{"rep": 1, "b_ttft_s": 18.22, "b_prompt_n": 8513, "b_decode_tps": 16.19, "b_srv_decode_tps": 16.19, "b_acc": 0.63, "b_draft_n": 59, "a_before": 33.7, "a_during_b_prefill": 0.89, "a_during_b_decode": 24.43, "a_tokens_in_b_prefill": 17, "a_acc": 0.61}
+12:07:02 slot 0: 45 tokens, 0 cached, prefill on igpu
+12:07:07 slot 1: 8513 tokens, 0 cached, prefill on igpu
+12:08:08 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:08:13 slot 1: 8513 tokens, 3 cached, prefill on igpu
+12:09:49 e2e hyb (4): avail 49 GiB
+12:10:13 listo en 24 s, avail 4 GiB
+12:11:13 mem-guard: MemAvailable 1478960 kB, paro llama-server 3208507
+    raise RemoteDisconnected("Remote end closed connection without"
+                             " response")
+http.client.RemoteDisconnected: Remote end closed connection without response
+12:10:13 slot 0: 45 tokens, 0 cached, prefill on igpu
+12:10:49 slot 1: 8513 tokens, 0 cached, prefill on npu (8512 tokens prefilled in 24.85 s (342.5 tok/s), save 79.0 ms; convert + restore 5.97 s, total 31.5 s)
+12:11:13 slot 0: 45 tokens, 45 cached, prefill on igpu
+12:11:50 QUEUE_DONE e2e
+12:11:50 limpieza hecha
