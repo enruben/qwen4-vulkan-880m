@@ -1,0 +1,43 @@
+13:30:31 lock tomado
+13:30:31 eq orig 1
+prosa: 37 tok prompt, 128 generados, first [(36, -0.685843825340271), (6374, -1.326865553855896), (760, -1.6129258871078491)]
+codigo: 36 tok prompt, 128 generados, first [(2, -0.9185449481010437), (8160, -1.428222894668579), (36948, -2.469736337661743)]
+8k: 8507 tok prompt, 128 generados, first [(1465, -0.773446261882782), (2665, -1.9184811115264893), (88073, -1.9830982685089111)]
+hecho logs/eqf-orig1.json
+13:31:17 eq fused 1
+prosa: 37 tok prompt, 128 generados, first [(36, -0.685843825340271), (6374, -1.326865553855896), (760, -1.6129258871078491)]
+codigo: 36 tok prompt, 128 generados, first [(2, -0.9185449481010437), (8160, -1.428222894668579), (36948, -2.469736337661743)]
+8k: 8507 tok prompt, 128 generados, first [(1465, -0.773446261882782), (2665, -1.9184811115264893), (88073, -1.9830982685089111)]
+prosa: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+codigo: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+8k: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+hecho logs/eqf-fused1.json
+13:32:02 eq fused 2
+prosa: 37 tok prompt, 128 generados, first [(36, -0.685843825340271), (6374, -1.326865553855896), (760, -1.6129258871078491)]
+codigo: 36 tok prompt, 128 generados, first [(2, -0.9185449481010437), (8160, -1.428222894668579), (36948, -2.469736337661743)]
+8k: 8507 tok prompt, 128 generados, first [(1465, -0.773446261882782), (2665, -1.9184811115264893), (88073, -1.9830982685089111)]
+prosa: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+codigo: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+8k: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+hecho logs/eqf-fused2.json
+13:32:47 eq orig 2 (control)
+prosa: 37 tok prompt, 128 generados, first [(36, -0.685843825340271), (6374, -1.326865553855896), (760, -1.6129258871078491)]
+codigo: 36 tok prompt, 128 generados, first [(2, -0.9185449481010437), (8160, -1.428222894668579), (36948, -2.469736337661743)]
+8k: 8507 tok prompt, 128 generados, first [(1465, -0.773446261882782), (2665, -1.9184811115264893), (88073, -1.9830982685089111)]
+prosa: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+codigo: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+8k: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+hecho logs/eqf-orig2.json
+prosa orig2 vs fused2 ids IGUALES
+codigo orig2 vs fused2 ids IGUALES
+8k orig2 vs fused2 ids IGUALES
+13:33:31 bench 1 configs/q4-best-c32-z5.json: avail 51 GiB
+{'name': 'q4-best-c32-z5', 'ok': True, 'startup_s': 12.0, 'dec_short': 27.71, 'dec_short_all': [30.02, 27.13, 26.15, 27.53, 30.78, 27.9], 'draft_accept': 0.471, 'pp_16384': 483.4, 'dec_16384': 50.39, 'accept_16384': 0.973, 'mem_gib': 27.65, 'flags': []}
+13:35:12 bench 2 configs/q4-best-c32-z5-fused.json: avail 51 GiB
+{'name': 'q4-best-c32-z5-fused', 'ok': True, 'startup_s': 12.0, 'dec_short': 28.11, 'dec_short_all': [29.36, 27.61, 26.59, 27.75, 31.44, 28.46], 'draft_accept': 0.471, 'pp_16384': 493.5, 'dec_16384': 47.16, 'accept_16384': 0.872, 'mem_gib': 27.64, 'flags': []}
+13:37:12 bench 3 configs/q4-best-c32-z5-fused.json: avail 51 GiB
+{'name': 'q4-best-c32-z5-fused', 'ok': True, 'startup_s': 12.0, 'dec_short': 27.97, 'dec_short_all': [30.12, 27.6, 26.53, 27.69, 31.48, 28.25], 'draft_accept': 0.471, 'pp_16384': 496.1, 'dec_16384': 53.31, 'accept_16384': 0.972, 'mem_gib': 27.63, 'flags': []}
+13:39:12 bench 4 configs/q4-best-c32-z5.json: avail 51 GiB
+{'name': 'q4-best-c32-z5', 'ok': True, 'startup_s': 12.0, 'dec_short': 27.93, 'dec_short_all': [29.77, 27.37, 26.4, 27.61, 31.27, 28.25], 'draft_accept': 0.471, 'pp_16384': 495.5, 'dec_16384': 44.14, 'accept_16384': 0.8, 'mem_gib': 27.64, 'flags': []}
+13:41:12 QUEUE_DONE fused
+13:41:12 limpieza hecha

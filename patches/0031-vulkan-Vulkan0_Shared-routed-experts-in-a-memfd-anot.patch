@@ -1,0 +1,435 @@
+From cb3061a6fd69589de94919cd18e9f38b8b609100 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Rub=C3=A9n=20Fern=C3=A1ndez?=
+ <129730697+enruben@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 14:15:18 +0100
+Subject: [PATCH] vulkan : Vulkan0_Shared, routed experts in a memfd another
+ process can map
+
+With GGML_VK_SHARED_EXPERTS=<manifest path> the Vulkan device gets an
+extra buffer type, <device>_Shared, usable with -ot (for example
+-ot "ffn_(gate_up|down)_exps=Vulkan0_Shared"). Its buffers are slices of
+one process-wide memfd (F_SEAL_SHRINK, grown per buffer): each slice is
+turned into a dma-buf with /dev/udmabuf and imported into Vulkan
+(VK_EXT_external_memory_dma_buf, host-visible cached memory type), and
+the CPU maps the memfd itself. Tensors are 4096-aligned and each slice
+keeps >= 8 KiB of readable slack, for the NPU DMA. The slice is faulted
+in with MADV_HUGEPAGE first, so with shmem_enabled=advise it is made of
+2 MiB pages (contiguous runs for the GPU page tables).
+
+After the model load, llama publishes the layout through the backend
+proc "ggml_backend_shared_weights_publish": the manifest
+{"pid", "fds", "size", "tensors": {name: {fd_index, offset, type, ne,
+nb}}} is written atomically, and another process (the NPU engine) opens
+/proc/<pid>/fd/<fd> to map the same pages. -ot now also lists the extra
+buffer types of the GPU devices.
+
+Radeon 880M, Qwen4-35B-A3B UD-Q4_K_XL (fused gate/up), 81 expert
+tensors, 20.2 GiB memfd: greedy ids and logprobs identical to the normal
+allocation (3 prompts x 128 tokens), used memory the same (no copy).
+ABBA (normal, shared, shared, normal): decode 28.36 / 27.94 / 27.90 /
+28.21 tok/s (-1.3 %, lower in every one of the 6 prompts), pp 16K
+499.1 / 504.8 / 504.0 / 494.3, with shmem_enabled=never (4 KiB pages).
+---
+ common/arg.cpp                               |   8 +
+ ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp | 263 +++++++++++++++++++
+ ggml/src/ggml-vulkan/ggml-vulkan-common.h    |   2 +
+ ggml/src/ggml-vulkan/ggml-vulkan-types.h     |   1 +
+ ggml/src/ggml-vulkan/ggml-vulkan.cpp         |  24 ++
+ src/llama-model.cpp                          |   8 +
+ 6 files changed, 306 insertions(+)
+
+diff --git a/common/arg.cpp b/common/arg.cpp
+index 7b9db4263..f14d66481 100644
+--- a/common/arg.cpp
++++ b/common/arg.cpp
+@@ -236,6 +236,14 @@ static void parse_tensor_buffer_overrides(const std::string & value, std::vector
+         if (buft) {
+             buft_list[ggml_backend_buft_name(buft)] = buft;
+         }
++        // the extra buffer types of the GPU devices, for example Vulkan0_Shared
++        if (ggml_backend_dev_type(dev) != GGML_BACKEND_DEVICE_TYPE_CPU) {
++            auto get_extra_bufts = (ggml_backend_dev_get_extra_bufts_t)
++                ggml_backend_reg_get_proc_address(ggml_backend_dev_backend_reg(dev), "ggml_backend_dev_get_extra_bufts");
++            for (auto * extra = get_extra_bufts ? get_extra_bufts(dev) : nullptr; extra && *extra; ++extra) {
++                buft_list[ggml_backend_buft_name(*extra)] = *extra;
++            }
++        }
+     }
+ 
+     for (const auto & override : string_split<std::string>(value, ',')) {
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp b/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp
+index 86b6db974..a3e767190 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp
+@@ -1086,3 +1086,266 @@ vk_buffer ggml_vk_buffer_from_host_ptr(vk_device & device, void * ptr, size_t si
+     return buf;
+ }
+ 
++// GGML_VK_SHARED_EXPERTS=<manifest path>: the buffer type <device>_Shared puts its buffers in slices of one process-wide
++// memfd, imported into Vulkan as udmabuf dma-bufs, so that another process (the NPU engine) maps the same pages through
++// /proc/<pid>/fd/<fd>; the manifest written after the model load gives the offset of each tensor in the memfd
++#if defined(__linux__)
++#include <cinttypes>
++#include <fcntl.h>
++#include <linux/udmabuf.h>
++#include <sys/ioctl.h>
++#include <sys/mman.h>
++#include <unistd.h>
++
++struct vk_shared_tensor {
++    ggml_backend_buffer_t buffer;
++    std::string name;
++    ggml_type type;
++    int64_t ne[GGML_MAX_DIMS];
++    size_t nb[GGML_MAX_DIMS];
++    size_t offset; // bytes into the memfd
++};
++
++static struct {
++    std::mutex mutex;
++    int memfd = -1;
++    int udmabuf = -1;
++    size_t size = 0;
++    std::map<ggml_backend_buffer_t, std::pair<size_t, size_t>> buffer_slice; // buffer -> offset and size of its slice in the memfd
++    std::vector<vk_shared_tensor> tensors;
++} vk_shared;
++
++// one udmabuf slice of the memfd, mapped by the CPU at ptr, imported as a host-visible Vulkan buffer of `size` bytes
++static vk_buffer ggml_vk_shared_import(vk_device & device, int dmabuf, void * ptr, size_t size, size_t slice) {
++    vk_buffer buf = std::make_shared<vk_buffer_struct>();
++
++    vk::BufferUsageFlags usage_flags = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferSrc | vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eIndirectBuffer;
++    vk::MemoryAllocateFlagsInfo mem_flags_info {};
++    if (device->buffer_device_address) {
++        usage_flags |= vk::BufferUsageFlagBits::eShaderDeviceAddress;
++        mem_flags_info.flags |= vk::MemoryAllocateFlagBits::eDeviceAddress;
++    }
++    vk::ExternalMemoryBufferCreateInfo external_memory_bci { vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT };
++    vk::BufferCreateInfo buffer_create_info { vk::BufferCreateFlags(), size, usage_flags, vk::SharingMode::eExclusive, 0, nullptr, &external_memory_bci };
++    buf->buffer = device->device.createBuffer(buffer_create_info);
++
++    const vk::MemoryRequirements mem_req = device->device.getBufferMemoryRequirements(buf->buffer);
++    const vk::MemoryFdPropertiesKHR fd_props = device->device.getMemoryFdPropertiesKHR(vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT, dmabuf);
++    const vk::PhysicalDeviceMemoryProperties mem_props = device->physical_device.getMemoryProperties();
++    const vk::MemoryPropertyFlags want = vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent;
++    uint32_t type_idx = 0;
++    while (type_idx < mem_props.memoryTypeCount &&
++           !((fd_props.memoryTypeBits & mem_req.memoryTypeBits & (1u << type_idx)) && (mem_props.memoryTypes[type_idx].propertyFlags & want) == want)) {
++        type_idx++;
++    }
++    if (type_idx == mem_props.memoryTypeCount) {
++        device->device.destroyBuffer(buf->buffer);
++        throw vk::OutOfDeviceMemoryError("no host-visible memory type for the udmabuf import");
++    }
++
++    // on success the driver owns the dma-buf fd
++    vk::ImportMemoryFdInfoKHR import_info { vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT, dmabuf, &mem_flags_info };
++    try {
++        buf->device_memory = device->device.allocateMemory({ slice, type_idx, &import_info });
++    } catch (const vk::SystemError & e) {
++        device->device.destroyBuffer(buf->buffer);
++        throw;
++    }
++    buf->memory_property_flags = mem_props.memoryTypes[type_idx].propertyFlags;
++    buf->ptr = ptr;
++    device->device.bindBufferMemory(buf->buffer, buf->device_memory, 0);
++    buf->device = device;
++    buf->size = size;
++    if (device->buffer_device_address) {
++        buf->bda_addr = device->device.getBufferAddress(vk::BufferDeviceAddressInfo(buf->buffer));
++    }
++    device->memory_logger->log_allocation(buf, size);
++    return buf;
++}
++
++static enum ggml_status ggml_backend_vk_shared_buffer_init_tensor(ggml_backend_buffer_t buffer, ggml_tensor * tensor) {
++    if (tensor->view_src == nullptr) {
++        std::lock_guard<std::mutex> lock(vk_shared.mutex);
++        auto it = vk_shared.buffer_slice.find(buffer);
++        if (it != vk_shared.buffer_slice.end()) {
++            vk_shared_tensor t { buffer, tensor->name, tensor->type, {}, {}, it->second.first + vk_tensor_offset(tensor) };
++            std::copy(tensor->ne, tensor->ne + GGML_MAX_DIMS, t.ne);
++            std::copy(tensor->nb, tensor->nb + GGML_MAX_DIMS, t.nb);
++            vk_shared.tensors.push_back(std::move(t));
++        }
++    }
++    return ggml_backend_vk_buffer_init_tensor(buffer, tensor);
++}
++
++static void ggml_backend_vk_shared_buffer_free_buffer(ggml_backend_buffer_t buffer) {
++    void * ptr = ((ggml_backend_vk_buffer_context *) buffer->context)->dev_buffer->ptr;
++    size_t slice = 0;
++    {
++        // the slice stays in the memfd: freed shared buffers are not reused
++        std::lock_guard<std::mutex> lock(vk_shared.mutex);
++        auto it = vk_shared.buffer_slice.find(buffer);
++        if (it != vk_shared.buffer_slice.end()) {
++            slice = it->second.second;
++            vk_shared.buffer_slice.erase(it);
++        }
++        vk_shared.tensors.erase(std::remove_if(vk_shared.tensors.begin(), vk_shared.tensors.end(),
++                                               [buffer](const vk_shared_tensor & t) { return t.buffer == buffer; }), vk_shared.tensors.end());
++    }
++    ggml_backend_vk_buffer_free_buffer(buffer);
++    if (slice) {
++        munmap(ptr, slice);
++    }
++}
++
++static ggml_backend_buffer_t ggml_backend_vk_shared_buffer_type_alloc_buffer(ggml_backend_buffer_type_t buft, size_t size) {
++    static ggml_backend_buffer_i iface = [] {
++        ggml_backend_buffer_i i = ggml_backend_vk_buffer_interface;
++        i.free_buffer = ggml_backend_vk_shared_buffer_free_buffer;
++        i.init_tensor = ggml_backend_vk_shared_buffer_init_tensor;
++        return i;
++    }();
++    ggml_backend_vk_buffer_type_context * ctx = (ggml_backend_vk_buffer_type_context *) buft->context;
++    if (size == 0) {
++        // dummy buffer (memory-fit pass)
++        ggml_backend_vk_buffer_context * bufctx = new ggml_backend_vk_buffer_context(ctx->device, ggml_vk_create_buffer_device(ctx->device, 0), ctx->name);
++        return ggml_backend_buffer_init(buft, iface, bufctx, size);
++    }
++
++    std::lock_guard<std::mutex> lock(vk_shared.mutex);
++    if (vk_shared.memfd < 0) {
++        // udmabuf needs F_SEAL_SHRINK; growing stays allowed, so each buffer is a new slice of the same memfd
++        vk_shared.memfd = memfd_create("ggml-vk-shared", MFD_ALLOW_SEALING);
++        vk_shared.udmabuf = open("/dev/udmabuf", O_RDWR | O_CLOEXEC);
++        if (vk_shared.memfd < 0 || vk_shared.udmabuf < 0 || fcntl(vk_shared.memfd, F_ADD_SEALS, F_SEAL_SHRINK) != 0) {
++            GGML_LOG_ERROR("ggml_vulkan: shared weights: memfd/udmabuf setup failed: %s\n", strerror(errno));
++            return nullptr;
++        }
++    }
++    // keep >= 8 KiB of readable slack after each buffer: the NPU DMA reads a little past the end of a tensor
++    const size_t offset = vk_shared.size;
++    const size_t slice  = GGML_PAD(size + 8192, 2u << 20);
++    if (ftruncate(vk_shared.memfd, offset + slice) != 0) {
++        GGML_LOG_ERROR("ggml_vulkan: shared weights: growing the memfd to %zu bytes failed: %s\n", offset + slice, strerror(errno));
++        return nullptr;
++    }
++    vk_shared.size += slice;
++
++    // the CPU maps the memfd itself (mapping the imported BO through the GPU driver faults with SIGBUS); the slice is
++    // faulted in here, as 2 MiB pages when shmem THP allows it (shmem_enabled=advise): physically contiguous runs let the
++    // GPU page tables use large fragments, like the native allocations
++    void * ptr = mmap(nullptr, slice, PROT_READ | PROT_WRITE, MAP_SHARED, vk_shared.memfd, offset);
++    if (ptr == MAP_FAILED) {
++        GGML_LOG_ERROR("ggml_vulkan: shared weights: mmap of the memfd failed: %s\n", strerror(errno));
++        return nullptr;
++    }
++    madvise(ptr, slice, MADV_HUGEPAGE);
++    madvise(ptr, slice, MADV_POPULATE_WRITE);
++
++    udmabuf_create create {};
++    create.memfd  = vk_shared.memfd;
++    create.flags  = UDMABUF_FLAGS_CLOEXEC;
++    create.offset = offset;
++    create.size   = slice;
++    const int dmabuf = ioctl(vk_shared.udmabuf, UDMABUF_CREATE, &create);
++    if (dmabuf < 0) {
++        GGML_LOG_ERROR("ggml_vulkan: shared weights: UDMABUF_CREATE of %zu bytes failed: %s\n", slice, strerror(errno));
++        munmap(ptr, slice);
++        return nullptr;
++    }
++
++    vk_buffer dev_buffer;
++    try {
++        dev_buffer = ggml_vk_shared_import(ctx->device, dmabuf, ptr, size, slice);
++    } catch (const vk::SystemError & e) {
++        close(dmabuf);
++        munmap(ptr, slice);
++        GGML_LOG_ERROR("ggml_vulkan: shared weights: importing a %zu-byte udmabuf failed: %s\n", slice, e.what());
++        return nullptr;
++    }
++
++    ggml_backend_vk_buffer_context * bufctx = new ggml_backend_vk_buffer_context(ctx->device, std::move(dev_buffer), ctx->name);
++    ggml_backend_buffer_t buffer = ggml_backend_buffer_init(buft, iface, bufctx, size);
++    vk_shared.buffer_slice[buffer] = { offset, slice };
++    return buffer;
++}
++
++static size_t ggml_backend_vk_shared_buffer_type_get_alignment(ggml_backend_buffer_type_t buft) {
++    return 4096; // page-aligned tensors: the NPU maps them per page
++
++    GGML_UNUSED(buft);
++}
++
++static size_t ggml_backend_vk_shared_buffer_type_get_max_size(ggml_backend_buffer_type_t buft) {
++    ggml_backend_vk_buffer_type_context * ctx = (ggml_backend_vk_buffer_type_context *) buft->context;
++    // the slice (size + slack, rounded to 2 MiB) is one allocation, below maxMemoryAllocationSize
++    return std::min(ctx->device->max_buffer_size, ctx->device->max_memory_allocation_size) - (4u << 20);
++}
++
++ggml_backend_buffer_type_t ggml_backend_vk_shared_buffer_type(size_t dev_num) {
++    static std::mutex mutex;
++    static ggml_backend_buffer_type bufts[GGML_VK_MAX_DEVICES];
++    if (getenv("GGML_VK_SHARED_EXPERTS") == nullptr || dev_num >= GGML_VK_MAX_DEVICES) {
++        return nullptr;
++    }
++    vk_device dev = ggml_vk_get_device(dev_num);
++    if (!dev->external_memory_dma_buf) {
++        return nullptr;
++    }
++    std::lock_guard<std::mutex> lock(mutex);
++    if (bufts[dev_num].context == nullptr) {
++        bufts[dev_num] = {
++            /* .iface    = */ {
++                /* .get_name         = */ ggml_backend_vk_buffer_type_name, // same function: the rest of the backend treats it as a Vulkan buffer
++                /* .alloc_buffer     = */ ggml_backend_vk_shared_buffer_type_alloc_buffer,
++                /* .alloc_buffer_n   = */ NULL,
++                /* .get_alignment    = */ ggml_backend_vk_shared_buffer_type_get_alignment,
++                /* .get_max_size     = */ ggml_backend_vk_shared_buffer_type_get_max_size,
++                /* .get_alloc_size   = */ ggml_backend_vk_buffer_type_get_alloc_size,
++                /* .get_alloc_size_n = */ NULL,
++                /* .is_host          = */ NULL,
++            },
++            /* .device   = */ ggml_backend_reg_dev_get(ggml_backend_vk_reg(), dev_num),
++            /* .context  = */ new ggml_backend_vk_buffer_type_context{ dev->name + "_Shared", dev },
++        };
++    }
++    return &bufts[dev_num];
++}
++
++// write the manifest atomically: {"pid", "fds", "size", "tensors": {name: {fd_index, offset, type, ne, nb}}}
++void ggml_backend_vk_shared_publish() {
++    const char * path = getenv("GGML_VK_SHARED_EXPERTS");
++    std::lock_guard<std::mutex> lock(vk_shared.mutex);
++    if (path == nullptr || vk_shared.memfd < 0) {
++        return;
++    }
++    const std::string tmp = std::string(path) + ".tmp";
++    FILE * f = fopen(tmp.c_str(), "w");
++    if (f == nullptr) {
++        GGML_LOG_ERROR("ggml_vulkan: shared weights: cannot write %s: %s\n", tmp.c_str(), strerror(errno));
++        return;
++    }
++    fprintf(f, "{\"pid\": %d, \"fds\": [%d], \"size\": [%zu], \"tensors\": {", (int) getpid(), vk_shared.memfd, vk_shared.size);
++    for (size_t i = 0; i < vk_shared.tensors.size(); i++) {
++        const vk_shared_tensor & t = vk_shared.tensors[i];
++        fprintf(f, "%s\n  \"%s\": {\"fd_index\": 0, \"offset\": %zu, \"type\": \"%s\", \"ne\": [%" PRId64 ", %" PRId64 ", %" PRId64 ", %" PRId64 "], \"nb\": [%zu, %zu, %zu, %zu]}",
++                i ? "," : "", t.name.c_str(), t.offset, ggml_type_name(t.type), t.ne[0], t.ne[1], t.ne[2], t.ne[3], t.nb[0], t.nb[1], t.nb[2], t.nb[3]);
++    }
++    fprintf(f, "\n}}\n");
++    const bool ok = fflush(f) == 0 && fsync(fileno(f)) == 0;
++    fclose(f);
++    if (!ok || rename(tmp.c_str(), path) != 0) {
++        GGML_LOG_ERROR("ggml_vulkan: shared weights: cannot publish %s: %s\n", path, strerror(errno));
++        return;
++    }
++    GGML_LOG_INFO("ggml_vulkan: shared weights: %zu tensors in a %.2f GiB memfd (pid %d fd %d), manifest %s\n",
++                  vk_shared.tensors.size(), vk_shared.size / 1073741824.0, (int) getpid(), vk_shared.memfd, path);
++}
++#else
++ggml_backend_buffer_type_t ggml_backend_vk_shared_buffer_type(size_t dev_num) {
++    return nullptr;
++
++    GGML_UNUSED(dev_num);
++}
++
++void ggml_backend_vk_shared_publish() {}
++#endif
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-common.h b/ggml/src/ggml-vulkan/ggml-vulkan-common.h
+index e03cf9e70..110cb3280 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-common.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-common.h
+@@ -68,6 +68,8 @@ void ggml_vk_buffer_copy_n(const vk_buffer_copy_region * regions, size_t n);
+ void ggml_vk_buffer_memset_async(vk_context& ctx, vk_buffer& dst, size_t offset, uint32_t c, size_t size);
+ void ggml_vk_buffer_memset(vk_buffer& dst, size_t offset, uint32_t c, size_t size);
+ vk_buffer ggml_vk_buffer_from_host_ptr(vk_device & device, void * ptr, size_t size);
++ggml_backend_buffer_type_t ggml_backend_vk_shared_buffer_type(size_t dev_num);
++void ggml_backend_vk_shared_publish();
+ 
+ // pipelines
+ size_t vk_tensor_offset(const ggml_tensor * tensor);
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index 1a68e628a..89edef517 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -763,6 +763,7 @@ struct vk_device_struct {
+     uint64_t min_imported_host_pointer_alignment;
+     bool external_memory_host {};
+     bool external_semaphore {};
++    bool external_memory_dma_buf {};  // GGML_VK_SHARED_EXPERTS: memfd-backed udmabuf imports
+     bool fp16;
+     bool bf16;
+     bool pipeline_robustness;
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index a328a8d10..daf73d143 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -5014,6 +5014,7 @@ vk_device ggml_vk_get_device(size_t idx) {
+         bool coopmat2_support = false;
+         bool coopmat2_decode_vector_support = false;
+         bool pipeline_executable_properties_support = false;
++        bool external_memory_fd = false;
+         bool internally_sync_support = false;
+         device->coopmat_support = false;
+         device->integer_dot_product = false;
+@@ -5098,6 +5099,10 @@ vk_device ggml_vk_get_device(size_t idx) {
+                 device->external_memory_host = true;
+             } else if (strcmp("VK_KHR_external_semaphore_fd", properties.extensionName) == 0) {
+                 device->external_semaphore = true;
++            } else if (strcmp("VK_KHR_external_memory_fd", properties.extensionName) == 0) {
++                external_memory_fd = true;
++            } else if (strcmp("VK_EXT_external_memory_dma_buf", properties.extensionName) == 0) {
++                device->external_memory_dma_buf = getenv("GGML_VK_SHARED_EXPERTS") != nullptr;
+ #if defined(VK_EXT_shader_64bit_indexing)
+             } else if (strcmp("VK_EXT_shader_64bit_indexing", properties.extensionName) == 0) {
+                 device->shader_64b_indexing = true;
+@@ -5483,6 +5488,11 @@ vk_device ggml_vk_get_device(size_t idx) {
+         if (device->external_semaphore) {
+             device_extensions.push_back("VK_KHR_external_semaphore_fd");
+         }
++        device->external_memory_dma_buf = device->external_memory_dma_buf && external_memory_fd;
++        if (device->external_memory_dma_buf) {
++            device_extensions.push_back("VK_KHR_external_memory_fd");
++            device_extensions.push_back("VK_EXT_external_memory_dma_buf");
++        }
+ 
+ #if defined(VK_EXT_shader_64bit_indexing)
+         VkPhysicalDeviceShader64BitIndexingFeaturesEXT shader_64bit_indexing_features {};
+@@ -19648,8 +19658,22 @@ static ggml_backend_dev_t ggml_backend_vk_reg_get_device(ggml_backend_reg_t reg,
+     return devices[device];
+ }
+ 
++// <device>_Shared (GGML_VK_SHARED_EXPERTS), for -ot: tensors placed there share their pages with another process
++static ggml_backend_buffer_type_t * ggml_backend_vk_device_get_extra_bufts(ggml_backend_dev_t dev) {
++    static ggml_backend_buffer_type_t bufts[GGML_VK_MAX_DEVICES][2] = {};
++    ggml_backend_vk_device_context * ctx = (ggml_backend_vk_device_context *)dev->context;
++    bufts[ctx->device][0] = ggml_backend_vk_shared_buffer_type(ctx->device);
++    return bufts[ctx->device];
++}
++
+ static void * ggml_backend_vk_reg_get_proc_address(ggml_backend_reg_t reg, const char * name) {
+     UNUSED(reg);
++    if (strcmp(name, "ggml_backend_dev_get_extra_bufts") == 0) {
++        return (void *) ggml_backend_vk_device_get_extra_bufts;
++    }
++    if (strcmp(name, "ggml_backend_shared_weights_publish") == 0) {
++        return (void *) ggml_backend_vk_shared_publish;
++    }
+ #if !defined(_WIN32)
+     if (strcmp(name, "ggml_backend_comm_init") == 0) {
+         return (void *) ggml_backend_vk_comm_init;
+diff --git a/src/llama-model.cpp b/src/llama-model.cpp
+index 4de6e71c1..2d8c43940 100644
+--- a/src/llama-model.cpp
++++ b/src/llama-model.cpp
+@@ -2154,6 +2154,14 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
+         }
+     }
+ 
++    // a backend that shares weights with another process (GGML_VK_SHARED_EXPERTS) publishes their layout once they are loaded
++    for (size_t i = 0; i < ggml_backend_reg_count(); i++) {
++        auto * publish_fn = (void (*)()) ggml_backend_reg_get_proc_address(ggml_backend_reg_get(i), "ggml_backend_shared_weights_publish");
++        if (publish_fn) {
++            publish_fn();
++        }
++    }
++
+     if (use_mmap_buffer) {
+         for (auto & mapping : ml.mappings) {
+             pimpl->mappings.emplace_back(std::move(mapping));
+-- 
+2.56.1
+

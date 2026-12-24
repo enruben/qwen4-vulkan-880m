@@ -1,0 +1,74 @@
+16:12:50 lock tomado; avail 50 GiB
+16:12:50 xclbin GGUF: 32d7733b858d4c89
+16:12:50 own: avail 50 GiB
+16:13:51 own: rc 0; 3 volcados
+qwen4_moe npu: 21.35 GB of weights in 5.5 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 5.5 s
+q16k dump: 16813 tokens prefilled in 34.00 s (494.6 tok/s), save 150.1 ms
+q2k dump: 1822 tokens prefilled in 3.05 s (597.9 tok/s), save 14.9 ms
+q8k dump: 8506 tokens prefilled in 16.23 s (524.2 tok/s), save 42.8 ms
+16:13:51 rf1: avail 50 GiB
+16:15:38 rf1: rc 0; 3 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.8 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.4 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.3 s
+npu decode: 2.73 GB of weights, setup 1.4 s
+q16k dump: 16813 tokens prefilled in 57.17 s (294.1 tok/s), save 80.6 ms
+q2k dump: 1822 tokens prefilled in 5.91 s (308.1 tok/s), save 12.7 ms
+q8k dump: 8506 tokens prefilled in 29.35 s (289.8 tok/s), save 41.2 ms
+qwen4_moe prefill: rerun layer 10 gate_up fmt 2 rows 24768: 348 of 12681216 differ, non-finite 0 / 0
+16:15:38 own: avail 50 GiB
+16:16:40 own: rc 0; 6 volcados
+q16k dump: 16813 tokens prefilled in 34.00 s (494.6 tok/s), save 150.1 ms
+q2k dump: 1822 tokens prefilled in 3.05 s (597.9 tok/s), save 14.9 ms
+q8k dump: 8506 tokens prefilled in 16.23 s (524.2 tok/s), save 42.8 ms
+qwen4_moe npu: 21.35 GB of weights in 5.5 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 5.5 s
+q16k dump: 16813 tokens prefilled in 34.12 s (492.8 tok/s), save 184.4 ms
+q2k dump: 1822 tokens prefilled in 3.11 s (585.8 tok/s), save 13.8 ms
+q8k dump: 8506 tokens prefilled in 16.30 s (521.8 tok/s), save 44.3 ms
+16:16:40 rf2: avail 51 GiB
+16:18:26 rf2: rc 0; 3 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.9 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.5 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.3 s
+npu decode: 2.73 GB of weights, setup 1.5 s
+q16k dump: 16813 tokens prefilled in 56.78 s (296.1 tok/s), save 77.1 ms
+q2k dump: 1822 tokens prefilled in 5.66 s (321.9 tok/s), save 13.0 ms
+q8k dump: 8506 tokens prefilled in 29.75 s (285.9 tok/s), save 39.9 ms
+qwen4_moe prefill: rerun layer 26 gate_up fmt 3 rows 26176: 69 of 13402112 differ, non-finite 0 / 0
+16:18:26 own: avail 50 GiB
+16:19:28 own: rc 0; 9 volcados
+q16k dump: 16813 tokens prefilled in 34.12 s (492.8 tok/s), save 184.4 ms
+q2k dump: 1822 tokens prefilled in 3.11 s (585.8 tok/s), save 13.8 ms
+q8k dump: 8506 tokens prefilled in 16.30 s (521.8 tok/s), save 44.3 ms
+qwen4_moe npu: 21.35 GB of weights in 5.3 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 5.3 s
+q16k dump: 16813 tokens prefilled in 34.55 s (486.6 tok/s), save 120.5 ms
+q2k dump: 1822 tokens prefilled in 3.10 s (588.5 tok/s), save 12.8 ms
+q8k dump: 8506 tokens prefilled in 16.35 s (520.4 tok/s), save 40.9 ms
+16:19:28 rf3: avail 51 GiB
+16:21:17 rf3: rc 0; 3 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.7 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.6 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.2 s
+npu decode: 2.73 GB of weights, setup 1.6 s
+q16k dump: 16813 tokens prefilled in 59.79 s (281.2 tok/s), save 87.2 ms
+q2k dump: 1822 tokens prefilled in 5.79 s (314.5 tok/s), save 13.4 ms
+q8k dump: 8506 tokens prefilled in 29.25 s (290.8 tok/s), save 39.0 ms
+qwen4_moe prefill: rerun layer 4 gate_up fmt 2 rows 26432: 7192 of 13533184 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 5 down fmt 3 rows 26816: 1120 of 54919168 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 9 down fmt 3 rows 26304: 6341 of 53870592 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 8 gate_up fmt 2 rows 26240: 2625 of 13434880 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 11 gate_up fmt 2 rows 27584: 4741 of 14123008 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 27 gate_up fmt 3 rows 26560: 7625 of 13598720 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 0 gate_up fmt 2 rows 25088: 156 of 12845056 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 2 gate_up fmt 2 rows 14592: 105 of 7471104 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 12 down fmt 3 rows 14336: 1752 of 29360128 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 27 down fmt 4 rows 14848: 126 of 30408704 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 37 gate_up fmt 3 rows 13696: 1327 of 7012352 differ, non-finite 0 / 0
+16:21:17 QUEUE_DONE shx3-nan
+16:21:17 limpieza hecha

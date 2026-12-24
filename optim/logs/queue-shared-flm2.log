@@ -1,0 +1,62 @@
+14:28:22 lock tomado; avail 51 GiB
+14:28:22 xclbin GGUF: c89f951b82f0f147
+14:28:22 warm: avail 51 GiB
+  exp_gu        40   1344.01    1.82    92.23
+  exp_dn        40    741.07    1.65     2.66
+q2k dump: 1822 tokens prefilled in 4.86 s (374.7 tok/s), save 14.8 ms
+14:28:41 s3a: avail 49 GiB
+  exp_gu        40   1344.70    1.82    88.95
+  exp_dn        40    742.34    1.65     2.67
+  exp_gu       200   6520.32    1.75   413.68
+  exp_dn       200   3603.91    1.58     8.61
+  exp_gu       360  12197.76    1.85   765.26
+  exp_dn       360   6752.24    1.67    15.84
+q2k dump: 1822 tokens prefilled in 4.61 s (394.9 tok/s), save 15.9 ms
+q8k dump: 8506 tokens prefilled in 24.11 s (352.8 tok/s), save 37.5 ms
+q16k dump: 16813 tokens prefilled in 47.01 s (357.7 tok/s), save 75.0 ms
+14:30:11 s3b: avail 50 GiB
+  exp_gu        40   1347.11    1.82    89.86
+  exp_dn        40    741.56    1.65     2.23
+  exp_gu       200   6515.72    1.75   414.33
+  exp_dn       200   3584.51    1.59     6.35
+  exp_gu       360  12205.09    1.85   754.21
+  exp_dn       360   6750.50    1.67    14.55
+q2k dump: 1822 tokens prefilled in 4.62 s (394.3 tok/s), save 18.3 ms
+q8k dump: 8506 tokens prefilled in 23.77 s (357.9 tok/s), save 43.6 ms
+q16k dump: 16813 tokens prefilled in 46.71 s (359.9 tok/s), save 76.6 ms
+14:31:39 real: llama-server con expertos en memfd + FLM sobre su memfd
+llama-server pid 3830248 healthy in 10 s; memfds [14] 20.20 GiB
+flm_shared_launch: 1 memfd(s) of llama-server 3830248, 20.20 GiB
+  exp_gu        40   1341.73    1.82   106.36
+  exp_dn        40    740.11    1.65     0.91
+  exp_gu       200   6517.66    1.75   406.53
+  exp_dn       200   3595.78    1.59     7.67
+  exp_gu       360  12211.40    1.85   789.17
+  exp_dn       360   6748.95    1.67    13.96
+q2k dump: 1822 tokens prefilled in 4.78 s (380.9 tok/s), save 16.6 ms
+q8k dump: 8506 tokens prefilled in 23.73 s (358.5 tok/s), save 43.2 ms
+q16k dump: 16813 tokens prefilled in 46.78 s (359.4 tok/s), save 78.5 ms
+flm rc 0
+q2k s3a vs s3b: igual
+q2k s3a vs real: igual
+q2k s3a vs shared2: DISTINTO
+q8k s3a vs s3b: igual
+q8k s3a vs real: igual
+q8k s3a vs shared2: DISTINTO
+q16k s3a vs s3b: igual
+q16k s3a vs real: igual
+q16k s3a vs shared2: DISTINTO
+14:33:09 QUEUE_DONE shx2
+14:33:09 limpieza hecha
+14:33:16 q2k restaurar s3a (xclbin c89f) en UD
+restore shared3: 0.04 s; cont 1 pp + 128 tok @ 26.2 tok/s; greedy igual a la referencia en 19/128 tokens
+  first top: [(57626, -0.5209153294563293), (550, -1.704179048538208), (60856, -3.097773790359497)] | ref: [[57626, -0.8024505376815796], [550, -1.7390044927597046], [8482, -2.203005075454712]]
+  text: Esta función (en realidad, la clase `llama_memory_hybrid`) actúa como un contenedor que combina dos tipos de memoria en 
+14:33:31 q8k restaurar s3a (xclbin c89f) en UD
+restore shared3: 0.09 s; cont 1 pp + 128 tok @ 24.2 tok/s; greedy igual a la referencia en 0/128 tokens
+  first top: [(1465, -0.6469866633415222), (1237, -2.0408236980438232), (88073, -2.18438982963562)] | ref: [[2665, -0.8537620306015015], [1465, -1.3764861822128296], [32, -2.551781177520752]]
+  text: He analizado en detalle los dos fragmentos de código. El primero (`llama-kv-cache.h` / `.cpp`) gestiona la asignación de
+14:33:47 q16k restaurar s3a (xclbin c89f) en UD
+restore shared3: 0.14 s; cont 1 pp + 128 tok @ 23.5 tok/s; greedy igual a la referencia en 0/128 tokens
+  first top: [(2665, -1.9260027408599854), (53, -2.135906457901001), (13386, -2.1477291584014893)] | ref: [[13386, -1.4296258687973022], [2665, -1.8106988668441772], [53, -2.0060245990753174]]
+  text: No puedo valorar esto. El texto que has pegado son tres fragmentos de código C++ (de lo que parece, un proyecto tipo lla

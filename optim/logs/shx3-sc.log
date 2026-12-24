@@ -1,0 +1,52 @@
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.7 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 10 layers packed, 0.5 GB, 0.5 s
+qwen4_moe npu: 20 layers packed, 1.1 GB, 0.8 s
+qwen4_moe npu: 30 layers packed, 1.6 GB, 1.0 s
+qwen4_moe npu: 40 layers packed, 2.1 GB, 1.3 s
+qwen4_moe npu: persistent decode (io 7f75f0a00000, watchdog 60000 polls)
+qwen4_moe npu: 2.73 GB of weights in 1.5 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.2 s
+qwen4_moe prefill: split sequence identical (395348 words)
+qwen4_moe prefill: rerun layer 0 gate_up fmt 2 rows 25472: 520 of 13041664 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 3 gate_up fmt 2 rows 27200: 75 of 13926400 differ, non-finite 0 / 0
+qwen4_moe prefill: split sequence identical (388724 words)
+qwen4_moe prefill: split sequence identical (402484 words)
+qwen4_moe prefill: split sequence identical (395732 words)
+qwen4_moe prefill: split sequence identical (391348 words)
+qwen4_moe prefill: rerun layer 5 down fmt 3 rows 26432: 33625 of 54132736 differ, non-finite 0 / 0
+qwen4_moe prefill: split sequence identical (383220 words)
+qwen4_moe prefill: split sequence identical (394100 words)
+qwen4_moe prefill: split sequence identical (399860 words)
+qwen4_moe prefill: split sequence identical (395476 words)
+qwen4_moe prefill: split sequence identical (377716 words)
+qwen4_moe prefill: split sequence identical (390100 words)
+qwen4_moe prefill: split sequence identical (404116 words)
+qwen4_moe prefill: split sequence identical (383092 words)
+qwen4_moe prefill: rerun layer 7 gate_up fmt 2 rows 26048: 22572 of 13336576 differ, non-finite 0 / 0
+qwen4_moe prefill: split sequence identical (395604 words)
+qwen4_moe prefill: rerun layer 17 gate_up fmt 2 rows 26240: 216 of 13434880 differ, non-finite 0 / 0
+qwen4_moe prefill: split sequence identical (399732 words)
+qwen4_moe prefill: rerun layer 28 down fmt 4 rows 26432: 31725 of 54132736 differ, non-finite 0 / 0
+qwen4_moe prefill: split sequence identical (402612 words)
+qwen4_moe prefill: split sequence identical (335668 words)
+qwen4_moe prefill: split sequence identical (210836 words)
+qwen4_moe prefill: split sequence identical (252116 words)
+qwen4_moe prefill: split sequence identical (334548 words)
+qwen4_moe prefill: rerun layer 30 gate_up fmt 3 rows 13824: 4694 of 7077888 differ, non-finite 0 / 0
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1182.69    4.89     5.29   1681.34
+  in_proj      350   1250.44   12.89     3.98   1413.14
+  out_proj     350    626.74    9.11     2.73    883.45
+  shexp        400    528.66    4.05     2.22
+  exp_gu       400   4758.45    2.40  1957.88
+  exp_dn       400   3796.09    1.50   553.35
+  moe (shexp + experts + host glue) 19588.22 ms; sequences written 4037.73 ms (commands 2867.29); npu 12143.07 ms; products 23566.15 ms
+  host glue: bf16 conversion / gather / combine 1139.24 ms, buffer syncs 720.58 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 148 ms
+npu decode: 2.73 GB of weights, setup 1.5 s
+npu prefill: /b/prefill_overlay_gguf.xclbin
+q8k dump: 8506 tokens prefilled in 31.96 s (266.2 tok/s), save 38.6 ms
+0 positions of 1 prompts: n-gram rows hashed + gathered (cold page cache counts), 32039681.8 us/position

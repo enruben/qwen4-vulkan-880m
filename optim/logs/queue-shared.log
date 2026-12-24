@@ -1,0 +1,37 @@
+13:46:55 lock tomado
+13:46:55 mem normal
+{"name": "q4-best-c32-z5-fused-mem", "before": {"gtt_gib": 2.75, "shmem_gib": 0.05, "avail_gib": 50.6, "used_gib": 11.06}, "after": {"gtt_gib": 28.22, "shmem_gib": 0.05, "avail_gib": 25.52, "used_gib": 36.14}, "delta": {"gtt_gib": 25.47, "shmem_gib": 0.0, "avail_gib": -25.08, "used_gib": 25.08}, "srv_drm_gtt_gib": "25.48", "srv_drm_vram_gib": "0.02"}
+13:47:11 mem shared
+Traceback (most recent call last):
+  File "/home/rub/Documentos/qwen4/optim/shared_check.py", line 6, in <module>
+    import gguf
+  File "/home/rub/Documentos/qwen4/llama.cpp/gguf-py/gguf/__init__.py", line 2, in <module>
+    from .lazy import *
+  File "/home/rub/Documentos/qwen4/llama.cpp/gguf-py/gguf/lazy.py", line 7, in <module>
+    import numpy as np
+ModuleNotFoundError: No module named 'numpy'
+{"name": "q4-best-c32-z5-fused-shared-mem", "before": {"gtt_gib": 2.75, "shmem_gib": 0.05, "avail_gib": 51.25, "used_gib": 10.4}, "after": {"gtt_gib": 28.23, "shmem_gib": 20.25, "avail_gib": 25.4, "used_gib": 36.25}, "delta": {"gtt_gib": 25.48, "shmem_gib": 20.2, "avail_gib": -25.85, "used_gib": 25.85}, "srv_drm_gtt_gib": "25.49", "srv_drm_vram_gib": "0.04"}
+manifest pid 3617251 server pid 3617251 fds [14] size GiB [20.19921875] tensores 81
+13:47:32 eq normal 1
+prosa: 37 tok prompt, 128 generados, first [(36, -0.685843825340271), (6374, -1.326865553855896), (760, -1.6129258871078491)]
+codigo: 36 tok prompt, 128 generados, first [(2, -0.9185449481010437), (8160, -1.428222894668579), (36948, -2.469736337661743)]
+8k: 8507 tok prompt, 128 generados, first [(1465, -0.773446261882782), (2665, -1.9184811115264893), (88073, -1.9830982685089111)]
+hecho logs/eqs-normal1.json
+13:48:16 eq shared 1
+prosa: 37 tok prompt, 128 generados, first [(36, -0.685843825340271), (6374, -1.326865553855896), (760, -1.6129258871078491)]
+codigo: 36 tok prompt, 128 generados, first [(2, -0.9185449481010437), (8160, -1.428222894668579), (36948, -2.469736337661743)]
+8k: 8507 tok prompt, 128 generados, first [(1465, -0.773446261882782), (2665, -1.9184811115264893), (88073, -1.9830982685089111)]
+prosa: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+codigo: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+8k: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+hecho logs/eqs-shared1.json
+13:49:14 eq shared 2
+prosa: 37 tok prompt, 128 generados, first [(36, -0.685843825340271), (6374, -1.326865553855896), (760, -1.6129258871078491)]
+codigo: 36 tok prompt, 128 generados, first [(2, -0.9185449481010437), (8160, -1.428222894668579), (36948, -2.469736337661743)]
+8k: 8507 tok prompt, 128 generados, first [(1465, -0.773446261882782), (2665, -1.9184811115264893), (88073, -1.9830982685089111)]
+prosa: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+codigo: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+8k: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+hecho logs/eqs-shared2.json
+13:50:04 ABORTO: memoria 50 GiB o servidor activo
+13:50:04 limpieza hecha

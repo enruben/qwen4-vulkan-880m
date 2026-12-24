@@ -1,0 +1,29 @@
+13:50:34 lock tomado
+13:51:55 mem shared
+manifest: pid 3631242 fds [14] size [20.19921875] GiB, 81 tensores
+blk.0.ffn_gate_up_exps.weight: offset 184549376 type q4_K ne [2048, 1024, 256, 1] 301989888 B -> IGUALES
+blk.39.ffn_down_exps.weight: offset 20812136448 type q6_K ne [512, 2048, 256, 1] 220200960 B -> IGUALES
+OK
+{"name": "q4-best-c32-z5-fused-shared-mem", "before": {"gtt_gib": 2.75, "shmem_gib": 0.05, "avail_gib": 50.92, "used_gib": 10.73}, "after": {"gtt_gib": 28.23, "shmem_gib": 20.25, "avail_gib": 25.32, "used_gib": 36.33}, "delta": {"gtt_gib": 25.48, "shmem_gib": 20.2, "avail_gib": -25.6, "used_gib": 25.6}, "srv_drm_gtt_gib": "25.49", "srv_drm_vram_gib": "0.04"}
+manifest pid 3631242 server pid 3631242 fds [14] size GiB [20.19921875] tensores 81
+13:52:20 eq normal 2 (control)
+prosa: 37 tok prompt, 128 generados, first [(36, -0.685843825340271), (6374, -1.326865553855896), (760, -1.6129258871078491)]
+codigo: 36 tok prompt, 128 generados, first [(2, -0.9185449481010437), (8160, -1.428222894668579), (36948, -2.469736337661743)]
+8k: 8507 tok prompt, 128 generados, first [(1465, -0.773446261882782), (2665, -1.9184811115264893), (88073, -1.9830982685089111)]
+prosa: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+codigo: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+8k: ids IGUALES (128/128); 1.er token top-10 ids iguales, max |dlogprob| 0.0; logprob elegido: max |d| 0.0 en 128 tokens
+hecho logs/eqs-normal2.json
+prosa normal2 vs shared2 ids IGUALES first_top IGUALES
+codigo normal2 vs shared2 ids IGUALES first_top IGUALES
+8k normal2 vs shared2 ids IGUALES first_top IGUALES
+13:53:02 bench 1 configs/q4-best-c32-z5-fused.json: avail 51 GiB
+{'name': 'q4-best-c32-z5-fused', 'ok': True, 'startup_s': 7.5, 'dec_short': 28.36, 'dec_short_all': [30.28, 28.09, 26.97, 28.05, 31.66, 28.62], 'draft_accept': 0.471, 'pp_16384': 499.1, 'dec_16384': 52.05, 'accept_16384': 0.973, 'mem_gib': 27.62, 'flags': []}
+13:54:36 bench 2 configs/q4-best-c32-z5-fused-shared.json: avail 51 GiB
+{'name': 'q4-best-c32-z5-fused-shared', 'ok': True, 'startup_s': 11.0, 'dec_short': 27.94, 'dec_short_all': [28.49, 27.51, 26.6, 27.4, 31.19, 28.37], 'draft_accept': 0.471, 'pp_16384': 504.8, 'dec_16384': 52.15, 'accept_16384': 0.973, 'mem_gib': 27.66, 'flags': []}
+13:56:26 bench 3 configs/q4-best-c32-z5-fused-shared.json: avail 51 GiB
+{'name': 'q4-best-c32-z5-fused-shared', 'ok': True, 'startup_s': 12.5, 'dec_short': 27.9, 'dec_short_all': [29.67, 27.58, 26.57, 27.67, 31.36, 28.12], 'draft_accept': 0.471, 'pp_16384': 504.0, 'dec_16384': 47.82, 'accept_16384': 0.872, 'mem_gib': 27.66, 'flags': []}
+13:58:27 bench 4 configs/q4-best-c32-z5-fused.json: avail 51 GiB
+{'name': 'q4-best-c32-z5-fused', 'ok': True, 'startup_s': 8.5, 'dec_short': 28.21, 'dec_short_all': [30.04, 28.04, 26.94, 28.01, 31.8, 28.38], 'draft_accept': 0.471, 'pp_16384': 494.3, 'dec_16384': 44.02, 'accept_16384': 0.774, 'mem_gib': 27.63, 'flags': []}
+14:00:22 QUEUE_DONE shared
+14:00:22 limpieza hecha

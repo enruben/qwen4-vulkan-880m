@@ -1,0 +1,58 @@
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.7 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 10 layers packed, 0.5 GB, 0.5 s
+qwen4_moe npu: 20 layers packed, 1.1 GB, 0.7 s
+qwen4_moe npu: 30 layers packed, 1.6 GB, 1.0 s
+qwen4_moe npu: 40 layers packed, 2.1 GB, 1.4 s
+qwen4_moe npu: persistent decode (io 7f37d0800000, watchdog 60000 polls)
+qwen4_moe npu: 2.73 GB of weights in 1.6 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.2 s
+qwen4_moe prefill: rerun layer 4 gate_up fmt 2 rows 26432: 7192 of 13533184 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 5 down fmt 3 rows 26816: 1120 of 54919168 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 9 down fmt 3 rows 26304: 6341 of 53870592 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 8 gate_up fmt 2 rows 26240: 2625 of 13434880 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 11 gate_up fmt 2 rows 27584: 4741 of 14123008 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 27 gate_up fmt 3 rows 26560: 7625 of 13598720 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 0 gate_up fmt 2 rows 25088: 156 of 12845056 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 2 gate_up fmt 2 rows 14592: 105 of 7471104 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 12 down fmt 3 rows 14336: 1752 of 29360128 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 27 down fmt 4 rows 14848: 126 of 30408704 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 37 gate_up fmt 3 rows 13696: 1327 of 7012352 differ, non-finite 0 / 0
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2283.32    5.00     5.61   3339.59
+  in_proj      630   2436.10   13.08     3.82   2721.21
+  out_proj     630   1262.00    8.94     4.81   1767.06
+  shexp        720    970.99    4.36     2.65
+  exp_gu       720   8663.48    2.60  1978.31
+  exp_dn       720   6972.45    1.62   687.21
+  moe (shexp + experts + host glue) 34440.23 ms; sequences written 4823.09 ms (commands 2497.99); npu 22588.34 ms; products 42268.09 ms
+  host glue: bf16 conversion / gather / combine 2219.64 ms, buffer syncs 1584.28 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          162    264.74    4.68     0.15    392.08
+  in_proj       70    280.19   12.32     1.03    310.45
+  out_proj      70    143.53    8.52     1.54    203.12
+  shexp         80    103.96    4.41     0.13
+  exp_gu        80    872.60    2.80   205.80
+  exp_dn        80    726.96    1.68    78.24
+  moe (shexp + experts + host glue) 3684.81 ms; sequences written 513.46 ms (commands 268.81); npu 2391.98 ms; products 4590.46 ms
+  host glue: bf16 conversion / gather / combine 243.33 ms, buffer syncs 159.05 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1149.32    5.03     2.35   1760.58
+  in_proj      350   1244.22   12.96     0.91   1377.87
+  out_proj     350    651.33    8.76     3.38    901.23
+  shexp        400    491.20    4.36     1.26
+  exp_gu       400   4154.03    2.75   994.22
+  exp_dn       400   3481.67    1.64   361.23
+  moe (shexp + experts + host glue) 17269.21 ms; sequences written 2422.85 ms (commands 1249.80); npu 11171.76 ms; products 21308.90 ms
+  host glue: bf16 conversion / gather / combine 1104.99 ms, buffer syncs 708.98 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 139 ms
+npu decode: 2.73 GB of weights, setup 1.6 s
+npu prefill: /b/prefill_overlay_gguf.xclbin
+q16k dump: 16813 tokens prefilled in 59.79 s (281.2 tok/s), save 87.2 ms
+q2k dump: 1822 tokens prefilled in 5.79 s (314.5 tok/s), save 13.4 ms
+q8k dump: 8506 tokens prefilled in 29.25 s (290.8 tok/s), save 39.0 ms
+0 positions of 3 prompts: n-gram rows hashed + gathered (cold page cache counts), 95115322.4 us/position
