@@ -1,0 +1,14 @@
+qwen4_moe npu: 10 layers packed, 5.2 GB, 2.1 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 4.1 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 6.2 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 8.2 s
+qwen4_moe npu: persistent decode (io 7f588ae00000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 8.4 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 135 ms
+npu decode: 21.35 GB of weights, setup 8.5 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q16k dump: 16813 tokens prefilled in 33.98 s (494.9 tok/s), save 80.7 ms
+q2k dump: 1822 tokens prefilled in 3.08 s (592.1 tok/s), save 15.8 ms
+q8k dump: 8506 tokens prefilled in 16.33 s (520.8 tok/s), save 46.4 ms
+0 positions of 3 prompts: n-gram rows hashed + gathered (cold page cache counts), 53862830.0 us/position

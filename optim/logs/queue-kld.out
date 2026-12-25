@@ -1,34 +1,76 @@
-21:24:30 kld base
-1.36.644.515 I Final estimate: PPL = 6.5285 +/- 0.11759
-21:26:07 kld noise
-chunk             PPL               ln(PPL(Q)/PPL(base))          KL Divergence              Δp RMS            Same top p
-Mean PPL(Q)                   :   6.528472 ±   0.117593
-Mean PPL(base)                :   6.524090 ±   0.117329
-Mean PPL(Q)/PPL(base)         :   1.000672 ±   0.000246
-Mean PPL(Q)-PPL(base)         :   0.004382 ±   0.001617
-Mean    Δp:  0.000 ± 0.000 %
- 0.1%   Δp: -0.004%
-RMS Δp    :  0.001 ± 0.000 %
-Same top p: 100.000 ± 0.000 %
-21:27:40 kld old
-chunk             PPL               ln(PPL(Q)/PPL(base))          KL Divergence              Δp RMS            Same top p
-Mean PPL(Q)                   :   6.538561 ±   0.118271
-Mean PPL(base)                :   6.524090 ±   0.117329
-Mean PPL(Q)/PPL(base)         :   1.002218 ±   0.001682
-Mean PPL(Q)-PPL(base)         :   0.014470 ±   0.010983
-Mean    Δp:  0.067 ± 0.026 %
- 0.1%   Δp: -25.901%
-RMS Δp    :  3.712 ± 0.100 %
-Same top p: 94.555 ± 0.159 %
-21:29:21 kld new
-chunk             PPL               ln(PPL(Q)/PPL(base))          KL Divergence              Δp RMS            Same top p
-Mean PPL(Q)                   :   6.535829 ±   0.117993
-Mean PPL(base)                :   6.524090 ±   0.117329
-Mean PPL(Q)/PPL(base)         :   1.001799 ±   0.001659
-Mean PPL(Q)-PPL(base)         :   0.011738 ±   0.010821
-Mean    Δp:  0.040 ± 0.026 %
- 0.1%   Δp: -25.779%
-RMS Δp    :  3.745 ± 0.097 %
-Same top p: 94.497 ± 0.159 %
-21:31:26 QUEUE_DONE kld
-21:31:27 telemetría parada, power-profile-auto arrancado
+08:21:46 lock tomado; avail 50 GiB; compact_unevictable_allowed=0
+08:21:46 own: reuso los volcados
+08:21:46 shared1: avail 50 GiB
+08:22:56 shared1: rc 0; 3 volcados; 0 líneas con nan
+q16k dump: 16813 tokens prefilled in 35.11 s (478.8 tok/s), save 89.4 ms
+q2k dump: 1822 tokens prefilled in 3.31 s (550.6 tok/s), save 18.1 ms
+q8k dump: 8506 tokens prefilled in 17.51 s (485.6 tok/s), save 49.8 ms
+08:22:56 shared2: avail 50 GiB
+08:24:06 shared2: rc 0; 3 volcados; 0 líneas con nan
+q16k dump: 16813 tokens prefilled in 35.23 s (477.2 tok/s), save 86.7 ms
+q2k dump: 1822 tokens prefilled in 3.26 s (559.4 tok/s), save 17.0 ms
+q8k dump: 8506 tokens prefilled in 17.37 s (489.6 tok/s), save 42.5 ms
+08:24:06 q2k: shared repetible byte a byte
+08:24:06 q8k: shared repetible byte a byte
+08:24:06 q16k: shared repetible byte a byte
+08:24:06 llama ub2048: native split own shared1 shared2 oldshared
+08:24:29 q2k native: 129 posiciones en 13 s, prompt_n del 1.er paso 1823, pasos con prompt_n != 1: 0
+08:24:42 q2k split: 129 posiciones en 13 s, prompt_n del 1.er paso 323, pasos con prompt_n != 1: 0
+08:24:51 q2k own: 129 posiciones en 9 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:25:00 q2k shared1: 129 posiciones en 9 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:25:09 q2k shared2: 129 posiciones en 9 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:25:18 q2k oldshared: 129 posiciones en 9 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:25:45 q8k native: 129 posiciones en 26 s, prompt_n del 1.er paso 8507, pasos con prompt_n != 1: 0
+08:26:12 q8k split: 129 posiciones en 27 s, prompt_n del 1.er paso 1007, pasos con prompt_n != 1: 0
+08:26:21 q8k own: 129 posiciones en 10 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:26:31 q8k shared1: 129 posiciones en 9 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:26:41 q8k shared2: 129 posiciones en 10 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:26:50 q8k oldshared: 129 posiciones en 9 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:27:34 q16k native: 129 posiciones en 44 s, prompt_n del 1.er paso 16814, pasos con prompt_n != 1: 0
+08:28:20 q16k split: 129 posiciones en 46 s, prompt_n del 1.er paso 314, pasos con prompt_n != 1: 0
+08:28:30 q16k own: 129 posiciones en 10 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:28:41 q16k shared1: 129 posiciones en 10 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:28:51 q16k shared2: 129 posiciones en 10 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:29:01 q16k oldshared: 129 posiciones en 10 s, prompt_n del 1.er paso 1, pasos con prompt_n != 1: 0
+08:29:02 llama ub2048, otro proceso: native
+08:29:22 q2k native: 129 posiciones en 12 s, prompt_n del 1.er paso 1823, pasos con prompt_n != 1: 0
+08:29:48 q8k native: 129 posiciones en 26 s, prompt_n del 1.er paso 8507, pasos con prompt_n != 1: 0
+08:30:32 q16k native: 129 posiciones en 44 s, prompt_n del 1.er paso 16814, pasos con prompt_n != 1: 0
+08:30:32 llama ub512: native
+08:30:52 q2k native: 129 posiciones en 13 s, prompt_n del 1.er paso 1823, pasos con prompt_n != 1: 0
+08:31:22 q8k native: 129 posiciones en 30 s, prompt_n del 1.er paso 8507, pasos con prompt_n != 1: 0
+08:32:13 q16k native: 129 posiciones en 51 s, prompt_n del 1.er paso 16814, pasos con prompt_n != 1: 0
+| fuente | variante | doc | KLD media | KLD mediana | KLD p99 | KLD 1.er token | top-1 igual | Δ logprob de S (media abs.) |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| main | split | q2k | 0.0168 | 0.0042 | 0.110 | 0.1050 | 97 % | 0.062 |
+| main | own | q2k | 0.0408 | 0.0088 | 0.402 | 0.4022 | 95 % | 0.087 |
+| main | shared1 | q2k | 0.0515 | 0.0090 | 0.427 | 0.2734 | 89 % | 0.121 |
+| main | shared2 | q2k | 0.0497 | 0.0085 | 0.369 | 0.2695 | 89 % | 0.111 |
+| main | oldshared | q2k | 0.0485 | 0.0090 | 0.342 | 0.2695 | 89 % | 0.109 |
+| main | split | q8k | 0.0114 | 0.0005 | 0.084 | 0.1530 | 96 % | 0.035 |
+| main | own | q8k | 0.0460 | 0.0023 | 0.544 | 0.3203 | 91 % | 0.100 |
+| main | shared1 | q8k | 0.0259 | 0.0015 | 0.266 | 0.1065 | 94 % | 0.072 |
+| main | shared2 | q8k | 0.0259 | 0.0015 | 0.266 | 0.1065 | 94 % | 0.072 |
+| main | oldshared | q8k | — | — | — | — | 0 % | — | 129 posiciones no finitas (todas)
+| main | split | q16k | 0.0213 | 0.0082 | 0.115 | 0.1154 | 91 % | 0.069 |
+| main | own | q16k | 0.0447 | 0.0087 | 0.338 | 0.5843 | 88 % | 0.112 |
+| main | shared1 | q16k | 0.0437 | 0.0086 | 0.377 | 0.5753 | 89 % | 0.118 |
+| main | shared2 | q16k | 0.0437 | 0.0086 | 0.377 | 0.5753 | 89 % | 0.118 |
+| main | oldshared | q16k | 0.0437 | 0.0086 | 0.377 | 0.5753 | 89 % | 0.118 |
+| proc2 | native | q2k | 0.0000 | 0.0000 | 0.000 | 0.0000 | 100 % | 0.000 |
+| proc2 | native | q8k | 0.0000 | 0.0000 | 0.000 | 0.0000 | 100 % | 0.000 |
+| proc2 | native | q16k | 0.0000 | 0.0000 | 0.000 | 0.0000 | 100 % | 0.000 |
+| ub512 | native | q2k | 0.0178 | 0.0054 | 0.116 | 0.0614 | 96 % | 0.057 |
+| ub512 | native | q8k | 0.0195 | 0.0007 | 0.249 | 0.4370 | 95 % | 0.059 |
+| ub512 | native | q16k | 0.0189 | 0.0052 | 0.135 | 0.1350 | 95 % | 0.064 |
+
+Media de los 3 documentos:
+  main:split: KLD media 0.0165, mediana 0.0039 (387 posiciones)
+  main:own: KLD media 0.0438, mediana 0.0065 (387 posiciones)
+  main:shared1: KLD media 0.0404, mediana 0.0054 (387 posiciones)
+  main:shared2: KLD media 0.0398, mediana 0.0051 (387 posiciones)
+  main:oldshared: KLD media 0.0461, mediana 0.0088 (258 posiciones, 129 no finitas)
+  proc2:native: KLD media 0.0000, mediana 0.0000 (387 posiciones)
+  ub512:native: KLD media 0.0187, mediana 0.0039 (387 posiciones)
+08:32:13 QUEUE_DONE kld
+08:32:13 limpieza hecha

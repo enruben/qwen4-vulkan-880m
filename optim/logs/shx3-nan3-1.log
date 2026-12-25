@@ -1,0 +1,25 @@
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 9.3 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 10 layers packed, 0.5 GB, 1.3 s
+qwen4_moe npu: 20 layers packed, 1.1 GB, 2.0 s
+qwen4_moe npu: 30 layers packed, 1.6 GB, 2.6 s
+qwen4_moe npu: 40 layers packed, 2.1 GB, 3.3 s
+qwen4_moe npu: persistent decode (io 7fc01d800000, watchdog 60000 polls)
+qwen4_moe npu: 2.73 GB of weights in 3.4 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 3.1 s
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1223.55    4.72    11.46   2863.92
+  in_proj      350   1178.98   13.67     5.95   1429.51
+  out_proj     350    635.58    8.98     3.41    973.90
+  shexp        400    567.00    3.78     2.78
+  exp_gu       400   4505.90    2.53  1141.03
+  exp_dn       400   3700.85    1.54   390.87
+  moe (shexp + experts + host glue) 19910.50 ms; sequences written 2857.46 ms (commands 1495.25); npu 11811.86 ms; products 25177.83 ms
+  host glue: bf16 conversion / gather / combine 1318.42 ms, buffer syncs 905.44 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 204 ms
+npu decode: 2.73 GB of weights, setup 3.4 s
+npu prefill: /b/prefill_overlay_gguf.xclbin
+q8k dump: 8506 tokens prefilled in 35.11 s (242.2 tok/s), save 70.6 ms
+0 positions of 1 prompts: n-gram rows hashed + gathered (cold page cache counts), 35338181.7 us/position

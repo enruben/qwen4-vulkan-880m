@@ -746,3 +746,300 @@ npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overla
 q8k dump: 8506 tokens prefilled in 18.48 s (460.3 tok/s), save 434.8 ms
 q16k dump: 16813 tokens prefilled in 33.62 s (500.0 tok/s), save 87.5 ms
 0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 54169983.1 us/position
+qwen4_moe npu: 10 layers packed, 5.2 GB, 1.4 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 2.8 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 4.1 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 5.7 s
+qwen4_moe npu: persistent decode (io 7f4bada00000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 6.3 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1135.01    5.09     5.77   1823.93
+  in_proj      350   1206.23   13.37     3.42   1377.16
+  out_proj     350    628.93    9.08     2.81    896.56
+  shexp        400    483.37    4.43     1.44
+  exp_gu       200   1895.62    6.02   172.77
+  exp_dn       200   1136.09    5.02     4.08
+  moe (shexp + experts + host glue) 4449.43 ms; sequences written 1254.42 ms (commands 749.65); npu 6485.25 ms; products 8547.09 ms
+  host glue: bf16 conversion / gather / combine 1131.49 ms, buffer syncs 601.06 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2179.83    5.24     2.76   3617.28
+  in_proj      630   2376.32   13.41     2.26   2637.10
+  out_proj     630   1229.38    9.18     3.08   1734.65
+  shexp        720    903.50    4.68     1.64
+  exp_gu       360   3578.12    6.31   304.55
+  exp_dn       360   2136.99    5.28     7.57
+  moe (shexp + experts + host glue) 8328.76 ms; sequences written 2268.25 ms (commands 1338.98); npu 12404.14 ms; products 16317.80 ms
+  host glue: bf16 conversion / gather / combine 2159.62 ms, buffer syncs 1017.27 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 135 ms
+npu decode: 21.35 GB of weights, setup 6.3 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q8k dump: 8506 tokens prefilled in 17.22 s (494.0 tok/s), save 51.4 ms
+q16k dump: 16813 tokens prefilled in 33.35 s (504.1 tok/s), save 104.3 ms
+0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 51121254.2 us/position
+qwen4_moe npu: 10 layers packed, 5.2 GB, 1.1 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 2.0 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 3.0 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 4.4 s
+qwen4_moe npu: persistent decode (io 7f6f06200000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 4.5 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1129.35    5.12     4.84   1828.19
+  in_proj      350   1213.94   13.28     2.73   1368.58
+  out_proj     350    633.30    9.01     3.60    894.05
+  shexp        400    460.85    4.64     1.57
+  exp_gu       200   1891.95    6.03   177.24
+  exp_dn       200   1131.64    5.04     3.96
+  moe (shexp + experts + host glue) 4434.03 ms; sequences written 1240.91 ms (commands 739.09); npu 6461.03 ms; products 8524.85 ms
+  host glue: bf16 conversion / gather / combine 1112.23 ms, buffer syncs 763.06 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2182.39    5.23     2.37   3571.15
+  in_proj      630   2373.55   13.43     1.50   2634.61
+  out_proj     630   1225.65    9.21     3.01   1722.95
+  shexp        720    907.46    4.66     1.43
+  exp_gu       360   3577.78    6.31   315.44
+  exp_dn       360   2138.81    5.28     7.45
+  moe (shexp + experts + host glue) 8337.01 ms; sequences written 2241.15 ms (commands 1326.14); npu 12405.65 ms; products 16265.72 ms
+  host glue: bf16 conversion / gather / combine 2142.02 ms, buffer syncs 856.67 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 163 ms
+npu decode: 21.35 GB of weights, setup 4.5 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q8k dump: 8506 tokens prefilled in 16.99 s (500.6 tok/s), save 44.8 ms
+q16k dump: 16813 tokens prefilled in 33.37 s (503.8 tok/s), save 80.9 ms
+0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 50739999.5 us/position
+qwen4_moe npu: 10 layers packed, 5.2 GB, 1.1 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 2.2 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 3.2 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 4.4 s
+qwen4_moe npu: persistent decode (io 7fafacc00000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 4.5 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1131.42    5.11     4.76   2440.37
+  in_proj      350   1204.50   13.38     3.43   1363.46
+  out_proj     350    622.95    9.16     2.79    884.62
+  shexp        400    466.24    4.59     4.57
+  exp_gu       200   1886.19    6.05   182.14
+  exp_dn       200   1191.45    4.79     4.00
+  moe (shexp + experts + host glue) 4873.32 ms; sequences written 1632.78 ms (commands 1131.28); npu 6502.76 ms; products 9561.76 ms
+  host glue: bf16 conversion / gather / combine 1102.35 ms, buffer syncs 1040.34 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2200.76    5.19     2.38   4870.62
+  in_proj      630   2372.63   13.43     1.74   2640.08
+  out_proj     630   1231.98    9.16     3.96   1746.03
+  shexp        720    898.05    4.71     1.49
+  exp_gu       360   3594.77    6.28   303.29
+  exp_dn       360   2149.32    5.25     7.92
+  moe (shexp + experts + host glue) 8371.40 ms; sequences written 2269.52 ms (commands 1338.15); npu 12447.50 ms; products 17628.13 ms
+  host glue: bf16 conversion / gather / combine 2174.25 ms, buffer syncs 965.41 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 164 ms
+npu decode: 21.35 GB of weights, setup 4.5 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q8k dump: 8506 tokens prefilled in 17.78 s (478.4 tok/s), save 49.2 ms
+q16k dump: 16813 tokens prefilled in 35.16 s (478.2 tok/s), save 162.9 ms
+0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 53871998.5 us/position
+qwen4_moe npu: 10 layers packed, 5.2 GB, 1.2 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 2.6 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 3.8 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 5.6 s
+qwen4_moe npu: persistent decode (io 7f2c40a00000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 5.7 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1140.31    5.07     4.46   1896.28
+  in_proj      350   1212.23   13.30     3.44   1367.91
+  out_proj     350    636.25    8.97     4.65    898.87
+  shexp        400    462.04    4.63     1.93
+  exp_gu       200   1896.19    6.02   167.44
+  exp_dn       200   1135.49    5.03     4.00
+  moe (shexp + experts + host glue) 4442.82 ms; sequences written 1245.42 ms (commands 748.72); npu 6482.51 ms; products 8605.87 ms
+  host glue: bf16 conversion / gather / combine 1107.68 ms, buffer syncs 449.90 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2186.16    5.23     2.27   3501.53
+  in_proj      630   2396.15   13.30     1.87   2801.36
+  out_proj     630   1233.66    9.15     4.25   1735.54
+  shexp        720    885.77    4.78     1.41
+  exp_gu       360   3580.96    6.30   306.33
+  exp_dn       360   2134.45    5.29     7.24
+  moe (shexp + experts + host glue) 8313.18 ms; sequences written 2234.16 ms (commands 1312.69); npu 12417.15 ms; products 16351.60 ms
+  host glue: bf16 conversion / gather / combine 2281.38 ms, buffer syncs 999.11 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 155 ms
+npu decode: 21.35 GB of weights, setup 5.8 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q8k dump: 8506 tokens prefilled in 16.94 s (502.0 tok/s), save 144.5 ms
+q16k dump: 16813 tokens prefilled in 33.41 s (503.2 tok/s), save 84.8 ms
+0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 51639055.7 us/position
+qwen4_moe npu: 10 layers packed, 5.2 GB, 1.2 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 2.4 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 3.4 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 4.7 s
+qwen4_moe npu: persistent decode (io 7fdafe800000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 4.8 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1128.36    5.12     4.70   1781.07
+  in_proj      350   1225.17   13.16     2.73   1375.85
+  out_proj     350    637.80    8.95     3.49    891.15
+  shexp        400    468.33    4.57     1.51
+  exp_gu       200   1889.51    6.04   177.34
+  exp_dn       200   1129.36    5.05     3.98
+  moe (shexp + experts + host glue) 4411.72 ms; sequences written 1225.29 ms (commands 720.79); npu 6478.53 ms; products 8459.79 ms
+  host glue: bf16 conversion / gather / combine 1093.76 ms, buffer syncs 434.85 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2193.04    5.21     2.47   5767.39
+  in_proj      630   2372.37   13.43     1.68   2636.13
+  out_proj     630   1242.09    9.08     3.12   1746.73
+  shexp        720    889.08    4.76     1.39
+  exp_gu       360   3582.20    6.30   313.06
+  exp_dn       360   2132.56    5.29     7.28
+  moe (shexp + experts + host glue) 8335.47 ms; sequences written 2248.86 ms (commands 1327.87); npu 12411.35 ms; products 18485.72 ms
+  host glue: bf16 conversion / gather / combine 2157.47 ms, buffer syncs 1622.29 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 163 ms
+npu decode: 21.35 GB of weights, setup 4.8 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q8k dump: 8506 tokens prefilled in 16.82 s (505.8 tok/s), save 41.4 ms
+q16k dump: 16813 tokens prefilled in 35.63 s (471.9 tok/s), save 90.8 ms
+0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 52992305.2 us/position
+qwen4_moe npu: 10 layers packed, 5.2 GB, 1.8 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 3.4 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 5.2 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 7.5 s
+qwen4_moe npu: persistent decode (io 7ef550800000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 7.7 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1146.11    5.04     6.38   1865.44
+  in_proj      350   1320.86   12.21     2.71   1555.94
+  out_proj     350    636.68    8.97     3.13    902.12
+  shexp        400    463.32    4.62     1.47
+  exp_gu       200   1899.56    6.01   188.22
+  exp_dn       200   1140.03    5.01     5.71
+  moe (shexp + experts + host glue) 4537.61 ms; sequences written 1341.83 ms (commands 827.06); npu 6606.58 ms; products 8861.10 ms
+  host glue: bf16 conversion / gather / combine 1121.33 ms, buffer syncs 450.95 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2227.80    5.13     2.66   3700.14
+  in_proj      630   2390.16   13.33     1.98   2665.22
+  out_proj     630   1231.99    9.16     4.07   1761.39
+  shexp        720    918.06    4.61     1.50
+  exp_gu       360   3608.43    6.25   297.64
+  exp_dn       360   2171.15    5.20     7.63
+  moe (shexp + experts + host glue) 8443.57 ms; sequences written 2283.55 ms (commands 1345.39); npu 12547.59 ms; products 16570.32 ms
+  host glue: bf16 conversion / gather / combine 2228.98 ms, buffer syncs 980.35 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 162 ms
+npu decode: 21.35 GB of weights, setup 7.7 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q8k dump: 8506 tokens prefilled in 17.84 s (476.7 tok/s), save 50.4 ms
+q16k dump: 16813 tokens prefilled in 33.88 s (496.2 tok/s), save 83.7 ms
+0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 52631759.0 us/position
+qwen4_moe npu: 10 layers packed, 5.2 GB, 1.5 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 2.8 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 4.0 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 5.5 s
+qwen4_moe npu: persistent decode (io 7f6d18600000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 5.7 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1128.17    5.12     4.94   2536.24
+  in_proj      350   1213.68   13.28     2.88   1378.64
+  out_proj     350    638.32    8.94     2.89    893.91
+  shexp        400    454.84    4.71     1.53
+  exp_gu       200   1890.34    6.04   183.49
+  exp_dn       200   1128.29    5.06     4.05
+  moe (shexp + experts + host glue) 4429.89 ms; sequences written 1237.15 ms (commands 744.30); npu 6453.65 ms; products 9238.67 ms
+  host glue: bf16 conversion / gather / combine 1097.69 ms, buffer syncs 1498.51 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2184.02    5.23     2.48   3623.33
+  in_proj      630   2390.17   13.33     1.75   2654.20
+  out_proj     630   1228.91    9.18     3.07   1727.83
+  shexp        720    888.37    4.76     1.40
+  exp_gu       360   3583.29    6.30   301.36
+  exp_dn       360   2136.47    5.28     7.46
+  moe (shexp + experts + host glue) 8330.26 ms; sequences written 2226.18 ms (commands 1319.38); npu 12411.24 ms; products 16335.63 ms
+  host glue: bf16 conversion / gather / combine 2149.40 ms, buffer syncs 960.89 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 145 ms
+npu decode: 21.35 GB of weights, setup 5.7 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q8k dump: 8506 tokens prefilled in 17.90 s (475.3 tok/s), save 86.6 ms
+q16k dump: 16813 tokens prefilled in 33.23 s (506.0 tok/s), save 143.4 ms
+0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 52126730.4 us/position
+qwen4_moe npu: 10 layers packed, 5.2 GB, 1.6 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 3.2 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 4.9 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 6.9 s
+qwen4_moe npu: persistent decode (io 7f5c1b000000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 7.0 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1134.79    5.09     6.06   2920.28
+  in_proj      350   1213.52   13.28     3.39   1384.23
+  out_proj     350    630.56    9.05     2.53    883.21
+  shexp        400    458.86    4.67     1.82
+  exp_gu       200   1888.59    6.05   168.92
+  exp_dn       200   1123.43    5.08     3.95
+  moe (shexp + experts + host glue) 4406.91 ms; sequences written 1240.51 ms (commands 738.70); npu 6449.75 ms; products 9594.64 ms
+  host glue: bf16 conversion / gather / combine 1091.70 ms, buffer syncs 705.05 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2195.43    5.20     2.45   3499.98
+  in_proj      630   2401.18   13.27     1.50   2786.72
+  out_proj     630   1236.31    9.13     4.05   1733.30
+  shexp        720    902.93    4.69     1.42
+  exp_gu       360   3588.67    6.29   294.03
+  exp_dn       360   2144.83    5.26     7.43
+  moe (shexp + experts + host glue) 8341.37 ms; sequences written 2239.17 ms (commands 1319.82); npu 12469.36 ms; products 16361.36 ms
+  host glue: bf16 conversion / gather / combine 2275.75 ms, buffer syncs 851.63 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 164 ms
+npu decode: 21.35 GB of weights, setup 7.0 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q8k dump: 8506 tokens prefilled in 18.51 s (459.5 tok/s), save 47.5 ms
+q16k dump: 16813 tokens prefilled in 33.37 s (503.9 tok/s), save 77.3 ms
+0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 52416768.8 us/position
+qwen4_moe npu: 10 layers packed, 5.2 GB, 2.0 s
+qwen4_moe npu: 20 layers packed, 10.4 GB, 3.7 s
+qwen4_moe npu: 30 layers packed, 15.6 GB, 5.5 s
+qwen4_moe npu: 40 layers packed, 20.8 GB, 7.5 s
+qwen4_moe npu: persistent decode (io 7f5b79600000, watchdog 60000 polls)
+qwen4_moe npu: 21.35 GB of weights in 7.6 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1126.68    5.13     5.35   2313.48
+  in_proj      350   1214.92   13.27     3.62   1381.79
+  out_proj     350    639.13    8.93     3.02    894.56
+  shexp        400    455.04    4.70     1.45
+  exp_gu       200   1884.48    6.06   178.03
+  exp_dn       200   1121.62    5.09     3.86
+  moe (shexp + experts + host glue) 4413.22 ms; sequences written 1239.38 ms (commands 741.32); npu 6441.87 ms; products 9003.04 ms
+  host glue: bf16 conversion / gather / combine 1088.43 ms, buffer syncs 438.50 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2209.83    5.17     2.48   3707.35
+  in_proj      630   2389.20   13.34     1.74   2659.72
+  out_proj     630   1235.99    9.13     2.95   1748.23
+  shexp        720    891.09    4.75     1.57
+  exp_gu       360   3600.36    6.27   315.33
+  exp_dn       360   2153.23    5.24     7.42
+  moe (shexp + experts + host glue) 8405.45 ms; sequences written 2284.85 ms (commands 1357.28); npu 12479.68 ms; products 16520.74 ms
+  host glue: bf16 conversion / gather / combine 2182.08 ms, buffer syncs 1084.31 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 171 ms
+npu decode: 21.35 GB of weights, setup 7.6 s
+npu prefill: /opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2/prefill_overlay.xclbin
+q8k dump: 8506 tokens prefilled in 17.58 s (483.7 tok/s), save 48.0 ms
+q16k dump: 16813 tokens prefilled in 33.65 s (499.6 tok/s), save 348.6 ms
+0 positions of 2 prompts: n-gram rows hashed + gathered (cold page cache counts), 52678022.5 us/position

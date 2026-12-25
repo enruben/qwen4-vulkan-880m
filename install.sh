@@ -94,6 +94,10 @@ if [ "$HYBRID" = 1 ]; then
     fi
     git -C "$FLM_DIR" apply "$FP/qwen4-shared-experts.patch" || die "the shared experts patch did not apply"
   fi
+  # the NPU engine reads llama.cpp's token embedding and n-gram table (IQ4_NL) from the GGUF: same input rows as the iGPU
+  if ! git -C "$FLM_DIR" apply --reverse --check "$FP/qwen4-ud-tables.patch" 2>/dev/null; then
+    git -C "$FLM_DIR" apply "$FP/qwen4-ud-tables.patch" || die "the UD tables patch did not apply"
+  fi
   podman run --rm --security-opt label=disable -v "$FLM_DIR:/src" -w /src/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu "localhost/flm-dev:$FLM_VERSION" \
     make harness CXX=g++ FLM_MARCH=-march=native -j "$(nproc)" >/dev/null
   # the GGUF prefill overlay (shared experts) next to q4m_run, from its build (make bitstream needs the AIE toolchain

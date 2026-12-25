@@ -1,0 +1,21 @@
+0.00.166.198 I srv  llama_server: initializing ...
+0.00.166.218 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.167.340 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.168.947 I srv    load_model: loading model '/home/rub/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf'
+0.13.370.874 I cmn          init: llama threadpool init, n_threads = 10
+0.13.814.658 I common_speculative_init_result: creating MTP draft context against the target model '/home/rub/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf'
+0.14.704.525 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 57344, kv_unified = 'false'
+0.22.763.105 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.22.763.383 I srv  server_run_i: model loaded
+0.22.766.031 I srv  server_on_li: listening on http://127.0.0.1:8090
+0.23.089.247 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.23.089.321 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+18.06.851.007 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   2048, progress = 0.14, t = 1057.99 s / 1.94 tokens per second
+19.39.365.129 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   4096, progress = 0.28, t = 1149.31 s / 3.56 tokens per second
+21.25.749.911 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   6144, progress = 0.42, t = 1255.59 s / 4.89 tokens per second
+23.09.359.746 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =   8192, progress = 0.56, t = 1359.69 s / 6.02 tokens per second
+24.58.606.172 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  10240, progress = 0.71, t = 1468.33 s / 6.97 tokens per second
+26.42.341.027 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  12288, progress = 0.85, t = 1572.45 s / 7.81 tokens per second
+27.11.110.838 I slot print_timing: id  0 | task 0 | prompt processing, n_tokens =  12456, progress = 0.86, t = 1601.21 s / 7.78 tokens per second
+29.00.970.787 W srv          stop: cancel task, id_task = 0
+29.11.165.210 I srv    operator(): operator(): cleaning up before exit...

@@ -1,0 +1,61 @@
+17:51:02 lock tomado; avail 51 GiB
+17:51:02 xclbin GGUF: 32d7733b858d4c89
+17:51:02 own: avail 51 GiB
+17:52:02 own: rc 0; 62 volcados
+qwen4_moe npu: 21.35 GB of weights in 7.7 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 7.7 s
+q8k dump: 8506 tokens prefilled in 17.84 s (476.7 tok/s), save 50.4 ms
+q16k dump: 16813 tokens prefilled in 33.88 s (496.2 tok/s), save 83.7 ms
+qwen4_moe npu: 21.35 GB of weights in 5.7 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 5.7 s
+q8k dump: 8506 tokens prefilled in 17.90 s (475.3 tok/s), save 86.6 ms
+q16k dump: 16813 tokens prefilled in 33.23 s (506.0 tok/s), save 143.4 ms
+17:52:02 nan3-1: avail 50 GiB
+17:53:02 nan3-1: rc 0; 1 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 9.3 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 3.4 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 3.1 s
+npu decode: 2.73 GB of weights, setup 3.4 s
+q8k dump: 8506 tokens prefilled in 35.11 s (242.2 tok/s), save 70.6 ms
+RESULT round 1: compact_unevictable_allowed=0, 0 runs differ, 0 with non-finite, 0 IO_PAGE_FAULT, compact_stall +11160, migrate_scanned +280339846
+17:53:03 own: avail 50 GiB
+17:54:04 own: rc 0; 64 volcados
+qwen4_moe npu: 21.35 GB of weights in 5.7 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 5.7 s
+q8k dump: 8506 tokens prefilled in 17.90 s (475.3 tok/s), save 86.6 ms
+q16k dump: 16813 tokens prefilled in 33.23 s (506.0 tok/s), save 143.4 ms
+qwen4_moe npu: 21.35 GB of weights in 7.0 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 7.0 s
+q8k dump: 8506 tokens prefilled in 18.51 s (459.5 tok/s), save 47.5 ms
+q16k dump: 16813 tokens prefilled in 33.37 s (503.9 tok/s), save 77.3 ms
+17:54:04 nan3-2: avail 50 GiB
+17:55:00 nan3-2: rc 0; 1 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 8.0 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 2.9 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 2.0 s
+npu decode: 2.73 GB of weights, setup 3.0 s
+q8k dump: 8506 tokens prefilled in 34.02 s (250.0 tok/s), save 51.1 ms
+RESULT round 2: compact_unevictable_allowed=0, 0 runs differ, 0 with non-finite, 0 IO_PAGE_FAULT, compact_stall +6043, migrate_scanned +268833302
+17:55:01 own: avail 50 GiB
+17:56:03 own: rc 0; 66 volcados
+qwen4_moe npu: 21.35 GB of weights in 7.0 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 7.0 s
+q8k dump: 8506 tokens prefilled in 18.51 s (459.5 tok/s), save 47.5 ms
+q16k dump: 16813 tokens prefilled in 33.37 s (503.9 tok/s), save 77.3 ms
+qwen4_moe npu: 21.35 GB of weights in 7.6 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 7.6 s
+q8k dump: 8506 tokens prefilled in 17.58 s (483.7 tok/s), save 48.0 ms
+q16k dump: 16813 tokens prefilled in 33.65 s (499.6 tok/s), save 348.6 ms
+17:56:03 nan3-3: avail 51 GiB
+17:57:01 nan3-3: rc 0; 1 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 8.0 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 3.3 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 2.4 s
+npu decode: 2.73 GB of weights, setup 3.4 s
+q8k dump: 8506 tokens prefilled in 34.57 s (246.0 tok/s), save 67.4 ms
+RESULT round 3: compact_unevictable_allowed=0, 0 runs differ, 0 with non-finite, 0 IO_PAGE_FAULT, compact_stall +4687, migrate_scanned +141027709
+17:57:01 QUEUE_DONE shx3-nan3
+17:57:01 limpieza hecha

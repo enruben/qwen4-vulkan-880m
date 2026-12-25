@@ -1,0 +1,170 @@
+mkdir -p ../../build/lib
+mkdir -p ../../build/qwen4_moe_npu_ud/bin
+mkdir -p ../../build/qwen4_moe_npu_ud/lib
+g++ -std=c++20 -fPIC -Wall -O3 -fopenmp -march=native -ffast-math -mavx512vnni -fmax-errors=1 -I../../include -I../q4nx -I../../../aie2p-launchlib/launchlib/include -I/usr/include -MMD -MP -DDEBUG_LEVEL=0 -DVERBOSE=0 -o ../../build/qwen4_moe_npu_ud/bin/q4m_run tools/q4m_run.cpp qwen4_moe_host.cpp qwen4_moe_forward.cpp \
+	qwen4_moe_decode.cpp qwen4_moe_prefill.cpp qwen4_moe_verify.cpp \
+	speculate/dflash2_draft.cpp -L/usr/lib -fopenmp -L../../../../src/lib/xrt -L../../build/lib -lxrt_coreutil ../../../../src/lib/xrt/libaiebu.a
+In file included from ../../include/npu_utils/npu_instr_utils.hpp:780,
+                 from ../../include/npu_utils/npu_utils.hpp:863,
+                 from tools/q4m_run.cpp:43:
+../../include/npu_utils/instr_utils/npu_cmd_maskwrite.hpp: In member function 'virtual void npu_maskwrite_cmd::to_npu(std::vector<unsigned int>&)':
+../../include/npu_utils/instr_utils/npu_cmd_maskwrite.hpp:59:79: warning: suggest parentheses around arithmetic in operand of '|' [-Wparentheses]
+   59 |         npu_seq.push_back((this->addr&0xFFFFF)  | (this->row << bd_row_shift) + (this->col << bd_col_shift));
+      |                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::interpret()':
+../../include/npu_utils/npu_instr_utils.hpp:986:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+  986 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::seq2cmds()':
+../../include/npu_utils/npu_instr_utils.hpp:1033:22: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<unsigned int>::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1033 |             while (i < this->npu_seq.size()){
+      |                    ~~^~~~~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::cmds2seq()':
+../../include/npu_utils/npu_instr_utils.hpp:1084:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1084 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp:1104:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1104 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_utils.hpp: In constructor 'npu_app::npu_app(npu_device, xrt::device*, xrt::hw_context*, std::string, bool)':
+../../include/npu_utils/npu_utils.hpp:921:16: warning: 'npu_app::device_gen' will be initialized after [-Wreorder]
+  921 |     npu_device device_gen;
+      |                ^~~~~~~~~~
+../../include/npu_utils/npu_utils.hpp:919:18: warning:   'xrt::device* npu_app::device' [-Wreorder]
+  919 |     xrt::device* device;
+      |                  ^~~~~~
+../../include/npu_utils/npu_utils.hpp:1030:5: warning:   when initialized here [-Wreorder]
+ 1030 |     npu_app(npu_device device_gen, xrt::device* device, xrt::hw_context* context, std::string kernel_name, bool enable_preemption = false):
+      |     ^~~~~~~
+../../include/npu_utils/npu_utils.hpp:919:18: warning: 'npu_app::device' will be initialized after [-Wreorder]
+  919 |     xrt::device* device;
+      |                  ^~~~~~
+../../include/npu_utils/npu_utils.hpp:918:22: warning:   'xrt::hw_context* npu_app::context' [-Wreorder]
+  918 |     xrt::hw_context* context;
+      |                      ^~~~~~~
+../../include/npu_utils/npu_utils.hpp:1030:5: warning:   when initialized here [-Wreorder]
+ 1030 |     npu_app(npu_device device_gen, xrt::device* device, xrt::hw_context* context, std::string kernel_name, bool enable_preemption = false):
+      |     ^~~~~~~
+In file included from ../../include/npu_utils/npu_instr_utils.hpp:780,
+                 from ../../include/npu_utils/npu_utils.hpp:863,
+                 from qwen4_moe_decode.cpp:36:
+../../include/npu_utils/instr_utils/npu_cmd_maskwrite.hpp: In member function 'virtual void npu_maskwrite_cmd::to_npu(std::vector<unsigned int>&)':
+../../include/npu_utils/instr_utils/npu_cmd_maskwrite.hpp:59:79: warning: suggest parentheses around arithmetic in operand of '|' [-Wparentheses]
+   59 |         npu_seq.push_back((this->addr&0xFFFFF)  | (this->row << bd_row_shift) + (this->col << bd_col_shift));
+      |                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::interpret()':
+../../include/npu_utils/npu_instr_utils.hpp:986:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+  986 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::seq2cmds()':
+../../include/npu_utils/npu_instr_utils.hpp:1033:22: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<unsigned int>::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1033 |             while (i < this->npu_seq.size()){
+      |                    ~~^~~~~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::cmds2seq()':
+../../include/npu_utils/npu_instr_utils.hpp:1084:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1084 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp:1104:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1104 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_utils.hpp: In constructor 'npu_app::npu_app(npu_device, xrt::device*, xrt::hw_context*, std::string, bool)':
+../../include/npu_utils/npu_utils.hpp:921:16: warning: 'npu_app::device_gen' will be initialized after [-Wreorder]
+  921 |     npu_device device_gen;
+      |                ^~~~~~~~~~
+../../include/npu_utils/npu_utils.hpp:919:18: warning:   'xrt::device* npu_app::device' [-Wreorder]
+  919 |     xrt::device* device;
+      |                  ^~~~~~
+../../include/npu_utils/npu_utils.hpp:1030:5: warning:   when initialized here [-Wreorder]
+ 1030 |     npu_app(npu_device device_gen, xrt::device* device, xrt::hw_context* context, std::string kernel_name, bool enable_preemption = false):
+      |     ^~~~~~~
+../../include/npu_utils/npu_utils.hpp:919:18: warning: 'npu_app::device' will be initialized after [-Wreorder]
+  919 |     xrt::device* device;
+      |                  ^~~~~~
+../../include/npu_utils/npu_utils.hpp:918:22: warning:   'xrt::hw_context* npu_app::context' [-Wreorder]
+  918 |     xrt::hw_context* context;
+      |                      ^~~~~~~
+../../include/npu_utils/npu_utils.hpp:1030:5: warning:   when initialized here [-Wreorder]
+ 1030 |     npu_app(npu_device device_gen, xrt::device* device, xrt::hw_context* context, std::string kernel_name, bool enable_preemption = false):
+      |     ^~~~~~~
+In file included from ../../include/npu_utils/npu_instr_utils.hpp:780,
+                 from ../../include/npu_utils/npu_utils.hpp:863,
+                 from qwen4_moe_prefill.cpp:30:
+../../include/npu_utils/instr_utils/npu_cmd_maskwrite.hpp: In member function 'virtual void npu_maskwrite_cmd::to_npu(std::vector<unsigned int>&)':
+../../include/npu_utils/instr_utils/npu_cmd_maskwrite.hpp:59:79: warning: suggest parentheses around arithmetic in operand of '|' [-Wparentheses]
+   59 |         npu_seq.push_back((this->addr&0xFFFFF)  | (this->row << bd_row_shift) + (this->col << bd_col_shift));
+      |                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::interpret()':
+../../include/npu_utils/npu_instr_utils.hpp:986:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+  986 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::seq2cmds()':
+../../include/npu_utils/npu_instr_utils.hpp:1033:22: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<unsigned int>::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1033 |             while (i < this->npu_seq.size()){
+      |                    ~~^~~~~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::cmds2seq()':
+../../include/npu_utils/npu_instr_utils.hpp:1084:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1084 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp:1104:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1104 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_utils.hpp: In constructor 'npu_app::npu_app(npu_device, xrt::device*, xrt::hw_context*, std::string, bool)':
+../../include/npu_utils/npu_utils.hpp:921:16: warning: 'npu_app::device_gen' will be initialized after [-Wreorder]
+  921 |     npu_device device_gen;
+      |                ^~~~~~~~~~
+../../include/npu_utils/npu_utils.hpp:919:18: warning:   'xrt::device* npu_app::device' [-Wreorder]
+  919 |     xrt::device* device;
+      |                  ^~~~~~
+../../include/npu_utils/npu_utils.hpp:1030:5: warning:   when initialized here [-Wreorder]
+ 1030 |     npu_app(npu_device device_gen, xrt::device* device, xrt::hw_context* context, std::string kernel_name, bool enable_preemption = false):
+      |     ^~~~~~~
+../../include/npu_utils/npu_utils.hpp:919:18: warning: 'npu_app::device' will be initialized after [-Wreorder]
+  919 |     xrt::device* device;
+      |                  ^~~~~~
+../../include/npu_utils/npu_utils.hpp:918:22: warning:   'xrt::hw_context* npu_app::context' [-Wreorder]
+  918 |     xrt::hw_context* context;
+      |                      ^~~~~~~
+../../include/npu_utils/npu_utils.hpp:1030:5: warning:   when initialized here [-Wreorder]
+ 1030 |     npu_app(npu_device device_gen, xrt::device* device, xrt::hw_context* context, std::string kernel_name, bool enable_preemption = false):
+      |     ^~~~~~~
+In file included from ../../include/npu_utils/npu_instr_utils.hpp:780,
+                 from ../../include/npu_utils/npu_utils.hpp:863,
+                 from qwen4_moe_verify.cpp:31:
+../../include/npu_utils/instr_utils/npu_cmd_maskwrite.hpp: In member function 'virtual void npu_maskwrite_cmd::to_npu(std::vector<unsigned int>&)':
+../../include/npu_utils/instr_utils/npu_cmd_maskwrite.hpp:59:79: warning: suggest parentheses around arithmetic in operand of '|' [-Wparentheses]
+   59 |         npu_seq.push_back((this->addr&0xFFFFF)  | (this->row << bd_row_shift) + (this->col << bd_col_shift));
+      |                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::interpret()':
+../../include/npu_utils/npu_instr_utils.hpp:986:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+  986 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::seq2cmds()':
+../../include/npu_utils/npu_instr_utils.hpp:1033:22: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<unsigned int>::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1033 |             while (i < this->npu_seq.size()){
+      |                    ~~^~~~~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp: In member function 'void npu_sequence::cmds2seq()':
+../../include/npu_utils/npu_instr_utils.hpp:1084:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1084 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_instr_utils.hpp:1104:31: warning: comparison of integer expressions of different signedness: 'int' and 'std::vector<std::unique_ptr<npu_cmd> >::size_type' {aka 'long unsigned int'} [-Wsign-compare]
+ 1104 |             for (int i = 0; i < this->cmds.size(); i++){
+      |                             ~~^~~~~~~~~~~~~~~~~~~
+../../include/npu_utils/npu_utils.hpp: In constructor 'npu_app::npu_app(npu_device, xrt::device*, xrt::hw_context*, std::string, bool)':
+../../include/npu_utils/npu_utils.hpp:921:16: warning: 'npu_app::device_gen' will be initialized after [-Wreorder]
+  921 |     npu_device device_gen;
+      |                ^~~~~~~~~~
+../../include/npu_utils/npu_utils.hpp:919:18: warning:   'xrt::device* npu_app::device' [-Wreorder]
+  919 |     xrt::device* device;
+      |                  ^~~~~~
+../../include/npu_utils/npu_utils.hpp:1030:5: warning:   when initialized here [-Wreorder]
+ 1030 |     npu_app(npu_device device_gen, xrt::device* device, xrt::hw_context* context, std::string kernel_name, bool enable_preemption = false):
+      |     ^~~~~~~
+../../include/npu_utils/npu_utils.hpp:919:18: warning: 'npu_app::device' will be initialized after [-Wreorder]
+  919 |     xrt::device* device;
+      |                  ^~~~~~
+../../include/npu_utils/npu_utils.hpp:918:22: warning:   'xrt::hw_context* npu_app::context' [-Wreorder]
+  918 |     xrt::hw_context* context;
+      |                      ^~~~~~~
+../../include/npu_utils/npu_utils.hpp:1030:5: warning:   when initialized here [-Wreorder]
+ 1030 |     npu_app(npu_device device_gen, xrt::device* device, xrt::hw_context* context, std::string kernel_name, bool enable_preemption = false):
+      |     ^~~~~~~
