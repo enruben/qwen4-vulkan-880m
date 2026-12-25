@@ -1,0 +1,31 @@
+00:24:33 tramo 1 (Y): P:c4 N:c4 N:c4 P:c4; avail 51 GiB
+00:24:59 modo híbrido listo en 26 s, 15.3 GiB disponibles
+00:24:59    reparto: {'npu': True, 'npu_ready': True, 'npu_pending': 0, 'igpu_pending': 0, 'bias': 3.0, 'gather': 0.1, 'job': 5.0, 'long': 0.0, 'npu_rate': 320.0}
+00:24:59 == P:c4 (1/4), RAM [46.2, 0]
+00:25:59   ... 60 s, 0 trozos, RAM 62 °C
+00:26:27   a3 t1: +22527 tok (cache 0) pp 337 tok/s, ttft 66.9 s, dec 15.2 tok/s, acc 247/288
+00:26:59   ... 120 s, 911 trozos, RAM 70 °C
+00:27:08   a0 t1: +1 tok (cache 14503) pp 0 tok/s, ttft 60.1 s, dec 5.5 tok/s, acc 234/426
+00:27:17   a3 t2: +4772 tok (cache 22846) pp 295 tok/s, ttft 16.3 s, dec 11.6 tok/s, acc 313/328
+00:27:56   a1 t1: +1 tok (cache 20100) pp 2 tok/s, ttft 111.0 s, dec 3.9 tok/s, acc 160/276
+00:27:59   ... 180 s, 1719 trozos, RAM 76 °C
+00:28:15   a3 t3: +4522 tok (cache 28001) pp 275 tok/s, ttft 21.9 s, dec 7.3 tok/s, acc 207/223
+00:28:38   a0 t2: +4191 tok (cache 14887) pp 186 tok/s, ttft 22.7 s, dec 3.9 tok/s, acc 181/255
+00:28:59   ... 240 s, 2736 trozos, RAM 78 °C
+00:29:08   a3 t4: +4606 tok (cache 32778) pp 278 tok/s, ttft 16.7 s, dec 12.8 tok/s, acc 364/377
+Traceback (most recent call last):
+  File "/home/rub/Documentos/qwen4/optim/agentes_hyb.py", line 96, in <module>
+    main(sys.argv[1], sys.argv[2])
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rub/Documentos/qwen4/optim/agentes_hyb.py", line 70, in main
+    r = A.run(BASE, mode, n, out)
+  File "/home/rub/Documentos/qwen4/optim/agentes.py", line 147, in run
+    [t.join() for t in th]
+     ~~~~~~^^
+  File "/usr/lib64/python3.14/threading.py", line 1134, in join
+    self._os_thread_handle.join(timeout)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+KeyboardInterrupt
+   fallos de la NPU: 0
+00:29:37 QUEUE_DONE agentes-hyb
+00:29:37 limpieza hecha

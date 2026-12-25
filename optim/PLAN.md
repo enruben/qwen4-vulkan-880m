@@ -2319,3 +2319,52 @@ Tarea de 4 agentes, caché apagada, misma configuración que hyb4 (`logs/agentes
 - **Siguiente palanca que señalan los datos:** el reparto del proxy (equilibrar el fin de los prefills iniciales entre
   los dos motores con los ritmos reales) y el borrador MTP vacío tras restaurar. No medidas.
 - Sin validar del porte: pesos propios de FLM con el binario parcheado; KLD con tablas UD; la capa del GGUF sin fusionar.
+
+### 25-dic 22:22 – 26-dic 00:12 — reparto del proxy: decisión conjunta de los prompts que llegan a la vez — GANA; EN CURSO
+`tools/hybrid_proxy.py`: los prompts largos que llegan juntos (ventana `--gather`, 0,1 s) se reparten como un grupo.
+Se prueban todos los repartos del grupo y gana el de menor coste = máx(cola de la NPU, `bias` × prefill de la iGPU) +
+`job` × (prompts en la NPU). El ritmo de la NPU se ajusta solo con lo que informa el motor. La cola de la NPU va
+ordenada (`Turn`; `long=1`: el más largo primero). Con el mismo prefijo, un prompt nuevo entra en el slot usado hace
+más tiempo (antes, en el de índice más bajo: borraba una conversación en reposo). `GET /hybrid?bias=&gather=&job=&long=`
+cambia el reparto en caliente; `agentes_hyb.py` acepta pasos con otra letra y `HYBV_X="bias=..."`.
+Antes: cada prompt decidía solo, por orden de llegada (`gather=0&job=0` lo reproduce: variante O).
+Tarea de 4 agentes, `HYB_HYBRID_NPU_MAX=36864 HYB_FLM_CPUS=4-9,14-19`, caché apagada, RAM a 58–60 °C al empezar.
+N = `bias=2.2`, P = `bias=3`, O = reparto antiguo con `bias=1.3`. Logs: `logs/agentes-hyb7/`, `hyb8-17/`, `hyb9/`.
+
+| 4 agentes | muestras (s) | media | prompts en la NPU | frente a I (431,8 s) |
+|---|---|---:|---|---:|
+| 1.0.16, O | 397,6 / 370,7 / 393,9 | 387,4 | 14,5K + 20,1K (2 veces); 20,1K + 34K | −10,3 % |
+| 1.0.16, N | 378,1 / 372,3 / 378,4 / 383,6 / 383,4 | 379,2 | 20,1K + 34K siempre | −12,2 % |
+| 1.0.17, N | 359,0 / 365,9 | 362,5 | 22,5K + 34K | −16,1 % |
+| 1.0.17, P | 355,2 / 354,4 / 351,1 | 353,6 | 14,5K + 20,1K + 34K | **−18,1 %** |
+
+| 2 agentes, 1.0.16 | muestras (s) | media | prompt en la NPU |
+|---|---|---:|---|
+| O | 169,3 / 170,3 | 169,8 | 14,5K |
+| N | 174,9 / 170,7 | 172,8 | 20,1K |
+
+- **El plan explica el tiempo.** 1.0.16 con 54K en la NPU: 370,7–383,6 s (6 muestras); con 34,6K: 393,9–397,6 s.
+  El reparto antiguo depende del orden de llegada (rango 27 s); el nuevo repite el plan (rango 11 s).
+- **Con el reparto nuevo la 1.0.17 sí rinde:** su NPU (310 tok/s frente a 250 con los Zen5c) admite un tercer prompt.
+- Con 2 agentes los dos repartos empatan (3 s, dentro del ruido).
+- Orden de la NPU con la 1.0.16: largo primero 378,1 / 372,3 / 378,4; corto primero 383,6 / 383,4 (hyb9). Sin cerrar.
+- 17 pasadas, 0 errores, 0 fallos de la NPU, mínimo 11,5–12,5 GiB disponibles.
+- Valores por defecto de `serve.sh`: `NPU_GATHER=0.1`, `NPU_JOB=5`; `NPU_BIAS` sigue en 1,0 hasta cerrar las medidas.
+
+### 26-dic 00:12 — segundo reinicio por hardware con la 1.0.17 cargada — CAUSA SIN PROBAR; CAJA NEGRA AÑADIDA
+- 00:12:18, cola hyb10-17 (FLM 1.0.17 parcheada), en la espera de enfriado entre la pasada 1 (fin 00:11:16) y la 2.
+  Los dos motores cargados y parados; 12,6 GiB disponibles; iGPU a 43 °C. Kernel al arrancar:
+  `x86/amd: Previous system reset reason [0x08000800]: an uncorrected error caused a data fabric sync flood event`.
+- El reinicio del 25-dic 18:48:14 tiene el mismo código: acababa una pasada de la 1.0.16 (18:47:47) y arrancaba la
+  1.0.17 de fábrica (`flm1017.py`, `alone-2-17.log` vacío).
+- Sin líneas MCE, AER ni IO_PAGE_FAULT antes de caer. AER no lo gestiona el SO (`_OSC`: AER-). Sin tabla BERT.
+- Los dos caen en una transición de la NPU (reposo o arranque), no en plena carga. La NPU se suspende sola a los 5 s
+  (`power/control=auto`). 1.0.16: ningún reinicio en ~60 arranques del motor; el arranque anterior duró 6 días.
+- Mismo código en otros equipos: ROCm/FastFlowLM#1548 (HX 370; AMD apunta a BIOS/AGESA, HMB del SSD o suspensión de
+  la NPU) y amd/xdna-driver#1605 (NPU + iGPU a la vez en Strix Halo). Aquí el SSD es un 990 PRO (con DRAM): descartado.
+- Equipo: Slimbook EVO15-AI9-STP, BIOS N.1.20GOS03 (07-nov-2025), kernel 7.3.9-200.fc44, amdxdna 0.10.0 del kernel,
+  firmware `amdnpu/17f0_10/npu_7.sbin` (linux-firmware 20261124), microcódigo 0xb204037.
+- **Caja negra:** `blackbox.py PREFIJO` escribe cada 0,5 s con fsync el estado de energía de la NPU, lo pendiente de
+  cada motor, iGPU, relojes, temperaturas y memoria, y el log del kernel en directo (`logs/blackbox-*.csv|kmsg`).
+- El usuario decide seguir con la 1.0.17 (00:27). Borrador del comentario para #1548: `ISSUE-1548-comentario.md`.
+- Pendiente de probar como remedio (root): `echo on > /sys/bus/pci/devices/0000:66:00.1/power/control`.

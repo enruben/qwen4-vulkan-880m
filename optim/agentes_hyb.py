@@ -6,6 +6,7 @@
 Un solo arranque del modo híbrido (llama-server -np 4 con los expertos compartidos, q4m_run --serve con las tablas UD,
 hybrid_proxy.py). Paso H: ruta NPU activa (GET /hybrid?npu=1); paso I: ruta NPU apagada, FLM cargado y parado.
 Las mismas trazas, slots y servidor en los dos: la única diferencia es quién hace los prefills largos.
+Paso con otra letra X: ruta NPU activa con el reparto de la variable HYBV_X (p. ej. HYBV_N="bias=2.2&gather=0.1&job=5").
 Cada resultado lleva las líneas "prefill on" del proxy de ese paso (qué motor hizo cada prefill y cuánto tardó).
 """
 import json, os, signal, subprocess, sys, time, urllib.request
@@ -56,8 +57,10 @@ def main(outdir, order):
         say(f"modo híbrido listo en {time.monotonic() - t0:.0f} s, {avail:.1f} GiB disponibles")
         steps = [s.split(":") for s in order.split()]
         for k, (v, step) in enumerate(steps):
-            st = get(f"/hybrid?npu={1 if v == 'H' else 0}")
-            assert st["npu"] == (v == "H") and st["npu_ready"], st
+            # H: ruta NPU con el reparto del arranque; I: ruta apagada; otra letra X: ruta NPU con HYBV_X ("bias=2.2&gather=0.1")
+            st = get(f"/hybrid?npu={0 if v == 'I' else 1}" + ("" if v in "HI" else "&" + os.environ["HYBV_" + v]))
+            assert st["npu"] == (v != "I") and st["npu_ready"], st
+            say(f"   reparto: {st}")
             mode, n = ("seq", step[3:]) if step.startswith("seq") else ("c", step[1:])
             res = {}
             B.cool_phase(res, step)

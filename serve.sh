@@ -145,7 +145,7 @@ trap 'podman stop -t 5 "$NAME" >/dev/null 2>&1; kill $PROXY_PID $LLAMA_PID 2>/de
 trap 'exit 130' INT TERM
 "$HERE/.venv/bin/python" -I "$HERE/tools/hybrid_proxy.py" --listen "$HOST:$PORT" \
   --upstream "http://127.0.0.1:$INNER_PORT" --slots "$SLOTS" --state-dir "$STATE_DIR" \
-  --npu-min "${NPU_MIN:-4096}" --npu-max "$NPU_MAX" --npu-bias "${NPU_BIAS:-1.0}" \
+  --npu-min "${NPU_MIN:-4096}" --npu-max "$NPU_MAX" --npu-bias "${NPU_BIAS:-1.0}" --gather "${NPU_GATHER:-0.1}" --npu-job "${NPU_JOB:-5}" \
   --npu-rate "${NPU_RATE:-340}" --igpu-rate "${IGPU_RATE:-400}" -- \
   "${FLM_PRE[@]}" podman run --rm --init --name "$NAME" --network none --device /dev/accel/accel0 --ulimit memlock=-1:-1 \
     --group-add keep-groups --security-opt label=disable \
