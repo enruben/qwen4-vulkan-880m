@@ -2254,4 +2254,68 @@ Meta fijada antes de medir: −15 % frente a I.
   restaurar, contenedor, proxy, 4 parches de FLM y un sysctl.
 - Lo que se pierde: el decode de un agente mientras otro hace el prefill (19 tok/s con NPU, ~1 sin ella).
 - `MODE=hybrid` se queda como opción, sin más trabajo. `normal` sigue siendo el modo por defecto.
+- **Revisada el 25-dic 20:00 por el usuario: la NPU sigue.** Ver "25-dic 20:08–20:38" más abajo.
 - **Se reabre si** aparece un cambio concreto que quite la interferencia de la NPU sobre la iGPU sin bajar el ritmo de la NPU.
+
+### 25-dic 20:08–20:38 — memoria del modo híbrido: caché de prompts de llama-server apagada — ACEPTADA
+El usuario decide seguir con la NPU (uso desasistido; el −9 % le vale) y pide bajar el coste de memoria.
+Causa del margen de 2,2 GiB: `--cache-ram` vale 8192 MiB por defecto. llama-server guarda en RAM el estado de cada
+prompt que un slot suelta (0,8–2,3 GiB por entrada; 9 desalojos en `logs/agentes-hyb3/1-hyb/server.log`). El proxy ya
+devuelve cada conversación a su slot (`id_slot` por prefijo común), así que con agentes ≤ slots esa caché no se lee.
+Misma tanda que hyb3 con `HYB_CACHE_RAM=0` (`logs/agentes-hyb4/`, `logs/memwatch-agentes-hyb4.csv`, `logs/procmem-hyb4.log`).
+
+| 4 agentes | muestra 1 | muestra 2 | media | memoria mínima | swap máx. de llama-server |
+|---|---:|---:|---:|---:|---:|
+| I, caché 8192 (hyb3) | 426,7 s | 420,9 s | 423,8 s | | |
+| H, caché 8192 (hyb3) | 387,4 s | 382,8 s | 385,1 s | 2,2 GiB | 4,6 GiB |
+| I, caché 0 (hyb4) | 429,4 s | 434,6 s | 432,0 s | | |
+| H, caché 0 (hyb4) | 366,2 s | 383,1 s | 374,7 s | **12,1 GiB** | 0 |
+
+- **+9,9 GiB de margen, 0 errores, 0 fallos de la NPU.** H frente a I: −13,3 % (la primera H empezó con la RAM a 39 °C;
+  con la H caliente, 383,1 s, −11,3 %). No demuestra que la caché apagada acelere: 2 muestras y una fría.
+- Reparto con los dos motores cargados (46 GiB): memfd de expertos 20,7; GTT propia de llama ~15 (densos, KV de 229K,
+  buffers); FLM ~7 (anónima 1,7–2,3, BOs 3,1, fichero 2,5–3,4); anónima de llama-server hasta 3,6 (checkpoints).
+- `serve.sh`: el modo híbrido pasa `--cache-ram ${CACHE_RAM:-0}`. Coste: con más conversaciones que slots, la que
+  vuelve a un slot pisado repite su prefill. `CACHE_RAM=8192` lo recupera.
+- `ttm.pages_limit` = 10485760 fijo en `/etc/tmpfiles.d/qwen4-ttm.conf` (se perdió en el reinicio de las 18:48).
+- Queda sin tocar: checkpoints de contexto (32 por slot en RAM), buffers de FLM. Con 12 GiB de margen no urgen.
+- En curso: porte de los 4 parches de FLM a la 1.0.17 (`patches/flm-1.0.17/`).
+
+### 25-dic 20:45–21:57 — FLM 1.0.17 con nuestros parches — FUNCIONA; SIN GANANCIA MEDIBLE EN LA TAREA; 1.0.16 SIGUE POR DEFECTO
+Porte en `patches/flm-1.0.17/` (5 parches; orden: dump-serve, shared-experts, gguf-overlay-configs, ud-tables,
+llama-state; reproducen el árbol `fastflowlm-1.0.17/` byte a byte). Binario y xclbin GGUF en
+`fastflowlm-1.0.17/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu-patched/bin/`. `install.sh` sin tocar (sigue en 1.0.16).
+- `patches/flm/` estaba desfasado frente al árbol `fastflowlm/` (kernel GGUF antiguo; llama-state no aplicaba en limpio).
+  El porte parte del árbol real.
+- El kernel de la 1.0.17 (op `sx` nuevo) + GGUF no cabía en la memoria de programa de un core (16384 B). Quitado del
+  xclbin GGUF: unidades Q4_K de FLM, epílogo silu, una de las dos variantes de `_g_emit6`; scratch de escalas a 512 B.
+  Queda 64 B de margen en los cores impares. El xclbin GGUF ya solo vale para expertos compartidos.
+- `serve.sh`: `FLM_XCL_DIR` monta los xclbin de otra versión (decode.xclbin cambia; `attn_bfp16c.xclbin` va junto al de prefill).
+
+Validación en la NPU (`queue-shx17.sh`, `logs/shx17-*.log`), expertos compartidos, FLM solo:
+
+| | 1.0.16 (shx3) | 1.0.17 parcheada |
+|---|---:|---:|
+| q2k | 543 tok/s | 754–781 |
+| q8k | 445 tok/s | 611 |
+| q16k | 444 tok/s | 489 / 586 |
+| `Q4M_EXP_RERUN=1`, capas con diferencias | 0 | 0 |
+| volcados repetibles byte a byte | sí | sí |
+| KLD frente al nativo UD, 387 posiciones, sin tablas UD | 0,0398–0,0404 | 0,0408 (`logs/kld/s17.json`) |
+
+Tarea de 4 agentes, caché apagada, misma configuración que hyb4 (`logs/agentes-hyb5/`, `logs/agentes-hyb6-17/`, `logs/agentes-hyb6-16/`):
+
+| H, RAM a 58–60 °C al empezar | muestras (s) | media | NPU en la tarea |
+|---|---|---:|---:|
+| 1.0.16 | 383,1 / 396,1 / 378,3 | 385,8 | 242–264 tok/s |
+| 1.0.17 | 379,7 / 368,1 / 380,8 / 386,8 | 378,9 | 302–320 tok/s |
+| I (NPU apagada), hyb4 + hyb5 | 429,4 / 434,6 / 426,3 / 437,0 | 431,8 | — |
+
+- **−1,8 % frente a la 1.0.16, dentro del ruido** (rango de 18 s en cada versión). 0 errores, 0 fallos de la NPU, mínimo
+  12,1–12,7 GiB disponibles. H frente a I en caliente: −10,7 % (1.0.16) y −12,3 % (1.0.17).
+- La NPU va +20 % en la tarea y el total no lo refleja: el proxy reparte por orden de llegada (la NPU recibe 37K–57K
+  según la pasada) y sus ritmos (`NPU_RATE`, `NPU_BIAS`) siguen calibrados para la 1.0.16.
+- **Decisión:** 1.0.16 sigue por defecto. La 1.0.17 queda lista como opción (`Q4M_BIN` + `FLM_XCL_DIR`).
+- **Siguiente palanca que señalan los datos:** el reparto del proxy (equilibrar el fin de los prefills iniciales entre
+  los dos motores con los ritmos reales) y el borrador MTP vacío tras restaurar. No medidas.
+- Sin validar del porte: pesos propios de FLM con el binario parcheado; KLD con tablas UD; la capa del GGUF sin fusionar.
