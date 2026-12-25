@@ -2224,3 +2224,34 @@ Dos medidas y un simulador antes de programar. Scripts: fase0_traspaso.py, fase0
 - **Aviso sobre la fase 0:** en esta pasada la NPU hizo 47K en 145,7 s (323 tok/s; marginal 34K→47K 285 tok/s), frente a
   161,1 / 165,9 s (218 tok/s marginal) de las 14:05. El ritmo de la NPU con contexto largo varía un 12 % entre pasadas.
   Con el ritmo rápido el simulador da lo mismo: techo −9,8 %, ningún incremento en la NPU. El veredicto no cambia.
+
+### 25-dic 17:36–18:07 — última prueba de la NPU: conversor C++ y FLM solo en los Zen5c — NO LLEGA A LA META
+Tarea de 4 agentes (`agentes_hyb.py`), mismo servidor para los cuatro pasos, orden H I I H. Igual que la tanda 2 de la
+mañana (bias 1,3, máx. 36864, CTX 229376, `-np 4`, MTP) salvo dos cambios: el conversor C++ (57d1e4f) y
+`FLM_CPUS=4-9,14-19`. H = ruta NPU activa, I = apagada. Lanzamiento:
+`TAG=hyb3 OUT=logs/agentes-hyb3 PLAN="Y:H:c4 I:c4 I:c4 H:c4" HYB_NPU_BIAS=1.3 HYB_HYBRID_NPU_MAX=36864 HYB_FLM_CPUS=4-9,14-19 ./queue-agentes-hyb.sh`.
+Meta fijada antes de medir: −15 % frente a I.
+
+| 4 agentes | muestra 1 | muestra 2 | media | frente a I |
+|---|---:|---:|---:|---:|
+| I (NPU apagada) | 426,7 s | 420,9 s | 423,8 s | — |
+| H (NPU activa) | 387,4 s | 382,8 s | 385,1 s | **−9,1 %** |
+| meta | | | 360,2 s | −15 % |
+
+- Mismo resultado que la tanda 2 (385,8 frente a 424,7 s, −9 %). 0 errores, 0 fallos de la NPU.
+- Convertir + restaurar: 0,32–3,24 s (por la mañana, con Python, 0,93–10,82 s).
+- La NPU baja a 248–259 tok/s con los Zen5c (292–330 con los 20 hilos). En los cuatro prefills: 22,5K y 14,5K por paso.
+- Memoria: mínimo 2,2 GiB disponibles (memwatch cada 5 s). El guardián corta en 1,5 GiB.
+- Límites: los dos cambios van juntos, sin separar su efecto; la primera H empezó con la RAM a 41 °C y las demás a ~60 °C.
+  No se probaron otros repartos de núcleos.
+- Revisión del simulador (`fase0_sim.py`): ajusta 5 parámetros a 5 pasadas, y `gamma`, `phi` y `pen` quedan en el máximo
+  de su rejilla. Orienta, no demuestra. Sin interferencia (`gamma=1 phi=1`) da −25,1 %, no el −21 % anotado arriba.
+
+### DECISIÓN 25-dic — la NPU se abandona como segundo motor de prefill
+- **Motivo:** el ahorro se queda en −9 % con 4 agentes y −6 % con 2. No compensa mantener un segundo motor.
+- La NPU no es más rápida que la iGPU, la frena mientras trabaja y solo sirve para el prefill inicial de cada agente.
+- Costes: 2,2 GiB de margen de memoria, traspaso no equivalente (KLD 0,028; suelo 0,014–0,019), borrador MTP vacío tras
+  restaurar, contenedor, proxy, 4 parches de FLM y un sysctl.
+- Lo que se pierde: el decode de un agente mientras otro hace el prefill (19 tok/s con NPU, ~1 sin ella).
+- `MODE=hybrid` se queda como opción, sin más trabajo. `normal` sigue siendo el modo por defecto.
+- **Se reabre si** aparece un cambio concreto que quite la interferencia de la NPU sobre la iGPU sin bajar el ritmo de la NPU.

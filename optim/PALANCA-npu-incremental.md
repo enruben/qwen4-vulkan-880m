@@ -16,6 +16,8 @@
 > - Siguiente palanca que señalan los datos: la interferencia de la NPU sobre la iGPU (decode del otro slot de 31,5 a
 >   18–22 trozos/s, medido; prefill de la iGPU ×1,4 más lento, ajustado). Sin ella el modo de hoy daría −21 % (simulado).
 >
+> - 25-dic 18:07: la NPU se abandona como segundo motor (`optim/PLAN.md`, "DECISIÓN 25-dic").
+>
 > El plan original sigue debajo, sin cambios.
 
 Fecha: 25-dic-2026. Rama de partida: `master` (f0abf70). Historial: `optim/PLAN.md`, secciones del 25-dic.
