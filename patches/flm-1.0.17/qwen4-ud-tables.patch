@@ -1,0 +1,96 @@
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_host.cpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_host.cpp
+index 715067f..c02a118 100644
+--- a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_host.cpp
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_host.cpp
+@@ -102,11 +102,30 @@ float fp16_to_f32(u16 h) {
+ }
+ 
+ constexpr size_t GGUF_Q80_BLOCK = 34;   // fp16 d + 32 int8
++constexpr size_t GGUF_IQ4NL_BLOCK = 18; // fp16 d + 16 bytes of two 4-bit indices (ggml block_iq4_nl)
++constexpr float IQ4NL_K[16] = {-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113};
++
++/// \brief n values of IQ4_NL blocks as ggml dequantizes them: y[j] = d k[qs[j] & 15], y[j + 16] = d k[qs[j] >> 4]
++void iq4nl_row(const u8* r, int n, float* o) {
++    for (int b = 0; b < n / 32; ++b, r += GGUF_IQ4NL_BLOCK, o += 32) {
++        u16 dh;
++        std::memcpy(&dh, r, 2);
++        const float d = fp16_to_f32(dh);
++        for (int j = 0; j < 16; ++j) {
++            o[j] = d * IQ4NL_K[r[2 + j] & 0xf];
++            o[j + 16] = d * IQ4NL_K[r[2 + j] >> 4];
++        }
++    }
++}
++
++// Q4M_EMBD_IQ4NL=<gguf>,<offset>: the token embedding rows of llama.cpp's GGUF (IQ4_NL [VOCAB][D]) instead of model.q4nx's
++mapped_file g_embd_iq4nl;
+ 
+ }  // namespace
+ 
+ void ple_table::open(const std::string& path, size_t offset, size_t rows, size_t row_bytes, size_t file_size) {
+-    if (row_bytes != (PLE_ROW / 32) * GGUF_Q80_BLOCK)
++    this->iq4nl = row_bytes == (PLE_ROW / 32) * GGUF_IQ4NL_BLOCK;
++    if (!this->iq4nl && row_bytes != (PLE_ROW / 32) * GGUF_Q80_BLOCK)
+         throw std::runtime_error("qwen4_moe: n-gram table rows are " + std::to_string(row_bytes) + " B, expected Q8_0 rows of 136 B");
+     std::error_code ec;
+     const auto size = std::filesystem::file_size(path, ec);
+@@ -145,6 +164,10 @@ void ple_table::gather(const int32_t rows[PLE_HEADS], float* out) const {
+         if (rows[h] < 0 || (size_t)rows[h] >= this->n_rows) throw std::runtime_error("qwen4_moe: n-gram row out of range");
+         const u8* r = this->base + (size_t)rows[h] * this->row_bytes;
+         float* o = out + h * PLE_ROW;
++        if (this->iq4nl) {
++            iq4nl_row(r, PLE_ROW, o);
++            continue;
++        }
+         for (int b = 0; b < PLE_ROW / 32; ++b, r += GGUF_Q80_BLOCK, o += 32) {
+             u16 dh;
+             std::memcpy(&dh, r, 2);
+@@ -367,6 +390,25 @@ void model::load(const std::string& q4nx_path, const std::string& table_dir) {
+         throw std::runtime_error("qwen4_moe: model.q4nx has tensors this engine does not read:" + s);
+     }
+ 
++    // Q4M_PLE_IQ4NL=<gguf>,<offset>: the n-gram rows of llama.cpp's GGUF (IQ4_NL), the same rows its decode reads
++    if (const char* e = std::getenv("Q4M_PLE_IQ4NL"); e && *e) {
++        const std::string v = e;
++        const size_t c = v.find(',');
++        if (c == std::string::npos) throw std::runtime_error("qwen4_moe: Q4M_PLE_IQ4NL is <gguf>,<offset>");
++        const std::string path = v.substr(0, c);
++        t.open(path, std::stoull(v.substr(c + 1)), n_rows, (PLE_ROW / 32) * GGUF_IQ4NL_BLOCK, (size_t)std::filesystem::file_size(path));
++        std::fprintf(stderr, "qwen4_moe: n-gram table from %s (IQ4_NL)\n", path.c_str());
++    }
++    if (const char* e = std::getenv("Q4M_EMBD_IQ4NL"); e && *e) {
++        const std::string v = e;
++        const size_t c = v.find(',');
++        if (c == std::string::npos) throw std::runtime_error("qwen4_moe: Q4M_EMBD_IQ4NL is <gguf>,<offset>");
++        if (!g_embd_iq4nl.open(v.substr(0, c), std::stoull(v.substr(c + 1)), (size_t)VOCAB * (D / 32) * GGUF_IQ4NL_BLOCK))
++            throw std::runtime_error("qwen4_moe: cannot map the token embedding of " + v.substr(0, c));
++        std::fprintf(stderr, "qwen4_moe: token embedding from %s (IQ4_NL)\n", v.substr(0, c).c_str());
++    }
++    if (t.is_open()) return;
++
+     const std::string dir = table_dir.empty() ? std::filesystem::path(q4nx_path).parent_path().string() : table_dir;
+     const std::string table = (std::filesystem::path(dir) / f.meta("ple.table_file")).string();
+     t.open(table, (size_t)f.meta_int("ple.table_offset"), n_rows, (size_t)f.meta_int("ple.table_row_bytes"),
+@@ -375,6 +417,10 @@ void model::load(const std::string& q4nx_path, const std::string& table_dir) {
+ 
+ void model::embed_token(int id, float* out) const {
+     if (id < 0 || id >= VOCAB) throw std::runtime_error("qwen4_moe: token id out of range");
++    if (const u8* q = g_embd_iq4nl.data()) {
++        iq4nl_row(q + (size_t)id * (D / 32) * GGUF_IQ4NL_BLOCK, D, out);
++        return;
++    }
+     const u16* e = w_->embed + (size_t)id * D;
+     for (int i = 0; i < D; i += 16) _mm512_storeu_ps(out + i, load_bf16x16(e + i));
+ }
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_host.hpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_host.hpp
+index df9aa55..64906fe 100644
+--- a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_host.hpp
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_host.hpp
+@@ -193,6 +193,7 @@ private:
+     mapped_file map;
+     const u8* base = nullptr;
+     size_t n_rows = 0, row_bytes = 0;
++    bool iq4nl = false;              // rows are GGUF IQ4_NL blocks (llama.cpp's table), not Q8_0
+ };
+ 
+ /// \brief 16 bf16 values as fp32

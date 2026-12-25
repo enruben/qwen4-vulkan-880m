@@ -1,0 +1,59 @@
+21:41:57 tramo 1 (Y): H:c4 H:c4; avail 54 GiB
+21:42:19 modo híbrido listo en 22 s, 17.4 GiB disponibles
+21:42:22 == H:c4 (1/2), RAM [60.0, 3]
+21:43:22   ... 60 s, 1 trozos, RAM 70 °C
+21:44:22   ... 120 s, 43 trozos, RAM 76 °C
+21:45:06   a1 t1: +20101 tok (cache 0) pp 341 tok/s, ttft 58.9 s, dec 2.4 tok/s, acc 183/246
+21:45:22   ... 180 s, 857 trozos, RAM 77 °C
+21:45:37   a2 t1: +34000 tok (cache 0) pp 325 tok/s, ttft 147.0 s, dec 9.5 tok/s, acc 333/420
+21:45:37   a3 t1: +1 tok (cache 22526) pp 0 tok/s, ttft 102.3 s, dec 3.5 tok/s, acc 193/345
+21:46:08   a1 t2: +4726 tok (cache 20356) pp 389 tok/s, ttft 12.2 s, dec 9.2 tok/s, acc 347/399
+21:46:22   ... 240 s, 2431 trozos, RAM 76 °C
+21:46:24   a0 t1: +1 tok (cache 14503) pp 3 tok/s, ttft 147.0 s, dec 4.1 tok/s, acc 196/476
+21:46:37   a2 t2: +2145 tok (cache 34447) pp 121 tok/s, ttft 17.8 s, dec 7.7 tok/s, acc 249/289
+21:46:49   a3 t2: +4772 tok (cache 22846) pp 282 tok/s, ttft 17.4 s, dec 7.2 tok/s, acc 306/336
+21:47:15   a1 t3: +3372 tok (cache 25529) pp 378 tok/s, ttft 9.1 s, dec 5.6 tok/s, acc 253/277
+21:47:22   ... 300 s, 3418 trozos, RAM 75 °C
+21:47:26   a3 t3: +4522 tok (cache 28001) pp 392 tok/s, ttft 15.4 s, dec 12.4 tok/s, acc 208/217
+21:47:48   a2 t3: +6285 tok (cache 36911) pp 233 tok/s, ttft 27.0 s, dec 8.9 tok/s, acc 303/337
+21:48:02   a0 t2: +4191 tok (cache 14887) pp 367 tok/s, ttft 11.8 s, dec 3.0 tok/s, acc 151/289
+21:48:14   a1 t4: +1789 tok (cache 29220) pp 381 tok/s, ttft 4.8 s, dec 7.3 tok/s, acc 309/321
+21:48:22   ... 360 s, 4956 trozos, RAM 75 °C
+21:48:23   a3 t4: +4606 tok (cache 32778) pp 376 tok/s, ttft 12.4 s, dec 10.2 tok/s, acc 363/389
+21:48:23   a2 t4: +4639 tok (cache 43579) pp 370 tok/s, ttft 12.7 s, dec 11.8 tok/s, acc 203/220
+21:48:34   a0 t3: +2233 tok (cache 19333) pp 340 tok/s, ttft 6.9 s, dec 19.3 tok/s, acc 280/476
+21:48:59   a0 t4: +6802 tok (cache 22013) pp 449 tok/s, ttft 15.2 s, dec 36.3 tok/s, acc 222/307
+21:48:59 RESULT c4: total 396.1 s, 5632 tok generados (14.2 tok/s de tarea), pp 104185 tok, errores 0, RAM 60→75 °C
+21:48:59    2 prefills en la NPU; 12.8 GiB disponibles
+21:48:59     0: 22527 tokens, 0 cached, prefill on npu (22526 tokens prefilled in 87.69 s (256.9 tok/s), save 207.5 ms, llama state 641.3 ms; convert + restore 2.
+21:48:59     2: 14504 tokens, 0 cached, prefill on npu (14503 tokens prefilled in 55.01 s (263.7 tok/s), save 125.8 ms, llama state 217.1 ms; convert + restore 0.
+21:49:59 == H:c4 (2/2), RAM [59.8, 60]
+21:50:59   ... 60 s, 5636 trozos, RAM 70 °C
+21:51:54   a1 t1: +20101 tok (cache 0) pp 338 tok/s, ttft 90.7 s, dec 10.6 tok/s, acc 178/258
+21:51:59   ... 120 s, 6309 trozos, RAM 76 °C
+21:52:24   a3 t1: +1 tok (cache 22526) pp 3 tok/s, ttft 91.1 s, dec 6.0 tok/s, acc 188/377
+21:52:42   a0 t1: +14504 tok (cache 0) pp 308 tok/s, ttft 47.2 s, dec 3.3 tok/s, acc 226/430
+21:52:59   ... 180 s, 6943 trozos, RAM 78 °C
+21:53:18   a1 t2: +4726 tok (cache 20356) pp 322 tok/s, ttft 14.9 s, dec 6.5 tok/s, acc 338/427
+21:53:40   a3 t2: +4772 tok (cache 22846) pp 310 tok/s, ttft 15.6 s, dec 6.4 tok/s, acc 306/338
+21:53:58   a0 t2: +4191 tok (cache 14887) pp 242 tok/s, ttft 17.6 s, dec 4.5 tok/s, acc 183/248
+21:53:59   ... 240 s, 7855 trozos, RAM 78 °C
+21:54:18   a1 t3: +3372 tok (cache 25529) pp 243 tok/s, ttft 14.2 s, dec 7.2 tok/s, acc 254/287
+21:54:23   a3 t3: +4522 tok (cache 28001) pp 289 tok/s, ttft 15.9 s, dec 9.8 tok/s, acc 207/213
+21:54:55   a0 t3: +2233 tok (cache 19333) pp 337 tok/s, ttft 6.8 s, dec 9.1 tok/s, acc 352/395
+21:54:59   ... 300 s, 9707 trozos, RAM 77 °C
+21:55:14   a2 t1: +1 tok (cache 33999) pp 3 tok/s, ttft 237.9 s, dec 5.8 tok/s, acc 329/432
+21:55:24   a1 t4: +1789 tok (cache 29220) pp 393 tok/s, ttft 4.8 s, dec 6.4 tok/s, acc 303/343
+21:55:27   a3 t4: +4606 tok (cache 32778) pp 376 tok/s, ttft 12.5 s, dec 8.9 tok/s, acc 363/384
+21:55:35   a0 t4: +6802 tok (cache 22013) pp 389 tok/s, ttft 17.7 s, dec 15.0 tok/s, acc 256/273
+21:55:36   a2 t2: +2145 tok (cache 34447) pp 326 tok/s, ttft 6.8 s, dec 22.3 tok/s, acc 252/282
+21:55:59   ... 360 s, 10957 trozos, RAM 76 °C
+21:56:00   a2 t3: +6285 tok (cache 36911) pp 432 tok/s, ttft 14.6 s, dec 48.7 tok/s, acc 311/326
+21:56:17   a2 t4: +4639 tok (cache 43579) pp 425 tok/s, ttft 11.0 s, dec 48.7 tok/s, acc 208/222
+21:56:17 RESULT c4: total 378.3 s, 5632 tok generados (14.9 tok/s de tarea), pp 84689 tok, errores 0, RAM 60→75 °C
+21:56:17    2 prefills en la NPU; 12.8 GiB disponibles
+21:56:17     0: 22527 tokens, 15 cached, prefill on npu (22526 tokens prefilled in 86.97 s (259.0 tok/s), save 197.1 ms, llama state 218.0 ms; convert + restore 3
+21:56:17     3: 34000 tokens, 15 cached, prefill on npu (33999 tokens prefilled in 140.24 s (242.4 tok/s), save 313.0 ms, llama state 676.9 ms; convert + restore 
+   fallos de la NPU: 0
+21:56:40 QUEUE_DONE agentes-hyb
+21:56:40 limpieza hecha

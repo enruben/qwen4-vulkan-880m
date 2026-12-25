@@ -1,0 +1,32 @@
+    2.523 qwen4_moe npu: 10 layers packed, 5.2 GB, 2.2 s
+    4.717 qwen4_moe npu: 20 layers packed, 10.4 GB, 4.4 s
+   10.102 qwen4_moe npu: 30 layers packed, 15.6 GB, 9.8 s
+   16.695 qwen4_moe npu: 40 layers packed, 20.8 GB, 16.4 s
+   17.533 qwen4_moe npu: persistent decode (io 7f1b70800000, watchdog 60000 polls)
+   17.534 qwen4_moe npu: 21.35 GB of weights in 17.2 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 4 9, out 1 16 4 2, lm_head 1 8 6 162
+  100.010 q2k prefill of 1822 tokens: 3284.1 ms
+  100.090 q2k decode of 1 tokens after 1822: 80.3 ms/token
+  100.090 q2k 1823 tokens 3.4 s
+  103.195 q2k prefill of 1822 tokens: 3103.0 ms
+  103.276 q2k decode of 1 tokens after 1822: 80.6 ms/token
+  103.276 q2k 1823 tokens 3.2 s
+  106.892 q2k prefill of 1822 tokens: 3609.8 ms
+  106.978 q2k decode of 1 tokens after 1822: 87.3 ms/token
+  106.978 q2k 1823 tokens 3.7 s
+  127.152 q8k prefill of 8506 tokens: 20168.2 ms
+  127.251 q8k decode of 1 tokens after 8506: 99.2 ms/token
+  127.251 q8k 8507 tokens 20.3 s
+  168.921 q16k prefill of 16813 tokens: 41663.6 ms
+  169.015 q16k decode of 1 tokens after 16813: 93.8 ms/token
+  169.015 q16k 16814 tokens 41.8 s
+  248.885 q30k prefill of 29645 tokens: 79864.8 ms
+  249.002 q30k decode of 1 tokens after 29645: 117.3 ms/token
+  249.003 q30k 29646 tokens 80.0 s
+  295.184 q16k prefill of 16813 tokens: 46175.2 ms
+  295.301 q16k decode of 1 tokens after 16813: 117.2 ms/token
+  295.301 q16k 16814 tokens 46.3 s
+  297.375 config.json: ok
+  297.375 model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 152 ms
+  297.375 npu decode: 21.35 GB of weights, setup 17.2 s
+  297.375 npu prefill: /x/prefill_overlay.xclbin
+  297.375 77250 positions of 7 prompts: forward + top-100, 2570.8 us/position

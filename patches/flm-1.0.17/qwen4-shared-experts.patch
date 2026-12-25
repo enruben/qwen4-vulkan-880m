@@ -1,0 +1,2417 @@
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_decode.cpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_decode.cpp
+index dc8e913..99a252f 100644
+--- a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_decode.cpp
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_decode.cpp
+@@ -35,6 +35,7 @@
+ 
+ #include "npu_utils/npu_utils.hpp"
+ #include "npu_utils/runtime_wait.hpp"
++#include "qwen4_moe_shared.hpp"
+ 
+ namespace q4m {
+ namespace {
+@@ -897,6 +898,8 @@ npu_decode::npu_decode(npu_xclbin_manager& mgr, const std::string& xclbin, const
+     for (const round_t* r : {&P.hcd_a, &P.hcu_a, &P.shgu, &P.shd, &P.out, &P.in_g, &P.in_a, &P.lmr}) gmax = std::max(gmax, r->G);
+     // the chained runs: the second round reads the first's y (all 16 channels') from yh, whole units
+     const bool uf = unfused();
++    const bool shared = shared_experts_on();
++    if (shared) std::fprintf(stderr, "qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode\n");
+     P.yh = YD + std::max(P.hcu_a.y_bytes(), P.shd.y_bytes());
+     P.hc_yu = units_of(P.hcd_a.y_bytes());
+     P.sh_yu = units_of(P.shgu.y_bytes());
+@@ -969,8 +972,9 @@ npu_decode::npu_decode(npu_xclbin_manager& mgr, const std::string& xclbin, const
+         }
+         P.lbo.back()->sync_to_device();
+ 
+-        // experts: skip allocating ~450 MiB pinned NPU BOs when this layer uses host-VNNI mixed-precision MoE!
+-        if (L.host_moe.valid()) {
++        // experts: skip allocating ~450 MiB pinned NPU BOs when this layer uses host-VNNI mixed-precision MoE, or when
++        // the prefill reads another engine's experts in place (Q4M_SHARED_MANIFEST: no routed experts for the decode)
++        if (L.host_moe.valid() || shared) {
+             P.gu.push_back(nullptr);
+             P.dn.push_back(nullptr);
+             P.weight_bytes += P.lbo.back()->size();
+@@ -1000,7 +1004,7 @@ npu_decode::npu_decode(npu_xclbin_manager& mgr, const std::string& xclbin, const
+             P.weight_bytes += P.lbo.back()->size() + P.gu.back()->size() + P.dn.back()->size();
+         }
+ 
+-        P.a_moe.push_back(L.host_moe.valid() ? nullptr : P.moe_app(!uf));
++        P.a_moe.push_back(L.host_moe.valid() || shared ? nullptr : P.moe_app(!uf));
+         Impl::layer_runs& R = P.runs[il];
+         buffer<u8>& lb = *P.lbo.back();
+         if (uf) {
+@@ -1017,7 +1021,7 @@ npu_decode::npu_decode(npu_xclbin_manager& mgr, const std::string& xclbin, const
+         R.in = (is_attn(il) ? P.a_in_a : P.a_in_g)->create_run(*P.io, lb);
+         if (L.host_moe.valid()) {
+             if (P.a_sh_only) R.sh_only = P.a_sh_only->create_run(*P.io, lb);
+-        } else {
++        } else if (!shared) {
+             R.moe = P.a_moe.back()->create_run(*P.io, lb, *P.gu.back(), *P.dn.back());
+         }
+         if (il % 10 == 9)
+@@ -1065,7 +1069,7 @@ npu_decode::npu_decode(npu_xclbin_manager& mgr, const std::string& xclbin, const
+             T.in = {P.round_phase(is_attn(il) ? P.in_a : P.in_g, P.d_lbo[il])};
+             if (w.layer[il].host_moe.valid()) {
+                 T.sh_only = P.sh_task(il);
+-            } else {
++            } else if (!shared) {
+                 T.moe = P.moe_task(il);
+             }
+             for (const Impl::ptask* t : {&T.hc_a, &T.hc_f, &T.out, &T.in, &T.moe, &T.sh_only})
+@@ -1189,6 +1193,9 @@ void npu_decode::out_proj(int il, const float* o, float* out) {
+ void npu_decode::moe(int il, const float* x, float* out) {
+     Impl& P = *p_;
+     const layer_weights& L = P.w->layer[il];
++    if (!L.host_moe.valid() && !P.gu.at(il))
++        throw std::runtime_error("qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): the decode has no routed experts, only passes of "
++                                 "more than one token run (the prefill engine)");
+     if (L.host_moe.valid()) {
+         // ASYNC NPU x CPU OVERLAP: issue NPU Q8_0 shared expert (gate|up -> GLU -> down) BEFORE
+         // CPU router + top-8 + activation quantization + AVX512-VNNI routed experts so NPU and CPU
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_overlay.hpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_overlay.hpp
+index 0a16f8a..68287ba 100644
+--- a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_overlay.hpp
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_overlay.hpp
+@@ -12,6 +12,7 @@
+ #pragma once
+ #include <set>
+ #include <algorithm>
++#include <array>
+ #include <cassert>
+ #include <climits>
+ #include <cstdint>
+@@ -37,10 +38,38 @@ constexpr int RTP_OP = 0, RTP_CALLS = 1, RTP_SWITCHED = 2;
+ constexpr int RTP_DQ_K_DIV_K = 4, RTP_DQ_M = 5, RTP_DQ_ACT = 6, RTP_DQ_FMT = 7;
+ constexpr int DQ_ACT_GLU = 3;            // y = silu(gate) * up: 32 channels per array column
+ constexpr int DQ_FMT_Q4K = 0, DQ_FMT_Q8 = 1;
++/// GGUF (ggml) rows in place, e.g. llama.cpp's experts (kernel/dq/ggml_core.h): 16-row units the mem tile re-lays out
++constexpr int DQ_FMT_GQ4K = 2, DQ_FMT_GQ5K = 3, DQ_FMT_GQ6K = 4;
++inline bool dq_fmt_gguf(int fmt) { return fmt >= DQ_FMT_GQ4K && fmt <= DQ_FMT_GQ6K; }
++inline uint32_t gguf_block_bytes(int fmt) { return fmt == DQ_FMT_GQ4K ? 144 : fmt == DQ_FMT_GQ5K ? 176 : 210; }
++/// @brief the order the dqxg ops (x as bfp16 tiles) take x's columns in, within each 512-column k tile (nullptr: as
++///        they are). The dqg ops (x as bf16: Q5_K / Q6_K) take it as it is.
++///        Q4_K / Q5_K: a byte of the weights holds columns l and l + 32 of a 64-column chunk, so the chunk's x
++///        columns go as l, l + 32, l + 1, l + 33, ..: position 64 j + 2 l + h takes column 64 j + 32 h + l. The
++///        product is the same sum over k; only which 8 values share a bfp16 exponent changes.
++inline const uint16_t* gguf_xperm(int fmt) {
++    static const auto p45 = [] {
++        std::array<uint16_t, 512> p{};
++        for (int j = 0; j < 8; j++)
++            for (int l = 0; l < 32; l++)
++                for (int h = 0; h < 2; h++) p[64 * j + 2 * l + h] = (uint16_t)(64 * j + 32 * h + l);
++        return p;
++    }();
++    return fmt == DQ_FMT_GQ4K || fmt == DQ_FMT_GQ5K ? p45.data() : nullptr;
++}
++constexpr uint32_t GGUF_Q6_ROW = 216;    // Q6_K: bytes the shim sends per row, from the block's word
+ constexpr int OP_DQ = 1;
+ constexpr int OP_DQX = 2;               // dq with x as bfp16 A tiles (qwen4_moe_xbfp.hpp)
+ constexpr int OP_SX = 3;                // Q8_0 dense products, 128 n per array column (prefill_overlay kernel/sx.h)
+ constexpr int RTP_SX_KS = 4, RTP_SX_MG = 5, RTP_SX_ACT = 6;   // 256 k slices, m8 groups per core row and call, 1: silu
++// dq / dqx on GGUF Q4_K / Q5_K rows (16-row units re-laid out by the mem tile: iron/dq_tiles.py gguf_unit)
++// (numbered after sx: iron/layout.py OPS)
++constexpr int OP_DQG4 = 4, OP_DQXG4 = 5, OP_DQG5 = 6, OP_DQXG5 = 7, OP_DQG6 = 8, OP_DQXG6 = 9;
++/// @brief the op a dequant_mm of weight format fmt runs as (x as bf16 rows, or as bfp16 tiles if xbfp)
++inline int dq_op(int fmt, bool xbfp) {
++    return fmt == DQ_FMT_GQ4K ? (xbfp ? OP_DQXG4 : OP_DQG4) : fmt == DQ_FMT_GQ5K ? (xbfp ? OP_DQXG5 : OP_DQG5)
++         : fmt == DQ_FMT_GQ6K ? (xbfp ? OP_DQXG6 : OP_DQG6) : xbfp ? OP_DQX : OP_DQ;
++}
+ constexpr uint32_t OP_LOCK_REG = 0x1F000 + 16 * 15;   // core lock 15 value register
+ constexpr uint32_t DMA_CTRL_RESET = 0x2;              // bit 1 of a DMA channel control register
+ constexpr int ROWS = 4, COLS = 8;
+@@ -55,20 +84,33 @@ inline size_t write_bd(npu_sequence* seq, const reg_block& b) {
+     return b.words.size();
+ }
+ 
+-/// @brief the stream switch ports some other op sets and `op` does not (gen_switch disables them)
++/// @brief the configuration of op (FastFlowLM's dq / dqx / sx, or one of the GGUF ops)
++inline const op_config& op_cfg(int op) {
++    if (op == OP_DQG4) throw std::runtime_error("overlay: GGUF Q4_K weights need x as bfp16 tiles (dqx)");
++    return op == OP_SX ? op_sx : op == OP_DQX ? op_dqx : op == OP_DQXG4 ? op_dqxg4 : op == OP_DQXG5 ? op_dqxg5
++         : op == OP_DQXG6 ? op_dqxg6 : op == OP_DQG5 ? op_dqg5 : op == OP_DQG6 ? op_dqg6 : op_dq;
++}
++
++/// @brief the stream switch ports some other op sets and `op` does not (gen_switch disables them). Empty when the
++///        op table comes from this tree's tools/extract_txn2.py, which already writes every op's every port.
+ inline const std::vector<reg_write>& stale_ports(int op) {
++    static constexpr int OPS[] = {OP_DQ, OP_DQX, OP_SX, OP_DQXG4, OP_DQXG5, OP_DQXG6, OP_DQG5, OP_DQG6};
+     auto build = [](const op_config& mine) {
+         auto key = [](const reg_write& w) { return (uint64_t)w.col << 40 | (uint64_t)w.row << 32 | w.offset; };
+         std::set<uint64_t> own, seen;
+         for (const reg_write& w : mine.sw) own.insert(key(w));
+         std::vector<reg_write> out;
+-        for (const op_config* c : {&op_dq, &op_dqx, &op_sx})
+-            for (const reg_write& w : c->sw)
++        for (int o : OPS)
++            for (const reg_write& w : op_cfg(o).sw)
+                 if (!own.count(key(w)) && seen.insert(key(w)).second) out.push_back(w);
+         return out;
+     };
+-    static const std::vector<reg_write> dq = build(op_dq), dqx = build(op_dqx), sx = build(op_sx);
+-    return op == OP_SX ? sx : op == OP_DQX ? dqx : dq;
++    static const std::array<std::vector<reg_write>, 10> all = [&] {
++        std::array<std::vector<reg_write>, 10> a;
++        for (int o : OPS) a[o] = build(op_cfg(o));
++        return a;
++    }();
++    return all[&op_cfg(op) == &op_dq ? OP_DQ : op];
+ }
+ 
+ /// @brief configure the array for op (OP_DQ / OP_DQX / OP_SX) from any state (fresh load, another xclbin, a reset):
+@@ -76,7 +118,7 @@ inline const std::vector<reg_write>& stale_ports(int op) {
+ ///        values, then start its chains
+ /// @return number of register writes
+ inline size_t gen_switch(npu_sequence* seq, int op = OP_DQ) {
+-    const op_config& cfg = op == OP_SX ? op_sx : op == OP_DQX ? op_dqx : op_dq;
++    const op_config& cfg = op_cfg(op);
+     size_t writes = 0;
+     // 1. reset every channel: a chain loops forever, waiting on a lock
+     for (const reg_write& ch : all_channels) {
+@@ -241,9 +283,17 @@ struct dq_weights {
+     uint32_t U = 0, S = 1, nc = 0, nb = 0, G = 0;
+     size_t w_ch = 0;
+     uint32_t reps = 1;       //!< K 256: each split's stream twice (x is zero past column 256)
++    /// GGUF rows: N rows of row_bytes (K / 256 blocks) from base; GLU: gate row r and up row r are glu_off bytes
++    /// apart (llama.cpp's fused gate_up_exps: an expert's n_ff gate rows, then its n_ff up rows). Reads run up to
++    /// up to 8 bytes past a row's last block (Q6_K): the buffer must extend that far past the last row.
++    uint32_t N = 0, row_bytes = 0;
++    size_t glu_off = 0;
+ 
+     /// groups of a job over all rows: 64-row groups, or 32-channel GLU groups
+-    uint32_t groups(bool glu) const { return fmt == DQ_FMT_Q4K ? 0 : (glu ? U / 4 : (U + 3) / 4); }
++    uint32_t groups(bool glu) const {
++        if (dq_fmt_gguf(fmt)) return glu ? N / 32 : N / 64;
++        return fmt == DQ_FMT_Q4K ? 0 : (glu ? U / 4 : (U + 3) / 4);
++    }
+ };
+ 
+ /// @brief one shim weight DMA (bytes): sizes / strides {iteration, d2, d1, d0} as npu_dma_memcpy_nd takes them
+@@ -268,7 +318,37 @@ inline void w_repeat(w_dma& d, uint32_t reps, uint32_t step) {
+ }
+ 
+ /// @brief the weight DMAs (in stream order, at most 2) of group q
+-inline int w_group(const dq_weights& w, uint32_t q, bool glu, w_dma out[2]) {
++inline int w_group(const dq_weights& w, uint32_t q, bool glu, w_dma out[2], uint32_t reps = 1) {
++    if (dq_fmt_gguf(w.fmt)) {
++        // per column block: GLU 32 gate rows then their 32 up rows, else 64 rows; each row one read from
++        // its block's word
++        const uint32_t bb = gguf_block_bytes(w.fmt), nc = w.row_bytes / bb;
++        if (w.row_bytes % 4 || (glu && (w.glu_off % 4 || w.glu_off / 4 >= (1u << 20))) || w.row_bytes / 4 >= (1u << 20))
++            throw std::runtime_error("overlay: GGUF rows the shim cannot stream");
++        w_dma d;
++        d.off = w.base + (size_t)q * (glu ? 32 : 64) * w.row_bytes;
++        if (!glu) {
++            // 64 rows per block, the blocks, then `reps` passes (8 groups further each); Q6_K (210 B, K 512 only):
++            // 216 B per row from its block's word, the odd block 2 bytes early (208 B on)
++            if (bb % 4 && nc != 2) throw std::runtime_error("overlay: Q6_K rows of K != 512");
++            const size_t step = (size_t)8 * 64 * w.row_bytes;
++            if (reps > 1 && step / 4 >= (1u << 20)) throw std::runtime_error("overlay: GGUF pass stride out of range");
++            d.size[0] = reps; d.stride[0] = reps > 1 ? (uint32_t)step : 0;
++            d.size[1] = nc;   d.stride[1] = bb % 4 ? bb - 2 : bb;
++            d.size[2] = 64;   d.stride[2] = w.row_bytes;
++            d.size[3] = bb % 4 ? GGUF_Q6_ROW : bb;
++            out[0] = d;
++            return 1;
++        }
++        // GLU: per column block 32 gate rows then their 32 up rows (no dimension left for passes)
++        if (reps != 1 || bb % 4) throw std::runtime_error("overlay: GGUF GLU rows the shim cannot stream");
++        d.size[1] = 2;  d.stride[1] = (uint32_t)w.glu_off;
++        d.size[2] = 32; d.stride[2] = w.row_bytes;
++        d.size[3] = bb;
++        d.size[0] = nc; d.stride[0] = bb;
++        out[0] = d;
++        return 1;
++    }
+     if (w.fmt == DQ_FMT_Q4K) {
+         out[0] = w_dma{};
+         out[0].off = w.base + (size_t)q * w.gunits * UNIT;
+@@ -370,7 +450,7 @@ inline void gen_dq_seq(npu_sequence* seq, int& configured, const std::vector<dq_
+     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return geo[a].m > geo[b].m; });
+ 
+     seq->clear_cmds();
+-    const int op = xbfp ? OP_DQX : OP_DQ;
++    const int op = dq_op(fmt, xbfp);
+     const bool switched = configured != op;
+     configured = op;
+     uint32_t cur_m = geo[order[0]].m;
+@@ -409,7 +489,8 @@ inline void gen_dq_seq(npu_sequence* seq, int& configured, const std::vector<dq_
+         const uint32_t passes = (groups[k] + 7) / 8;
+         // Q4_K groups in whole passes: a block's passes are one task per channel, repeated (the weights a pass
+         // further, x again, y a pass's columns further; one token at its end)
+-        const uint32_t reps = job.w.fmt == DQ_FMT_Q4K && groups[k] % 8 == 0 && passes < 64 ? passes : 1;
++        const bool gguf = dq_fmt_gguf(job.w.fmt);
++        const uint32_t reps = (job.w.fmt == DQ_FMT_Q4K || (gguf && !glu)) && groups[k] % 8 == 0 && passes < 64 ? passes : 1;
+         const uint32_t NB = job.xb_nb ? job.xb_nb : geo[k].covered / 16;   // dqx: 16-row blocks per k tile
+         if (xbfp && (size_t)NB * XB_BLOCK / 4 >= (1u << 20)) throw std::runtime_error("overlay: dqx job too tall for one x stride");
+         for (uint32_t i = 0; i < geo[k].blocks; i++) {
+@@ -431,8 +512,8 @@ inline void gen_dq_seq(npu_sequence* seq, int& configured, const std::vector<dq_
+                     for (uint32_t h = 0; h < 2; h++) {
+                         const uint32_t c = col + 4 * h, q = 8 * j + c;
+                         w_dma d[2];
+-                        const int n = w_group(job.w, q < groups[k] ? q : 0, glu, d);
+-                        if (reps > 1) w_repeat(d[0], reps, 8 * job.w.gunits * UNIT);
++                        const int n = w_group(job.w, q < groups[k] ? q : 0, glu, d, gguf ? reps : 1);
++                        if (reps > 1 && !gguf) w_repeat(d[0], reps, 8 * job.w.gunits * UNIT);
+                         for (int t = 0; t < n; t++)
+                             seq->npu_dma_memcpy_nd(sizeof(char), 2, MM2S, IT[c], w_bd[h][t], it_channel_1,
+                                 {0, 0, 0, (uint32_t)d[t].off},
+@@ -490,7 +571,7 @@ inline void gen_dq_seq_split(npu_sequence* seq, int& configured, const std::vect
+             gen_dq_seq(part[p].get(), c, jobs, Din, fmt, act, xbfp, rb, re, (p == 0 ? 1 : 0) | (p == parts - 1 ? 2 : 0));
+         });
+     for (std::thread& t : th) t.join();
+-    configured = xbfp ? OP_DQX : OP_DQ;
++    configured = dq_op(fmt, xbfp);
+     std::vector<uint32_t> words;
+     uint32_t count = 0, lines = 4;
+     size_t total = 4;
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_prefill.cpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_prefill.cpp
+index 7cb35ed..842065d 100644
+--- a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_prefill.cpp
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_prefill.cpp
+@@ -35,6 +35,7 @@
+ #include "qwen4_moe_hct.hpp"
+ #include "qwen4_moe_overlay.hpp"
+ #include "qwen4_moe_pool.hpp"
++#include "qwen4_moe_shared.hpp"
+ 
+ namespace q4m {
+ namespace {
+@@ -310,15 +311,16 @@ void use_elf_writer(npu_app& a) {
+ 
+ /// \brief an experts' run's commands, written in Q4M_SEQ_SPLIT slices (default 8; 0 or 1: one thread);
+ ///        Q4M_SEQ_CHECK=1 compares every split sequence with the one-thread one
+-void gen_expert_seq(npu_sequence* seq, int& configured, const std::vector<ov::dq_job>& jobs, uint32_t Din, int act, bool xbfp) {
++void gen_expert_seq(npu_sequence* seq, int& configured, const std::vector<ov::dq_job>& jobs, uint32_t Din, int act, bool xbfp,
++                    int fmt) {
+     static const int parts = [] { const char* e = std::getenv("Q4M_SEQ_SPLIT"); return e ? std::atoi(e) : 8; }();
+     static const bool check = [] { const char* e = std::getenv("Q4M_SEQ_CHECK"); return e && std::atoi(e) != 0; }();
+     const int from = configured;
+-    ov::gen_dq_seq_split(seq, configured, jobs, Din, ov::DQ_FMT_Q4K, act, parts, xbfp);
++    ov::gen_dq_seq_split(seq, configured, jobs, Din, fmt, act, parts, xbfp);
+     if (!check) return;
+     npu_sequence ref(device_npu2, false);
+     int c = from;
+-    ov::gen_dq_seq(&ref, c, jobs, Din, ov::DQ_FMT_Q4K, act, xbfp);
++    ov::gen_dq_seq(&ref, c, jobs, Din, fmt, act, xbfp);
+     const std::pair<uint32_t*, size_t> a = seq->dump(), b = ref.dump();
+     const bool same = a.second == b.second && std::equal(a.first, a.first + a.second, b.first);
+     static int n = 0;
+@@ -384,6 +386,8 @@ struct npu_prefill::Impl {
+     std::unique_ptr<buffer<u8>> xt;
+     std::vector<std::unique_ptr<buffer<u16>>> hct_x;
+     std::unique_ptr<buffer<u16>> yt;
++    // Q4M_SHARED_MANIFEST: the routed experts read in place from another engine's GGUF tensors (qwen4_moe_shared.hpp)
++    std::unique_ptr<shared_experts> shx;
+ 
+     // step_ms: the stepwise runs (written by run_worker only; part of the product's total)
+     struct prof { long runs = 0; double run_ms = 0, prep_ms = 0, total_ms = 0, step_ms = 0, ops = 0; } pf[P_N];
+@@ -765,14 +769,15 @@ struct npu_prefill::Impl {
+         return *b;
+     }
+ 
+-    /// \brief the experts' run for the array coming from a run of its own op (its commands and kernel), made on a
+-    ///        worker; the ms of the commands and of the whole returned
++    /// \brief the experts' run for the array coming from a run of op `prev` (FastFlowLM's own experts: their own op,
++    ///        its commands and kernel; GGUF experts run ops of their own, so the first run of each kind comes from the
++    ///        shared expert's dq / dqx and switches), made on a worker; the ms of the commands and of the whole returned
+     static std::future<std::pair<double, double>> expert_cmds(npu_app& a, const std::vector<ov::dq_job>& jobs, uint32_t Din, int act,
+-                                                              bool xbfp) {
+-        return std::async(std::launch::async, [&a, &jobs, Din, act, xbfp] {
++                                                              bool xbfp, int prev) {
++        return std::async(std::launch::async, [&a, &jobs, Din, act, xbfp, prev] {
+             const auto t0 = clk::now();
+-            int c = after(xbfp ? ov::OP_DQX : ov::OP_DQ);
+-            gen_expert_seq(a.seq(), c, jobs, Din, act, xbfp);
++            int c = after(prev);
++            gen_expert_seq(a.seq(), c, jobs, Din, act, xbfp, jobs.front().w.fmt);
+             const double gen = ms_since(t0);
+             a.update_ctrl_seq();
+             return std::make_pair(gen, ms_since(t0));
+@@ -782,16 +787,16 @@ struct npu_prefill::Impl {
+     /// \brief the experts' run a for the array coming from op `from`: the worker's when it was made for it, else made
+     ///        again now
+     npu_app& expert_app(npu_app& a, std::future<std::pair<double, double>>& cmds, const std::vector<ov::dq_job>& jobs, uint32_t Din,
+-                        int act, int from, bool xbfp) {
++                        int act, int from, bool xbfp, int prev) {
+         if (cmds.valid()) {
+             const std::pair<double, double> ms = cmds.get();
+             gen_ms += ms.first;
+             seq_ms += ms.second;
+         }
+-        if (from != after(xbfp ? ov::OP_DQX : ov::OP_DQ)) {
++        if (from != after(prev)) {
+             const auto t0 = clk::now();
+             int c = from;
+-            gen_expert_seq(a.seq(), c, jobs, Din, act, xbfp);
++            gen_expert_seq(a.seq(), c, jobs, Din, act, xbfp, jobs.front().w.fmt);
+             gen_ms += ms_since(t0);
+             a.update_ctrl_seq();
+             seq_ms += ms_since(t0);
+@@ -812,6 +817,17 @@ npu_prefill::npu_prefill(npu_xclbin_manager& mgr, const std::string& xclbin, npu
+     if (P.pitch(npu_decode::SH_GU, true) != SFF || P.pitch(npu_decode::SH_D, false) != D || P.pitch(npu_decode::O_PROJ, false) != D
+         || P.pitch(npu_decode::HCU_A, false) != HCD || P.pitch(npu_decode::HCD_A, false) != 512)
+         throw std::runtime_error("qwen4_moe prefill: the decode's rounds do not have the overlay's shapes");
++    // the GGUF overlay (patches: prefill_overlay_gguf.xclbin) has no room for FastFlowLM's own Q4_K expert units beside
++    // sx and the GGUF rows (a core's program memory): it serves shared experts only
++    if (!shared_experts_on() && xclbin.find("gguf") != std::string::npos)
++        throw std::runtime_error("qwen4_moe prefill: " + xclbin + " is the GGUF overlay, for shared experts (Q4M_SHARED_MANIFEST) only: "
++                                 "with FastFlowLM's own weights use its prefill_overlay.xclbin");
++    if (shared_experts_on()) {
++        const auto t0 = clk::now();
++        P.shx = std::make_unique<shared_experts>(*P.am, NL, D, FF, NE);
++        std::fprintf(stderr, "qwen4_moe prefill: shared experts from %s: %.2f GB mapped (GGUF rows in place), %.1f s\n",
++                     shared_manifest_path().c_str(), P.shx->bytes() / 1e9, ms_since(t0) / 1e3);
++    }
+     // sx takes a round whose groups' units divide the 8 a column takes per pass, of one split (mHC down: of two, whose
+     // partial sums the reader adds)
+     const std::pair<product, int> sx_ops[] = {{npu_decode::HCU_A, SX_HC}, {npu_decode::HCU_F, SX_HC}, {npu_decode::IN_G, SX_IN},
+@@ -1269,30 +1285,58 @@ void npu_prefill::moe(int il, const float* xin, int T, const int* top, const flo
+     }
+     const int RE = row0[NE];
+     std::vector<ov::dq_job> jgu, jdn;
++    const shared_experts::tensor* sgu = P.shx ? &P.shx->gate_up(il) : nullptr;
++    if (sgu && !q) throw std::runtime_error("qwen4_moe prefill: the shared GGUF experts need x as bfp16 tiles (Q4M_PF_DQX with 4)");
++    const shared_experts::tensor* sdn = P.shx ? &P.shx->down(il) : nullptr;
+     for (int e = 0; e < NE; e++) {
+         if (!cnt[e]) continue;
+         ov::dq_job j;
+         j.row = (uint32_t)row0[e];
+         j.rows = (uint32_t)cnt[e];
+-        j.w.fmt = ov::DQ_FMT_Q4K;
+         j.groups = FF / 32;   // 32 GLU channels per group
+         j.y_pitch = FF;
+-        j.w.base = (size_t)e * npu_decode::expert_gate_up_bytes();
+-        j.w.gunits = 16;
++        if (sgu) {
++            // GGUF rows: expert e's FF gate rows, then its FF up rows
++            j.w.fmt = sgu->fmt;
++            j.w.base = sgu->base + (size_t)e * sgu->expert_bytes;
++            j.w.N = FF;
++            j.w.row_bytes = sgu->row_bytes;
++            j.w.glu_off = (size_t)FF * sgu->row_bytes;
++        } else {
++            j.w.fmt = ov::DQ_FMT_Q4K;
++            j.w.base = (size_t)e * npu_decode::expert_gate_up_bytes();
++            j.w.gunits = 16;
++        }
+         // dqx: each expert's x a layout of its own (one of all the rows would pass the DMA's stride)
+         if (q) j.xb_off = (size_t)row0[e] / 16 * (D / 512) * xq::XB_BLOCK;
+         jgu.push_back(j);
+         j.xb_off = 0;
+         j.groups = D / 64;
+         j.y_pitch = D;
+-        j.w.base = (size_t)e * npu_decode::expert_down_bytes();
+-        j.w.gunits = 4;
++        j.w = ov::dq_weights{};
++        if (sdn) {
++            j.w.fmt = sdn->fmt;
++            j.w.base = sdn->base + (size_t)e * sdn->expert_bytes;
++            j.w.N = D;
++            j.w.row_bytes = sdn->row_bytes;
++        } else {
++            j.w.fmt = ov::DQ_FMT_Q4K;
++            j.w.base = (size_t)e * npu_decode::expert_down_bytes();
++            j.w.gunits = 4;
++        }
+         jdn.push_back(j);
+     }
+     // their runs are made while the NPU runs the shared expert and the gate | up (each run follows a run of its op:
+     // the shared expert's gate | up, its down); the down's once the gate | up's is made, so the first needed has the
+     // cores to itself (Q4M_DN_LATE=0: both at once)
+     static const bool dn_late = [] { const char* e = std::getenv("Q4M_DN_LATE"); return !e || std::atoi(e) != 0; }();
++    // Q4M_EXP_RERUN=1 (a check): each experts' run twice, the two y compared bit for bit
++    static const bool rerun = [] { const char* e = std::getenv("Q4M_EXP_RERUN"); return e && std::atoi(e) != 0; }();
++    // the op each experts' run leaves the array in: the GGUF experts run ops of their own (dqxg4 / dqxg5, dqg5 / dqg6);
++    // pv_gu: the op the first gate | up follows (the shared expert's gate | up)
++    const int pv_gu = q ? ov::OP_DQX : ov::OP_DQ;
++    const int op_gu = sgu ? ov::dq_op(sgu->fmt, q) : pv_gu;
++    const int op_dn = sdn ? ov::dq_op(sdn->fmt, false) : ov::OP_DQ;
+     // the gate | up in two runs (Q4M_EXP_SPLIT: % of the rows in the first, default 35; 0: one run): the first's
+     // commands are written in about a third of the time, the second's while it runs. Each expert keeps its job (its
+     // tile height, its results)
+@@ -1316,7 +1360,7 @@ void npu_prefill::moe(int il, const float* xin, int T, const int* top, const flo
+     std::vector<ov::dq_job> jdb;
+     int RA = RE;      // the first down run's rows
+     double fd = 1;   // its share of the rows
+-    if (q && ovl && runq_on() && dn_pct > 0 && dn_pct < 100) {
++    if (q && ovl && runq_on() && !rerun && dn_pct > 0 && dn_pct < 100) {
+         size_t na = 0;
+         while (na < jdn.size() && (int64_t)jdn[na].row * 100 < (int64_t)RE * dn_pct) na++;
+         if (na > 0 && na < jdn.size()) {
+@@ -1328,8 +1372,8 @@ void npu_prefill::moe(int il, const float* xin, int T, const int* top, const flo
+             jdn.resize(na);
+         }
+     }
+-    std::future<std::pair<double, double>> cgu = Impl::expert_cmds(*P.exp_gu, jgu, D, ov::DQ_ACT_GLU, q), cgb, cdn, cdb;
+-    if (!dn_late) cdn = Impl::expert_cmds(*P.exp_dn, jdn, FF, 0, false);
++    std::future<std::pair<double, double>> cgu = Impl::expert_cmds(*P.exp_gu, jgu, D, ov::DQ_ACT_GLU, q, pv_gu), cgb, cdn, cdb;
++    if (!dn_late) cdn = Impl::expert_cmds(*P.exp_dn, jdn, FF, 0, false, ov::OP_DQ);
+ 
+     buffer<u16>& xe = P.ensure(P.xe, q ? xq_elems(RE, D) : (size_t)RE * D);
+     buffer<u16>& gu = P.ensure(P.ye_gu, (size_t)RE * FF);
+@@ -1346,10 +1390,18 @@ void npu_prefill::moe(int il, const float* xin, int T, const int* top, const flo
+             // has little to flush; Q4M_GATHER_NT=0: written in place)
+             static const bool nt_env = [] { const char* e = std::getenv("Q4M_GATHER_NT"); return !e || std::atoi(e) != 0; }();
+             constexpr uint32_t RB = D / 8 * xq::XB_ROW8;   // bytes of a token's row
++            // GGUF Q4_K / Q5_K experts: x's columns in the order the overlay's GGUF ops take them (ov::gguf_xperm)
++            const uint16_t* pm = sgu ? ov::gguf_xperm(sgu->fmt) : nullptr;
++            auto row_of = [pm](const float* s, float* tmp) {
++                if (!pm) return s;
++                for (uint32_t c = 0; c < (uint32_t)D; c++) tmp[c] = s[(c & ~511u) + pm[c & 511u]];
++                return (const float*)tmp;
++            };
+             if (xrow) {
+                 P.xrow.resize((size_t)T * RB);
+                 par_for(T, [&](int t) {
+-                    const float* s = xin + (size_t)t * D;
++                    alignas(64) float tmp[D];
++                    const float* s = row_of(xin + (size_t)t * D, tmp);
+                     u8* d = P.xrow.data() + (size_t)t * RB;
+                     for (uint32_t c = 0; c < (uint32_t)D; c += 16)
+                         xq::put16_f32(_mm512_loadu_ps(s + c), d + c / 8 * xq::XB_ROW8, d + c / 8 * xq::XB_ROW8 + xq::XB_ROW8);
+@@ -1396,7 +1448,8 @@ void npu_prefill::moe(int il, const float* xin, int T, const int* top, const flo
+                         for (uint32_t c = 0; c < (uint32_t)D; c += 8) std::memcpy(lay + xq::off(NB, r, c), s + c / 8 * xq::XB_ROW8, xq::XB_ROW8);
+                         continue;
+                     }
+-                    const float* s = xin + (size_t)tok[g] * D;
++                    alignas(64) float tmp[D];
++                    const float* s = row_of(xin + (size_t)tok[g] * D, tmp);
+                     for (uint32_t c = 0; c < (uint32_t)D; c += 16)
+                         xq::put16_f32(_mm512_loadu_ps(s + c), lay + xq::off(NB, r, c), lay + xq::off(NB, r, c + 8));
+                 }
+@@ -1435,7 +1488,7 @@ void npu_prefill::moe(int il, const float* xin, int T, const int* top, const flo
+         Impl& P;
+         ~queue_guard() { P.abandon(); }
+     } qg{P};
+-    P.queue_runs = q && ovl && runq_on();
++    P.queue_runs = q && ovl && runq_on() && !rerun;
+     size_t sd_runs = 0;   // the queued runs up to the shared expert's down
+     auto sh_down = [&] {
+         P.dense(P_SH, npu_decode::SH_D, w, T, SFF, false, 1, sh, sd, D, 2.0 * T * SFF * D);
+@@ -1455,33 +1508,57 @@ void npu_prefill::moe(int il, const float* xin, int T, const int* top, const flo
+         P.sh_worker.post([&] { P.sync_from(sd, (size_t)R * D); });
+     }
+ 
++    // Q4M_EXP_RERUN=1 (a check): each experts' run twice, its y rows [r0, r1) compared bit for bit (the runs waited for
++    // one by one: no queue, one down run)
++    auto twice = [&](const char* what, prof_cat cat, double ops, int op, auto app, buffer<u16>& y, buffer<u16>& xx, buffer<u8>& wb,
++                     int r0, int r1, uint32_t pitch, int fmt) {
++        P.run(cat, ops, op, app, y, xx, wb);
++        if (!rerun) return;
++        const size_t o = (size_t)r0 * pitch, n = (size_t)(r1 - r0) * pitch;
++        P.sync_from(y, n, o);
++        const std::vector<u16> first(y.data() + o, y.data() + o + n);
++        P.run(cat, 0, op, app, y, xx, wb);
++        P.sync_from(y, n, o);
++        size_t diff = 0, bad0 = 0, bad1 = 0;
++        for (size_t i = 0; i < n; i++) {
++            diff += first[i] != y.data()[o + i];
++            bad0 += (first[i] & 0x7F80) == 0x7F80;
++            bad1 += (y.data()[o + i] & 0x7F80) == 0x7F80;
++        }
++        if (diff || bad0 || bad1)
++            std::fprintf(stderr, "qwen4_moe prefill: rerun layer %d %s fmt %d rows %d-%d: %zu of %zu differ, non-finite %zu / %zu\n", il,
++                         what, fmt, r0, r1, diff, n, bad0, bad1);
++    };
++    buffer<u8>& wgu = sgu ? *sgu->buf : P.dec->experts_gate_up(il);
++    buffer<u8>& wdn = sdn ? *sdn->buf : P.dec->experts_down(il);
++    const int RG = jgb.empty() ? RE : (int)jgb.front().row;   // the first gate | up run's rows
+     // each gate | up run starts the next run's commands (the second gate | up's, then the down's) before it goes
+-    P.run(P_EGU, 2 * eops * fa, q ? ov::OP_DQX : ov::OP_DQ,
++    twice("gate_up", P_EGU, 2 * eops * fa, op_gu,
+           [&](int from) -> npu_app& {
+-              npu_app& a = P.expert_app(*P.exp_gu, cgu, jgu, D, ov::DQ_ACT_GLU, from, q);
++              npu_app& a = P.expert_app(*P.exp_gu, cgu, jgu, D, ov::DQ_ACT_GLU, from, q, pv_gu);
+               if (!jgb.empty()) {
+-                  if (!cgb.valid()) cgb = Impl::expert_cmds(*P.exp_gu2, jgb, D, ov::DQ_ACT_GLU, q);
+-              } else if (dn_late && !cdn.valid()) cdn = Impl::expert_cmds(*P.exp_dn, jdn, FF, 0, false);
++                  if (!cgb.valid()) cgb = Impl::expert_cmds(*P.exp_gu2, jgb, D, ov::DQ_ACT_GLU, q, op_gu);
++              } else if (dn_late && !cdn.valid()) cdn = Impl::expert_cmds(*P.exp_dn, jdn, FF, 0, false, ov::OP_DQ);
+               return a;
+-          }, gu, xe, P.dec->experts_gate_up(il));
++          }, gu, xe, wgu, 0, RG, FF, jgu.front().w.fmt);
+     if (!jgb.empty())
+-        P.run(P_EGU, 2 * eops * (1 - fa), q ? ov::OP_DQX : ov::OP_DQ,
++        twice("gate_up 2", P_EGU, 2 * eops * (1 - fa), op_gu,
+               [&](int from) -> npu_app& {
+-                  npu_app& a = P.expert_app(*P.exp_gu2, cgb, jgb, D, ov::DQ_ACT_GLU, from, q);
+-                  if (dn_late && !cdn.valid()) cdn = Impl::expert_cmds(*P.exp_dn, jdn, FF, 0, false);
++                  npu_app& a = P.expert_app(*P.exp_gu2, cgb, jgb, D, ov::DQ_ACT_GLU, from, q, op_gu);
++                  if (dn_late && !cdn.valid()) cdn = Impl::expert_cmds(*P.exp_dn, jdn, FF, 0, false, ov::OP_DQ);
+                   return a;
+-              }, gu, xe, P.dec->experts_gate_up(il));
++              }, gu, xe, wgu, RG, RE, FF, jgb.front().w.fmt);
+     if (q) sh_down();
+-    P.run(P_EDN, eops * fd, ov::OP_DQ,
++    twice("down", P_EDN, eops * fd, op_dn,
+           [&](int from) -> npu_app& {
+-              npu_app& a = P.expert_app(*P.exp_dn, cdn, jdn, FF, 0, from, false);
+-              if (!jdb.empty() && !cdb.valid()) cdb = Impl::expert_cmds(*P.exp_dn2, jdb, FF, 0, false);
++              npu_app& a = P.expert_app(*P.exp_dn, cdn, jdn, FF, 0, from, false, ov::OP_DQ);
++              if (!jdb.empty() && !cdb.valid()) cdb = Impl::expert_cmds(*P.exp_dn2, jdb, FF, 0, false, op_dn);
+               return a;
+-          }, dn, gu, P.dec->experts_down(il));
++          }, dn, gu, wdn, 0, RA, D, jdn.front().w.fmt);
+     const size_t dn_runs = P.runq.size();   // the queued runs up to the first down
+     if (!jdb.empty())
+-        P.run(P_EDN, eops * (1 - fd), ov::OP_DQ, [&](int from) -> npu_app& { return P.expert_app(*P.exp_dn2, cdb, jdb, FF, 0, from, false); },
+-              dn, gu, P.dec->experts_down(il));
++        P.run(P_EDN, eops * (1 - fd), op_dn,
++              [&](int from) -> npu_app& { return P.expert_app(*P.exp_dn2, cdb, jdb, FF, 0, from, false, op_dn); }, dn, gu, wdn);
+     // the experts' y of rows below r1 added to out, in each token's expert order: a token's sum stops at its first
+     // expert not read in yet and the next call goes on from there (the order, and so the results, of one run's)
+     std::vector<uint8_t> kdone(jdb.empty() ? 0 : (size_t)T, 0);
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_shared.hpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_shared.hpp
+new file mode 100644
+index 0000000..6d7f5fd
+--- /dev/null
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_shared.hpp
+@@ -0,0 +1,204 @@
++// Copyright © Advanced Micro Devices, Inc., or its affiliates. All rights reserved.
++// Portions of this file consist of AI-generated content.
++
++/// \file qwen4_moe_shared.hpp
++/// \brief shared experts: the prefill overlay reads the routed experts in place from another engine's memory (llama.cpp's
++///        GGUF tensors in memfds) instead of the decode's Q4_K units
++/// \note Enabled by Q4M_SHARED_MANIFEST=<manifest.json>; the memfds are inherited at fds Q4M_SHARED_FD_BASE (default 3)
++///       + fd_index, in the manifest's order. Manifest:
++///         {"fds": [...], "size": [bytes per fd], "tensors": {"blk.N.ffn_gate_up_exps.weight": {"fd_index": i,
++///          "offset": bytes, "type": "q4_K", "ne": [4], "nb": [4]}, "blk.N.ffn_down_exps.weight": {...}, ...}}
++///       ("pid" and "fds" are the owner's and are not used here.) Layout (llama.cpp's fused experts, ggml order):
++///       gate_up ne {D, 2 FF, NE}: per expert FF gate rows then FF up rows; down ne {FF, D, NE}. Types Q4_K / Q5_K / Q6_K
++///       (kernel/dq/ggml_core.h of the overlay).
++///       Each fd is mapped (read-write if the fd allows it: the driver pins for writing) and wrapped whole as one userptr BO (pinned); each tensor is a sub-BO of it from its
++///       page, so a shim offset (32-bit) stays inside the tensor. The overlay's DMA reads up to 8 bytes (Q6_K) past a
++///       tensor's last row: the fd must hold that much past every tensor.
++///       XRT builds only (HRX has no userptr BOs here).
++#pragma once
++#include <cerrno>
++#include <immintrin.h>
++#include <cstring>
++#include <cctype>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <fstream>
++#include <memory>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include "nlohmann/json.hpp"
++#include "npu_utils/npu_utils.hpp"
++#include "qwen4_moe_overlay.hpp"
++#if !defined(FLM_USE_HRX)
++#include "xrt/experimental/xrt_ext.h"
++#endif
++
++namespace q4m {
++
++/// \brief the manifest's path, or empty: shared experts off
++inline std::string shared_manifest_path() {
++    const char* e = std::getenv("Q4M_SHARED_MANIFEST");
++    return e && *e ? std::string(e) : std::string();
++}
++inline bool shared_experts_on() { return !shared_manifest_path().empty(); }
++
++class shared_experts {
++public:
++    /// \brief one tensor: the weights of all NE experts of a layer, expert e's rows at base + e expert_bytes
++    struct tensor {
++        int fmt = 0;               // q4m_overlay::DQ_FMT_GQ*
++        size_t base = 0;           // bytes into buf of expert 0's first row
++        size_t expert_bytes = 0;   // nb[2]
++        uint32_t row_bytes = 0;    // nb[1]
++#if !defined(FLM_USE_HRX)
++        std::unique_ptr<xrt::bo> sub;
++        std::unique_ptr<xrt::ext::bo> own;   // Q4M_SHARED_PERTENSOR
++#endif
++        std::unique_ptr<buffer<uint8_t>> buf;
++    };
++
++    /// \brief map the fds and wrap the layers' tensors. D, FF, NE: the model's; NL layers
++    shared_experts(npu_app_manager& am, int NL, int D, int FF, int NE) {
++#if defined(FLM_USE_HRX)
++        (void)am; (void)NL; (void)D; (void)FF; (void)NE;
++        throw std::runtime_error("qwen4_moe shared experts: XRT builds only");
++#else
++        namespace ov = q4m_overlay;
++        const std::string path = shared_manifest_path();
++        std::ifstream f(path);
++        if (!f) throw std::runtime_error("qwen4_moe shared experts: cannot open the manifest " + path);
++        const nlohmann::json j = nlohmann::json::parse(f);
++        const char* fb = std::getenv("Q4M_SHARED_FD_BASE");
++        const int fd_base = fb && *fb ? std::atoi(fb) : 3;
++        const auto sizes = j.at("size").get<std::vector<uint64_t>>();
++        const long page = sysconf(_SC_PAGESIZE);
++        xrt::device& dev = *am.get_device();
++        // the fds: mapped whole, one userptr BO each
++        for (size_t i = 0; i < sizes.size(); i++) {
++            const int fd = fd_base + (int)i;
++            struct stat st {};
++            if (fstat(fd, &st) != 0)
++                throw std::runtime_error("qwen4_moe shared experts: fd " + std::to_string(fd) + " (fd_index " + std::to_string(i) +
++                                         ") is not open: pass the memfds at fds " + std::to_string(fd_base) + "...");
++            if ((uint64_t)st.st_size < sizes[i])
++                throw std::runtime_error("qwen4_moe shared experts: fd " + std::to_string(fd) + " has " + std::to_string(st.st_size) +
++                                         " B, the manifest says " + std::to_string(sizes[i]));
++            const size_t len = (size_t)st.st_size / page * page;   // whole pages only (no SIGBUS past the end)
++            // the driver pins a userptr BO's pages for writing (a PROT_READ mapping fails with EFAULT): map it read-write
++            // when the fd allows it; nothing here writes to it
++            const int acc = fcntl(fd, F_GETFL) & O_ACCMODE;
++            void* p = mmap(nullptr, len, acc == O_RDWR ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED, fd, 0);
++            if (p == MAP_FAILED) throw std::runtime_error("qwen4_moe shared experts: cannot map fd " + std::to_string(fd));
++            maps_.push_back({(uint8_t*)p, len});
++            // The NPU reads these pages through this process's page tables (SVA). They are pinned, but compaction still
++            // tries to move them: it clears a page's entry, fails on the pin and puts it back, and an NPU read in that
++            // window takes an IO page fault and gets garbage (finite noise, now and then NaN). Locked pages are
++            // unevictable, and with vm.compact_unevictable_allowed = 0 compaction leaves them alone.
++            if (mlock(p, len) != 0)
++                std::fprintf(stderr, "qwen4_moe shared experts: mlock of fd %d failed (%s): raise the memlock limit\n", fd, std::strerror(errno));
++            {
++                std::ifstream cu("/proc/sys/vm/compact_unevictable_allowed");
++                int v = 1;
++                if (cu >> v && v != 0)
++                    std::fprintf(stderr, "qwen4_moe shared experts: vm.compact_unevictable_allowed is %d: compaction can still move the "
++                                         "locked weights under the NPU (IO page faults, wrong results); set it to 0\n", v);
++            }
++            // Q4M_SHARED_CLFLUSH=1 (a test): write the CPU's cached lines of the whole mapping back first
++            if (std::getenv("Q4M_SHARED_CLFLUSH")) {
++                for (size_t o = 0; o < len; o += 64) _mm_clflushopt((uint8_t*)p + o);
++                _mm_sfence();
++            }
++            bos_.push_back(std::make_unique<xrt::ext::bo>(dev, p, len, xrt::ext::bo::access_mode::read));
++            bytes_ += len;
++        }
++        const auto& T = j.at("tensors");
++        auto get = [&](int il, const char* what, int64_t ne0, int64_t ne1) {
++            const std::string name = "blk." + std::to_string(il) + "." + what + ".weight";
++            if (!T.contains(name)) throw std::runtime_error("qwen4_moe shared experts: the manifest has no " + name);
++            const auto& t = T.at(name);
++            tensor r;
++            std::string type = t.at("type").get<std::string>();
++            for (char& c : type) c = (char)std::tolower((unsigned char)c);
++            r.fmt = type == "q4_k" ? ov::DQ_FMT_GQ4K : type == "q5_k" ? ov::DQ_FMT_GQ5K : type == "q6_k" ? ov::DQ_FMT_GQ6K : -1;
++            if (r.fmt < 0) throw std::runtime_error("qwen4_moe shared experts: " + name + " is " + type + ", the overlay reads q4_K / q5_K / q6_K");
++            const auto ne = t.at("ne").get<std::vector<int64_t>>();
++            const auto nb = t.at("nb").get<std::vector<uint64_t>>();
++            if (ne.size() < 3 || nb.size() < 3 || ne[0] != ne0 || ne[1] != ne1 || ne[2] != NE || (ne.size() > 3 && ne[3] != 1))
++                throw std::runtime_error("qwen4_moe shared experts: " + name + " has the wrong shape");
++            const uint32_t bb = ov::gguf_block_bytes(r.fmt);
++            if (nb[0] != bb || nb[1] != (uint64_t)(ne0 / 256) * bb || nb[2] != nb[1] * (uint64_t)ne1)
++                throw std::runtime_error("qwen4_moe shared experts: " + name + " is not contiguous ggml rows");
++            r.row_bytes = (uint32_t)nb[1];
++            r.expert_bytes = nb[2];
++            const size_t fi = t.at("fd_index").get<size_t>(), off = t.at("offset").get<size_t>();
++            if (fi >= maps_.size()) throw std::runtime_error("qwen4_moe shared experts: " + name + " fd_index past the fds");
++            const size_t bytes = nb[2] * (size_t)NE, end = off + bytes + 8;   // Q6_K: the shim reads up to 8 bytes past a row
++            if (end > maps_[fi].len)
++                throw std::runtime_error("qwen4_moe shared experts: " + name + " (with the overlay's read slack) ends past its fd");
++            const size_t p0 = off / page * page, sub = (end - p0 + page - 1) / page * page;
++            const size_t len = std::min(sub, maps_[fi].len - p0);
++            if (len >= ((size_t)1 << 32)) throw std::runtime_error("qwen4_moe shared experts: " + name + " is 4 GiB or more");
++            r.base = off - p0;
++            // Q4M_SHARED_COPY=1 (a test): a BO of FLM's own with a copy, instead of a sub-BO of the userptr BO
++            if (std::getenv("Q4M_SHARED_COPY")) {
++                r.buf = std::make_unique<buffer<uint8_t>>(dev, len);
++                std::memcpy(r.buf->data(), maps_[fi].p + p0, len);
++                return r;
++            }
++            // Q4M_SHARED_PERTENSOR=1 (a test): a userptr BO of each tensor's own pages instead of a sub-BO of the fd's
++            if (std::getenv("Q4M_SHARED_PERTENSOR")) {
++                r.own = std::make_unique<xrt::ext::bo>(dev, maps_[fi].p + p0, len, xrt::ext::bo::access_mode::read);
++                r.buf = std::make_unique<buffer<uint8_t>>(*r.own);
++                return r;
++            }
++            r.sub = std::make_unique<xrt::bo>(*bos_[fi], len, p0);
++            r.buf = std::make_unique<buffer<uint8_t>>(*r.sub);
++            return r;
++        };
++        for (int il = 0; il < NL; il++) {
++            gu_.push_back(get(il, "ffn_gate_up_exps", D, 2 * FF));
++            dn_.push_back(get(il, "ffn_down_exps", FF, D));
++        }
++        // the CPU may still hold some of the weights' lines (written at the owner's load): write them back once
++        for (auto& v : {&gu_, &dn_})
++            for (tensor& t : *v) t.buf->sync_to_device();
++#endif
++    }
++    ~shared_experts() {
++        gu_.clear();
++        dn_.clear();
++#if !defined(FLM_USE_HRX)
++        bos_.clear();
++#endif
++        for (const map_t& m : maps_) munmap(m.p, m.len);
++    }
++    shared_experts(const shared_experts&) = delete;
++    shared_experts& operator=(const shared_experts&) = delete;
++
++    const tensor& gate_up(int il) const { return gu_.at(il); }
++    const tensor& down(int il) const { return dn_.at(il); }
++    /// \brief bytes mapped (and pinned)
++    size_t bytes() const { return bytes_; }
++
++private:
++    struct map_t {
++        uint8_t* p;
++        size_t len;
++    };
++    std::vector<map_t> maps_;
++#if !defined(FLM_USE_HRX)
++    std::vector<std::unique_ptr<xrt::ext::bo>> bos_;
++#endif
++    std::vector<tensor> gu_, dn_;
++    size_t bytes_ = 0;
++};
++
++}  // namespace q4m
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp
+index cdd740d..b01913e 100644
+--- a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp
+@@ -324,11 +324,17 @@ void dump_state(model& m, const std::string& key, const std::vector<int>& ids, i
+     using clk = std::chrono::steady_clock;
+     m.reset();
+     const int n = (int)ids.size() - 1;
++    // shared experts (Q4M_SHARED_MANIFEST): the decode has no routed experts, so no pass of one token: a last pass of 1
++    // takes one token of the pass before it
++    const bool no_single = std::getenv("Q4M_SHARED_MANIFEST") && *std::getenv("Q4M_SHARED_MANIFEST");
++    if (no_single && n < 2) throw std::runtime_error("a prompt of " + std::to_string(n + 1) + " tokens: shared experts prefill 2 or more");
+     const auto t0 = clk::now();
+-    for (int i = 0; i < n; i += chunk) {
+-        const int T = std::min(chunk, n - i);
++    for (int i = 0; i < n;) {
++        int T = std::min(chunk, n - i);
++        if (no_single && n - i - T == 1) T--;
+         std::vector<float> h((size_t)T * D);
+         m.forward(ids.data() + i, T, h.data());
++        i += T;
+     }
+     const double pre_s = std::chrono::duration<double>(clk::now() - t0).count();
+     snapshot s;
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/Makefile b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/Makefile
+index 6b4283b..2761377 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/Makefile
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/Makefile
+@@ -82,9 +82,10 @@ build/%/txn.mlir: build/mlir/%.mlir ${KERNEL_OBJS}
+ 	cp ${KERNEL_OBJS} ${@D}
+ 	cd ${@D} && aiecc.py ${AIECC_FLAGS} --aie-generate-txn --txn-name=txn.mlir ../mlir/$*.mlir > aiecc.log 2>&1
+ 
+-${REGS}: tools/extract_txn2.py tools/check_memtile_bds.py build/dq/txn.mlir build/dqx/txn.mlir build/sx/txn.mlir build/base/base.mlir.prj/input_with_addresses.mlir
++OPS_ALL := dq dqx sx dqxg4 dqxg5 dqxg6 dqg5 dqg6
++${REGS}: tools/extract_txn2.py tools/check_memtile_bds.py $(foreach o,${OPS_ALL},build/$(o)/txn.mlir) build/base/base.mlir.prj/input_with_addresses.mlir
+ 	python3 tools/extract_txn2.py --base build/base/base.mlir.prj/input_with_addresses.mlir \
+-		--op dq=build/dq/txn.mlir --op dqx=build/dqx/txn.mlir --op sx=build/sx/txn.mlir -o $@.tmp
++		$(foreach o,${OPS_ALL},--op $(o)=build/$(o)/txn.mlir) -o $@.tmp
+ 	python3 tools/check_memtile_bds.py $@.tmp
+ 	mv $@.tmp $@
+ 
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/host.cpp b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/host.cpp
+index 8bcf933..9cb8661 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/host.cpp
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/host.cpp
+@@ -15,6 +15,7 @@
+ //
+ //   run.exe [--iters N] [--soak N] [--experts N]
+ 
++#include <cstring>
+ #include <bits/stdc++.h>
+ #include <boost/program_options.hpp>
+ #include "typedef.hpp"
+@@ -64,6 +65,7 @@ struct qm {
+     size_t bb() const { return fmt == FMT_Q4K ? Q4K_BYTES : Q80_BYTES; }
+     const u8* block(int rb, int cb) const { return data.data() + ((size_t)rb * (K / 256) + cb) * bb(); }
+ 
++    qm() = default;
+     qm(int fmt, int N, int K, uint32_t seed) : fmt(fmt), N(N), K(K) {
+         const int RB = N / 32, CB = K / 256;
+         data.resize((size_t)RB * CB * bb());
+@@ -101,6 +103,99 @@ struct qm {
+     }
+ };
+ 
++// ---- GGUF (ggml) K-quant rows, as llama.cpp stores them: [N rows][K / 256 blocks] ------
++static constexpr int FMT_GQ4K = overlay::DQ_FMT_GQ4K, FMT_GQ5K = overlay::DQ_FMT_GQ5K, FMT_GQ6K = overlay::DQ_FMT_GQ6K;
++
++static uint16_t f2h(float f) {   // float -> fp16 bits (normal range, round to nearest)
++    uint32_t x; memcpy(&x, &f, 4);
++    const uint32_t s = (x >> 16) & 0x8000u;
++    int e = (int)((x >> 23) & 0xff) - 127 + 15;
++    uint32_t m = x & 0x7fffffu;
++    if (e <= 0) return (uint16_t)s;
++    uint32_t h = s | ((uint32_t)e << 10) | (m >> 13);
++    if ((m & 0x1fffu) > 0x1000u || ((m & 0x1fffu) == 0x1000u && (h & 1))) h++;
++    return (uint16_t)h;
++}
++static float h2f(uint16_t h) {
++    const uint32_t s = (uint32_t)(h & 0x8000u) << 16;
++    int e = (h >> 10) & 31;
++    uint32_t m = h & 0x3ffu, x;
++    if (e == 0) { if (!m) x = s; else { e = 1; while (!(m & 0x400u)) { m <<= 1; e--; } m &= 0x3ffu; x = s | ((uint32_t)(e + 112) << 23) | (m << 13); } }
++    else x = s | ((uint32_t)(e + 112) << 23) | (m << 13);
++    float f; memcpy(&f, &x, 4); return f;
++}
++static void get_scale_min_k4(int j, const u8* q, u8& d, u8& m) {
++    if (j < 4) { d = q[j] & 63; m = q[j + 4] & 63; }
++    else { d = (q[j + 4] & 0xF) | ((q[j - 4] >> 6) << 4); m = (q[j + 4] >> 4) | ((q[j] >> 6) << 4); }
++}
++/// ggml's dequantize_row_q{4,5,6}_K for one block
++static void gguf_dequant(int fmt, const u8* b, float* y) {
++    if (fmt == FMT_GQ6K) {
++        const u8 *ql = b, *qh = b + 128; const int8_t* sc = (const int8_t*)(b + 192);
++        uint16_t dh; memcpy(&dh, b + 208, 2); const float d = h2f(dh);
++        for (int n = 0; n < 2; n++, ql += 64, qh += 32, sc += 8, y += 128)
++            for (int l = 0; l < 32; l++) {
++                const int is = l / 16;
++                y[l] = d * sc[is] * ((int)((ql[l] & 0xF) | (((qh[l] >> 0) & 3) << 4)) - 32);
++                y[l + 32] = d * sc[is + 2] * ((int)((ql[l + 32] & 0xF) | (((qh[l] >> 2) & 3) << 4)) - 32);
++                y[l + 64] = d * sc[is + 4] * ((int)((ql[l] >> 4) | (((qh[l] >> 4) & 3) << 4)) - 32);
++                y[l + 96] = d * sc[is + 6] * ((int)((ql[l + 32] >> 4) | (((qh[l] >> 6) & 3) << 4)) - 32);
++            }
++        return;
++    }
++    uint16_t dh, mh; memcpy(&dh, b, 2); memcpy(&mh, b + 2, 2);
++    const float d = h2f(dh), dmin = h2f(mh);
++    const bool q5 = fmt == FMT_GQ5K;
++    const u8* sc = b + 4; const u8* qh = b + 16; const u8* ql = b + (q5 ? 48 : 16);
++    int is = 0;
++    for (int j = 0; j < 4; j++, ql += 32, is += 2) {
++        u8 s1, m1, s2, m2;
++        get_scale_min_k4(is, sc, s1, m1); get_scale_min_k4(is + 1, sc, s2, m2);
++        for (int l = 0; l < 32; l++) {
++            const int h1 = q5 && (qh[l] >> (2 * j) & 1) ? 16 : 0, h2 = q5 && (qh[l] >> (2 * j + 1) & 1) ? 16 : 0;
++            *y++ = d * s1 * ((ql[l] & 0xF) + h1) - dmin * m1;
++        }
++        for (int l = 0; l < 32; l++) {
++            const int h2 = q5 && (qh[l] >> (2 * j + 1) & 1) ? 16 : 0;
++            *y++ = d * s2 * ((ql[l] >> 4) + h2) - dmin * m2;
++        }
++    }
++}
++/// random GGUF rows (w ~ +-0.02) and their exact dequantization, in a qm (data row major)
++static void gguf_fill(qm& q, int fmt, int N, int K, uint32_t seed) {
++    q.fmt = fmt; q.N = N; q.K = K;
++    const uint32_t bb = overlay::gguf_block_bytes(fmt), CB = K / 256;
++    q.data.assign((size_t)N * CB * bb + 4096, 0);   // the shim reads past the last row's block
++    q.W.resize((size_t)N * K);
++    #pragma omp parallel for schedule(static)
++    for (int i = 0; i < (int)(N * CB); i++) {
++        std::mt19937 rng(seed * 7919u + i);
++        std::uniform_int_distribution<int> byte(0, 255), s8(-64, 64);
++        std::uniform_real_distribution<float> uni(0.0f, 1.0f);
++        u8* b = q.data.data() + (size_t)i * bb;
++        for (uint32_t k = 0; k < bb; k++) b[k] = (u8)byte(rng);
++        if (fmt == FMT_GQ6K) {
++            for (int k = 0; k < 16; k++) b[192 + k] = (u8)(int8_t)s8(rng);
++            const uint16_t d = f2h(1e-4f * (1.0f + uni(rng))); memcpy(b + 208, &d, 2);
++        } else {
++            const uint16_t d = f2h(1e-4f * (1.0f + uni(rng))), m = f2h(1e-4f * (1.0f + 2.0f * uni(rng)));
++            memcpy(b, &d, 2); memcpy(b + 2, &m, 2);
++        }
++        // DQ_GGUF_PAT=1: unit scales, no mins (checks the unpack); 2: random scales, q = 1 everywhere (checks scales)
++        static const int pat = getenv("DQ_GGUF_PAT") ? atoi(getenv("DQ_GGUF_PAT")) : 0;
++        if (pat == 1) {
++            if (fmt == FMT_GQ6K) for (int k = 0; k < 16; k++) b[192 + k] = 1;
++            else { for (int k = 0; k < 4; k++) { b[4 + k] = 1; b[8 + k] = 0; b[12 + k] = 1; } b[2] = 0; b[3] = 0; }
++        } else if (pat == 3 && fmt != FMT_GQ6K) { b[2] = 0; b[3] = 0;                       // no mins
++        } else if (pat == 4 && fmt != FMT_GQ6K) { for (int k = 4; k < 12; k++) b[k] &= 0x3f;  // no high scale bits
++        } else if (pat == 2) {
++            if (fmt == FMT_GQ6K) { memset(b, 0x11, 128); memset(b + 128, 0x00, 64); }
++            else { memset(b + (fmt == FMT_GQ5K ? 48 : 16), 0x11, 128); if (fmt == FMT_GQ5K) memset(b + 16, 0, 32); }
++        }
++        gguf_dequant(fmt, b, q.W.data() + (size_t)(i / CB) * K + 256 * (i % CB));
++    }
++}
++
+ // ---- the decode engine's packers (copies: qwen4_moe_decode.cpp) ----------------------
+ static void q8_to_npu(u8* dst, const u8* src, int h, float ds) {
+     for (int g = 0; g < 8; g++)
+@@ -339,23 +434,24 @@ int main(int argc, char** argv) {
+     std::vector<std::unique_ptr<buffer<bf16>>> xs;
+     std::vector<std::unique_ptr<buffer<u8>>> xbs;
+     std::map<buffer<bf16>*, buffer<u8>*> xb_of;   // dqx: each x in the xbfp.hpp layout
+-    auto pack_x = [&](buffer<bf16>& b, uint32_t rows, uint32_t Din) {
++    // perm: the GGUF ops' column order (overlay::gguf_xperm); such a copy is not the x's default one
++    auto pack_x = [&](buffer<bf16>& b, uint32_t rows, uint32_t Din, const uint16_t* perm = nullptr) {
+         xbs.push_back(std::make_unique<buffer<u8>>(first.create_bo_buffer<u8>(overlay::xbfp_bytes(Din, rows / 16))));
+-        overlay::xbfp_pack((const uint16_t*)b.data(), rows, Din, Din, rows / 16, xbs.back()->data());
++        overlay::xbfp_pack((const uint16_t*)b.data(), rows, Din, Din, rows / 16, xbs.back()->data(), perm);
+         xbs.back()->sync_to_device();
+-        xb_of[&b] = xbs.back().get();
++        if (!perm) xb_of[&b] = xbs.back().get();
+         return xbs.back().get();
+     };
+     // dqx with many jobs (the experts): each job's rows packed on their own (NB = its dq_rows / 16), one after another,
+     // so no k-tile stride exceeds the shim's; returns the buffer and sets the jobs' xb_off / xb_nb
+-    auto pack_jobs = [&](buffer<bf16>& b, uint32_t Din, std::vector<overlay::dq_job>& jobs) {
++    auto pack_jobs = [&](buffer<bf16>& b, uint32_t Din, std::vector<overlay::dq_job>& jobs, const uint16_t* perm = nullptr) {
+         size_t bytes = 0;
+         for (const auto& j : jobs) bytes += overlay::xbfp_bytes(Din, overlay::dq_rows(j.rows) / 16);
+         xbs.push_back(std::make_unique<buffer<u8>>(first.create_bo_buffer<u8>(bytes)));
+         size_t off = 0;
+         for (auto& j : jobs) {
+             const uint32_t nb = overlay::dq_rows(j.rows) / 16;
+-            overlay::xbfp_pack((const uint16_t*)b.data() + (size_t)j.row * Din, j.rows, Din, Din, nb, xbs.back()->data() + off);
++            overlay::xbfp_pack((const uint16_t*)b.data() + (size_t)j.row * Din, j.rows, Din, Din, nb, xbs.back()->data() + off, perm);
+             j.xb_off = off; j.xb_nb = nb;
+             off += overlay::xbfp_bytes(Din, nb);
+         }
+@@ -387,7 +483,8 @@ int main(int argc, char** argv) {
+                    buffer<bf16>* xbo, const qm* m, const qm* m2, int off_a, int off_b, float ds) {
+         dq_case c;
+         c.name = name; c.fmt = fmt; c.act = act; c.Din = Din; c.Dy = Dy; c.groups = groups; c.w = w; c.wbo = wbo; c.xbo = xbo;
+-        c.xbb = xb_of.at(xbo); c.xb_nb = XROWS / 16;
++        const uint16_t* pm = XB ? overlay::gguf_xperm(fmt) : nullptr;
++        c.xbb = pm ? pack_x(*xbo, XROWS, Din, pm) : xb_of.at(xbo); c.xb_nb = XROWS / 16;
+         c.m = m; c.m2 = m2; c.off_a = off_a; c.off_b = off_b; c.ds = ds;
+         c.pitch = pitch_of(groups, act == overlay::DQ_ACT_GLU);
+         cases.push_back(c);
+@@ -408,6 +505,44 @@ int main(int argc, char** argv) {
+     add("out Q8 4096 -> 2048", FMT_Q8, 0, QD, D, p_out.groups(false), p_out, w_out, x4096, &outm, nullptr, 0, 0, 1.0f);
+     add("in_proj GDN Q8 2048 -> 12352 (nb 4)", FMT_Q8, 0, D, IN_GDN, p_ing.groups(false), p_ing, w_ing, x2048, &ing, nullptr, 0, 0, 1.0f);
+     add("in_proj attn Q8 2048 -> 9216 (nb 6)", FMT_Q8, 0, D, IN_ATTN, p_ina.groups(false), p_ina, w_ina, x2048, &ina, nullptr, 0, 0, 1.0f);
++    // GGUF experts in llama.cpp's layout: gate_up fused per expert ([gate FF rows][up FF rows] of K 2048), down [D rows]
++    std::vector<std::unique_ptr<qm>> gq;
++    auto gguf_bo = [&](const std::vector<std::pair<const qm*, size_t>>& parts, size_t bytes) {
++        wbos.push_back(std::make_unique<buffer<u8>>(first.create_bo_buffer<u8>(bytes + 4096)));
++        memset(wbos.back()->data(), 0, bytes + 4096);
++        for (auto [m, rb] : parts) (void)m, (void)rb;
++        return wbos.back().get();
++    };
++    // the GGUF ops take x as bfp16 tiles only (dqx): their cases exist with --xbfp
++    // dq (bf16 x): Q5_K / Q6_K only, as it is; dqx (bfp16 tiles): all, Q4_K / Q5_K with x permuted
++    for (int fmt : {FMT_GQ4K, FMT_GQ5K}) {
++        if (!XB && fmt == FMT_GQ4K) continue;
++        const std::string fn = fmt == FMT_GQ4K ? "Q4_K" : "Q5_K";
++        gq.push_back(std::make_unique<qm>()); qm& g = *gq.back(); gguf_fill(g, fmt, NB * FF, D, 31 + fmt);
++        gq.push_back(std::make_unique<qm>()); qm& u = *gq.back(); gguf_fill(u, fmt, NB * FF, D, 41 + fmt);
++        const uint32_t rb = D / 256 * overlay::gguf_block_bytes(fmt);
++        const size_t ex = (size_t)2 * FF * rb;
++        buffer<u8>* bo = gguf_bo({}, NB * ex);
++        for (int e = 0; e < NB; e++) {
++            memcpy(bo->data() + e * ex, g.data.data() + (size_t)e * FF * rb, (size_t)FF * rb);
++            memcpy(bo->data() + e * ex + (size_t)FF * rb, u.data.data() + (size_t)e * FF * rb, (size_t)FF * rb);
++        }
++        bo->sync_to_device();
++        overlay::dq_weights w;
++        w.fmt = fmt; w.base = 3 * ex; w.N = FF; w.row_bytes = rb; w.glu_off = (size_t)FF * rb;
++        add("GGUF expert gate|up GLU " + fn + " 2048 -> 512", fmt, GLU, D, FF, 16, w, bo, x2048, &g, &u, 3 * FF, 3 * FF, 1.0f);
++    }
++    for (int fmt : {FMT_GQ5K, FMT_GQ6K}) {
++        const std::string fn = fmt == FMT_GQ5K ? "Q5_K" : "Q6_K";
++        gq.push_back(std::make_unique<qm>()); qm& dn = *gq.back(); gguf_fill(dn, fmt, NB * D, FF, 51 + fmt);
++        const uint32_t rb = FF / 256 * overlay::gguf_block_bytes(fmt);
++        buffer<u8>* bo = gguf_bo({}, (size_t)NB * D * rb);
++        memcpy(bo->data(), dn.data.data(), (size_t)NB * D * rb);
++        bo->sync_to_device();
++        overlay::dq_weights w;
++        w.fmt = fmt; w.base = (size_t)5 * D * rb; w.N = D; w.row_bytes = rb;
++        add("GGUF expert down " + fn + " 512 -> 2048", fmt, 0, 512, D, 32, w, bo, x512, &dn, nullptr, 5 * D, 0, 1.0f);
++    }
+     for (auto& c : cases)
+         if (c.pitch > YMAX) { std::cout << c.name << ": pitch " << c.pitch << " > " << YMAX << std::endl; return 1; }
+ 
+@@ -658,9 +793,12 @@ int main(int argc, char** argv) {
+     bool pass = true;
+     int cfg = -1;
+ 
+-    auto make = [&](int from, const dq_case& c, std::vector<overlay::dq_job> jobs, int xb = -1) {
++    auto make = [&](int from, const dq_case& c, std::vector<overlay::dq_job> jobs, int xb = -1, bool same = false) {
+         auto app = std::make_unique<npu_app>(ovl->create_app());
+-        int f = from;
++        // the GGUF Q4_K / Q5_K cases run their own ops: a sequence cannot know what ran before it, so every run
++        // configures the array (a switch, ~0.26 ms); same: no switch (the array runs this op already)
++        int f = same ? overlay::dq_op(c.fmt, xb < 0 ? XB : xb != 0) : -1;
++        (void)from;
+         overlay::gen_dq_seq(app->seq(), f, jobs, c.Din, c.fmt, c.act, xb < 0 ? XB : xb != 0);
+         return app;
+     };
+@@ -671,13 +809,29 @@ int main(int argc, char** argv) {
+         try { st = (xb < 0 ? XB : xb != 0) ? app(yb, *c.xbb, *c.wbo) : app(yb, *c.xbo, *c.wbo); }
+         catch (const std::exception& e) { std::cout << "[run] " << c.name << ": " << e.what() << std::endl; return false; }
+         yb.sync_from_device();
++        if (st != ERT_CMD_STATE_COMPLETED) std::cout << "[run] " << c.name << ": state " << (int)st << std::endl;
+         return st == ERT_CMD_STATE_COMPLETED;
+     };
+ 
++    // DQ_SEQ_DBG="c:x,c:x,...": runs of case c (x: 1 dqx, 0 dq), 200 rows, each from a full switch; prints the state
++    if (const char* sd = getenv("DQ_SEQ_DBG")) {
++        for (const char* p = sd; *p;) {
++            const int ci = atoi(p); p = strchr(p, ':') + 1; const int xb = atoi(p);
++            const char* n = strchr(p, ',');
++            const char* r = strchr(p, ':');
++            const uint32_t rows = r && (!n || r < n) ? (uint32_t)atoi(r + 1) : 200u;
++            p = n ? n + 1 : p + strlen(p);
++            auto a = make(-1, cases[ci], {cases[ci].job(0, rows)}, xb);
++            const bool st = run(*a, cases[ci], y, xb);
++            std::cout << "[seq] case " << ci << " " << (xb ? "dqx" : "dq ") << " rows " << rows << " " << (st ? "ok" : "HANG") << std::endl;
++        }
++        return 0;
++    }
+     // ---- 0. dqx: bit for bit the dq op's output (each run from a full switch: dq <-> dqx) ----
+     if (XB) {
+         for (const dq_case& c : cases)
+             for (uint32_t rows : {(uint32_t)LMAX, 200u}) {
++                if (overlay::dq_fmt_gguf(c.fmt)) break;   // no dq op for GGUF weights
+                 auto a = make(-1, c, {c.job(0, rows)}, 0), b = make(-1, c, {c.job(0, rows)}, 1);
+                 const bool st = run(*a, c, y2, 0) && run(*b, c, y, 1);
+                 const size_t bad = st ? rows_differing(y.data(), y2.data(), 0, overlay::dq_rows(rows), c.pitch, c.pitch) : rows;
+@@ -686,7 +840,7 @@ int main(int argc, char** argv) {
+                           << (ok ? "  OK" : "  FAIL") << std::endl;
+                 pass &= ok;
+             }
+-        if (!pass) { std::cout << "[dqx] FAILED" << std::endl; return 1; }
++        if (!pass && !getenv("DQ_NOCHECK")) { std::cout << "[dqx] FAILED" << std::endl; return 1; }
+     }
+     // DQ_SWTIME=1: what a switch costs: a 64-row out run with no switch, from the other op, from an unknown state
+     if (getenv("DQ_SWTIME")) {
+@@ -723,6 +877,11 @@ int main(int argc, char** argv) {
+         if (!run(*apps[ci].back(), c, y)) { std::cout << "[check] " << c.name << ": run failed  FAIL" << std::endl; pass = false; continue; }
+         ref[ci].assign(y.data(), y.data() + (size_t)LMAX * c.pitch);
+         const double e = rel_rms(c, y.data(), c.xbo->data(), sample);
++        if (getenv("DQ_DEBUG") && overlay::dq_fmt_gguf(c.fmt)) {
++            std::cout << std::setprecision(5) << "[debug] " << c.name << " y/truth row 0:";
++            for (uint32_t n = 0; n < 6; n++) std::cout << " " << (float)y[n] << "/" << c.truth(c.xbo->data(), n);
++            std::cout << "  W[0..3] " << c.m->W[(size_t)c.off_a * c.m->K] << " " << c.m->W[(size_t)c.off_a * c.m->K + 1] << std::endl;
++        }
+         const bool eok = e < (c.glu() ? 0.035 : 0.025) && std::isfinite(e);
+         std::cout << "[fp64] " << std::left << std::setw(42) << c.name << " rel-rms " << std::setprecision(3) << 100 * e << " %"
+                   << (eok ? "  OK" : "  FAIL") << std::endl;
+@@ -786,15 +945,17 @@ int main(int argc, char** argv) {
+         pass &= ok;
+     }
+     std::cout << "[check] " << (pass ? "PASSED" : "FAILED") << std::endl;
+-    if (!pass) return 1;
++    if (!pass && !getenv("DQ_NOCHECK")) return 1;
+     if (QUICK) return 0;
+ 
+     // ---- 3. soak ---------------------------------------------------------------------------
+     {
+         std::mt19937 rng(5);
+         std::vector<std::pair<size_t, size_t>> order;
++        const bool only_gguf = getenv("DQ_SOAK_GGUF") != nullptr;   // soak the GGUF cases only
+         for (size_t ci = 0; ci < cases.size(); ci++)
+-            for (int k = 0; k < SOAK; k++) order.push_back({ci, k % rowsets.size()});
++            for (int k = 0; k < SOAK; k++)
++                if (!only_gguf || overlay::dq_fmt_gguf(cases[ci].fmt)) order.push_back({ci, k % rowsets.size()});
+         std::shuffle(order.begin(), order.end(), rng);
+         size_t fails = 0;
+         const clk::time_point t0 = clk::now();
+@@ -802,7 +963,25 @@ int main(int argc, char** argv) {
+             const dq_case& c = cases[ci];
+             const bool ok = run(*apps[ci][ri], c, y) && rows_differing(y.data(), ref[ci].data(), 0, rowsets[ri], c.pitch, c.Dy) == 0
+                             && rows_written(y.data(), overlay::dq_rows(rowsets[ri]), XROWS, c.pitch) == 0;
+-            if (!ok) std::cout << "[soak] " << c.name << " rows " << rowsets[ri] << "  FAIL" << std::endl;
++            if (!ok) {
++                std::cout << "[soak] " << c.name << " rows " << rowsets[ri] << "  FAIL" << std::endl;
++                // where: differing values, and the first ones as (row, column)
++                size_t nd = 0;
++                std::map<uint32_t, size_t> by_col16, by_row16;
++                std::ostringstream first;
++                for (uint32_t r = 0; r < rowsets[ri]; r++)
++                    for (uint32_t col = 0; col < c.Dy; col++) {
++                        const size_t i = (size_t)r * c.pitch + col;
++                        if (memcmp(&y[i], &ref[ci][i], 2) == 0) continue;
++                        if (nd < 12) first << " (" << r << "," << col << ":" << (float)y[i] << "/" << (float)ref[ci][i] << ")";
++                        nd++; by_col16[col / 16]++; by_row16[r / 16]++;
++                    }
++                std::cout << "[soak]   " << nd << " values differ; first" << first.str() << std::endl << "[soak]   col/16:";
++                for (auto [k, v] : by_col16) std::cout << " " << k << ":" << v;
++                std::cout << std::endl << "[soak]   row/16:";
++                for (auto [k, v] : by_row16) std::cout << " " << k << ":" << v;
++                std::cout << std::endl;
++            }
+             fails += !ok;
+         }
+         std::cout << "[soak] " << order.size() << " dispatches in " << std::setprecision(1) << std::chrono::duration<double>(clk::now() - t0).count()
+@@ -825,18 +1004,52 @@ int main(int argc, char** argv) {
+         // one layer's routed experts at 2048 tokens: top 8 of NEX, uniform routing
+         std::mt19937 rng(17);
+         std::vector<uint32_t> cnt(NEX, 0);
++        // DQ_EXP_SKEW=s: expert e chosen with weight 1 / (e + 1)^s (real routing is far from uniform: some experts get
++        // hundreds of rows, many a few), top 8 distinct per token
++        const double skew = getenv("DQ_EXP_SKEW") ? atof(getenv("DQ_EXP_SKEW")) : 0.0;
++        std::vector<double> wexp(NEX);
++        for (int e = 0; e < NEX; e++) wexp[e] = std::pow(1.0 + ((e * 37) % NEX), -skew);   // scattered over e
+         for (uint32_t t = 0; t < LMAX; t++) {
++            if (skew > 0) {
++                std::vector<double> w = wexp;
++                for (int k = 0; k < TOPK; k++) {
++                    std::discrete_distribution<int> d(w.begin(), w.end());
++                    const int e = d(rng);
++                    cnt[e]++;
++                    w[e] = 0;
++                }
++                continue;
++            }
+             std::vector<int> ids(NEX);
+             std::iota(ids.begin(), ids.end(), 0);
+             for (int k = 0; k < TOPK; k++) { std::uniform_int_distribution<int> u(k, NEX - 1); std::swap(ids[k], ids[u(rng)]); cnt[ids[k]]++; }
+         }
++        if (skew > 0) {
++            uint32_t mx = 0, n1 = 0, used0 = 0;
++            for (int e = 0; e < NEX; e++) { mx = std::max(mx, cnt[e]); n1 += cnt[e] > 0 && cnt[e] < 16; used0 += cnt[e] > 0; }
++            std::cout << "[skew] " << skew << ": " << used0 << " experts used, largest " << mx << " rows, " << n1 << " with < 16" << std::endl;
++        }
+         std::vector<overlay::dq_job> gj, dj;
+         uint32_t row = 0, used = 0;
++        // DQ_EXP_GGUF=1: the GGUF cases (Q4_K gate|up, Q5_K down; 8 experts in the buffers, reused)
++        const bool eg = getenv("DQ_EXP_GGUF") != nullptr;
++        const int eg2 = eg && atoi(getenv("DQ_EXP_GGUF")) == 2;   // 2: Q5_K gate|up, Q6_K down
++        // the GGUF case of a kind and format if there is one (without --xbfp: no Q4_K gate|up), else the Q4_K one
++        auto find = [&](const char* kind, int fmt, int dflt) {
++            for (size_t i = 0; i < cases.size(); i++)
++                if (eg && cases[i].fmt == fmt && cases[i].name.rfind(kind, 0) == 0) return (int)i;
++            return dflt;
++        };
++        const int cg = find("GGUF expert gate", eg2 ? FMT_GQ5K : FMT_GQ4K, 0), cd = find("GGUF expert down", eg2 ? FMT_GQ6K : FMT_GQ5K, 1);
++        const bool gg = overlay::dq_fmt_gguf(cases[cg].fmt), dg = overlay::dq_fmt_gguf(cases[cd].fmt);
++        if (getenv("DQ_ABL")) overlay::dq_fmt_extra = (uint32_t)atoi(getenv("DQ_ABL")) << 8;
++        auto gbase = [&](int e) { return gg ? (size_t)(e % NB) * (2 * FF * cases[cg].w.row_bytes) : (size_t)e * GU_E; };
++        auto dbase = [&](int e) { return dg ? (size_t)(e % NB) * ((size_t)D * cases[cd].w.row_bytes) : (size_t)e * DN_E; };
+         for (int e = 0; e < NEX; e++) {
+             if (!cnt[e]) continue;
+-            overlay::dq_job g = cases[0].job(row, cnt[e]), d = cases[1].job(row, cnt[e]);
+-            g.w.base = e * GU_E;
+-            d.w.base = e * DN_E;
++            overlay::dq_job g = cases[cg].job(row, cnt[e]), d = cases[cd].job(row, cnt[e]);
++            g.w.base = gbase(e);
++            d.w.base = dbase(e);
+             gj.push_back(g);
+             dj.push_back(d);
+             row += overlay::dq_rows(cnt[e]);
+@@ -850,14 +1063,48 @@ int main(int argc, char** argv) {
+         for (size_t i = 0; i < eh.size(); i++) eh[i] = (*x512)[i % x512->size()];
+         eh.sync_to_device();
+         // dqx: the experts' x of the timed runs packed (the timing reads them only)
+-        buffer<u8>* exb = pack_jobs(ex, D, gj);
+-        buffer<u8>* ehb = pack_jobs(eh, FF, dj);
+-        auto ga = make(OPX, cases[0], gj), da = make(OPX, cases[1], dj);
++        buffer<u8>* exb = pack_jobs(ex, D, gj, gg ? overlay::gguf_xperm(cases[cg].fmt) : nullptr);
++        buffer<u8>* ehb = pack_jobs(eh, FF, dj, dg ? overlay::gguf_xperm(cases[cd].fmt) : nullptr);
++        auto ga = make(OPX, cases[cg], gj), da = make(OPX, cases[cd], dj);
++        buffer<u8>& gub_t = gg ? *cases[cg].wbo : gub;
++        buffer<u8>& dnb_t = dg ? *cases[cd].wbo : dnb;
+         auto go = [&](npu_app& a, buffer<bf16>& y_, buffer<bf16>& x_, buffer<u8>* xb_, buffer<u8>& w_) {
+             if (XB) a(y_, *xb_, w_); else a(y_, x_, w_);
+         };
+-        const double tg = time_us([&] { go(*ga, eh, ex, exb, gub); }, ITERS);
+-        const double td = time_us([&] { go(*da, ey, eh, ehb, dnb); }, ITERS);
++        const double tg = time_us([&] { go(*ga, eh, ex, exb, gub_t); }, ITERS);
++        const double td = time_us([&] { go(*da, ey, eh, ehb, dnb_t); }, ITERS);
++        // DQ_EXP_RERUN=N: N more runs of each, every output bit for bit against the first (where they differ)
++        if (const char* rr = getenv("DQ_EXP_RERUN")) {
++            const int N = atoi(rr);
++            auto check = [&](const char* what, auto run1, auto run2, buffer<bf16>& y_, size_t n, uint32_t width) {
++                run1();
++                y_.sync_from_device();
++                const std::vector<bf16> ref1(y_.data(), y_.data() + n);
++                int bad_runs = 0;
++                for (int k = 0; k < N; k++) {
++                    if (k % 2) run2(); else { run1(); }
++                    y_.sync_from_device();
++                    size_t nd = 0;
++                    std::map<uint32_t, size_t> by_row16, by_col16;
++                    for (size_t i = 0; i < n; i++)
++                        if (memcmp(&y_[i], &ref1[i], 2)) { nd++; by_row16[(uint32_t)(i / width / 16)]++; by_col16[(uint32_t)(i % width / 16)]++; }
++                    if (!nd) continue;
++                    bad_runs++;
++                    std::cout << "[rerun] " << what << " run " << k << ": " << nd << " values differ; row16 groups " << by_row16.size()
++                              << ", col16 groups " << by_col16.size() << ";";
++                    int shown = 0;
++                    for (auto [g, v] : by_row16) { if (shown++ < 6) std::cout << " r" << g << ":" << v; }
++                    shown = 0;
++                    for (auto [g, v] : by_col16) { if (shown++ < 6) std::cout << " c" << g << ":" << v; }
++                    std::cout << std::endl;
++                }
++                std::cout << "[rerun] " << what << ": " << bad_runs << " of " << N << " runs differ" << std::endl;
++            };
++            // as FLM's Q4M_EXP_RERUN: the first run from a switch, the others without one
++            auto ga2 = make(OPX, cases[cg], gj, -1, true), da2 = make(OPX, cases[cd], dj, -1, true);
++            check("gate|up", [&] { go(*ga, eh, ex, exb, gub_t); }, [&] { go(*ga2, eh, ex, exb, gub_t); }, eh, (size_t)row * FF, FF);
++            check("down", [&] { go(*da, ey, eh, ehb, dnb_t); }, [&] { go(*da2, ey, eh, ehb, dnb_t); }, ey, (size_t)row * D, D);
++        }
+         std::cout << "[speed] experts, 2048 tokens x top " << TOPK << " over " << used << " experts (" << row << " computed rows): gate|up "
+                   << tg << " us, down " << td << " us" << std::endl;
+         // per expert time against its row count (64 experts of r rows each in one run)
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/overlay_host.hpp b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/overlay_host.hpp
+index 3966ab3..8e27157 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/overlay_host.hpp
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/overlay_host.hpp
+@@ -9,6 +9,7 @@
+ // engine's buffers (FLM_DLL/detail/qwen4_moe_npu/qwen4_moe_decode.cpp): the routed
+ // experts' Q4_K units and the dense rounds' Q8_0 half-block units, no second copy.
+ #pragma once
++#include <array>
+ #include <set>
+ #include <algorithm>
+ #include <stdexcept>
+@@ -26,10 +27,39 @@ constexpr int RTP_OP = 0, RTP_CALLS = 1, RTP_SWITCHED = 2;
+ constexpr int RTP_DQ_K_DIV_K = 4, RTP_DQ_M = 5, RTP_DQ_ACT = 6, RTP_DQ_FMT = 7;
+ constexpr int DQ_ACT_GLU = 3;            // y = silu(gate) * up: 32 channels per array column
+ constexpr int DQ_FMT_Q4K = 0, DQ_FMT_Q8 = 1;
++/// GGUF (ggml) rows in place, e.g. llama.cpp's experts (kernel/dq/ggml_core.h): 16-row units of 74-word row slots
++constexpr int DQ_FMT_GQ4K = 2, DQ_FMT_GQ5K = 3, DQ_FMT_GQ6K = 4;
++inline uint32_t dq_fmt_extra = 0;   // test only: ablation bits << 8 in the format RTP
++inline bool dq_fmt_gguf(int fmt) { return fmt >= DQ_FMT_GQ4K && fmt <= DQ_FMT_GQ6K; }
++/// @brief the order the dqxg ops (x as bfp16 tiles) take x's columns in, within each 512-column k tile (nullptr: as
++///        they are). The dqg ops (x as bf16: Q5_K / Q6_K) take it as it is.
++///        Q4_K / Q5_K: a byte of the weights holds columns l and l + 32 of a 64-column chunk, so the chunk's x
++///        columns go as l, l + 32, l + 1, l + 33, ..: position 64 j + 2 l + h takes column 64 j + 32 h + l. The
++///        product is the same sum over k; only which 8 values share a bfp16 exponent changes.
++inline const uint16_t* gguf_xperm(int fmt) {
++    static const auto p45 = [] {
++        std::array<uint16_t, 512> p{};
++        for (int j = 0; j < 8; j++)
++            for (int l = 0; l < 32; l++)
++                for (int h = 0; h < 2; h++) p[64 * j + 2 * l + h] = (uint16_t)(64 * j + 32 * h + l);
++        return p;
++    }();
++    return fmt == DQ_FMT_GQ4K || fmt == DQ_FMT_GQ5K ? p45.data() : nullptr;
++}
++inline uint32_t gguf_block_bytes(int fmt) { return fmt == DQ_FMT_GQ4K ? 144 : fmt == DQ_FMT_GQ5K ? 176 : 210; }
++constexpr uint32_t GGUF_Q6_ROW = 216;    // Q6_K: bytes the shim sends per row, from the block's word
+ constexpr int OP_DQ = 1;
+ constexpr int OP_DQX = 2;               // dq with x as bfp16 A tiles (xbfp.hpp)
+ constexpr int OP_SX = 3;                // Q8_0 dense products, 128 n per array column (kernel/sx.h)
+ constexpr int RTP_SX_KS = 4, RTP_SX_MG = 5, RTP_SX_ACT = 6;   // 256 k slices, m8 groups per core row and call, 1: silu
++// dq / dqx on GGUF Q4_K / Q5_K rows (16-row units re-laid out by the mem tile: iron/dq_tiles.py gguf_unit)
++// (numbered after sx: iron/layout.py OPS)
++constexpr int OP_DQG4 = 4, OP_DQXG4 = 5, OP_DQG5 = 6, OP_DQXG5 = 7, OP_DQG6 = 8, OP_DQXG6 = 9;
++/// @brief the op a dequant_mm of weight format fmt runs as (x as bf16 rows, or as bfp16 tiles if xbfp)
++inline int dq_op(int fmt, bool xbfp) {
++    return fmt == DQ_FMT_GQ4K ? (xbfp ? OP_DQXG4 : OP_DQG4) : fmt == DQ_FMT_GQ5K ? (xbfp ? OP_DQXG5 : OP_DQG5)
++         : fmt == DQ_FMT_GQ6K ? (xbfp ? OP_DQXG6 : OP_DQG6) : xbfp ? OP_DQX : OP_DQ;
++}
+ constexpr uint32_t OP_LOCK_REG = 0x1F000 + 16 * 15;   // core lock 15 value register
+ constexpr uint32_t DMA_CTRL_RESET = 0x2;              // bit 1 of a DMA channel control register
+ constexpr int ROWS = 4, COLS = 8;
+@@ -44,20 +74,33 @@ inline size_t write_bd(npu_sequence* seq, const reg_block& b) {
+     return b.words.size();
+ }
+ 
+-/// @brief the stream switch ports some other op sets and `op` does not (gen_switch disables them)
++/// @brief the configuration of op (FastFlowLM's dq / dqx / sx, or one of the GGUF ops)
++inline const op_config& op_cfg(int op) {
++    if (op == OP_DQG4) throw std::runtime_error("overlay: GGUF Q4_K weights need x as bfp16 tiles (dqx)");
++    return op == OP_SX ? op_sx : op == OP_DQX ? op_dqx : op == OP_DQXG4 ? op_dqxg4 : op == OP_DQXG5 ? op_dqxg5
++         : op == OP_DQXG6 ? op_dqxg6 : op == OP_DQG5 ? op_dqg5 : op == OP_DQG6 ? op_dqg6 : op_dq;
++}
++
++/// @brief the stream switch ports some other op sets and `op` does not (gen_switch disables them). Empty when the
++///        op table comes from this tree's tools/extract_txn2.py, which already writes every op's every port.
+ inline const std::vector<reg_write>& stale_ports(int op) {
++    static constexpr int OPS[] = {OP_DQ, OP_DQX, OP_SX, OP_DQXG4, OP_DQXG5, OP_DQXG6, OP_DQG5, OP_DQG6};
+     auto build = [](const op_config& mine) {
+         auto key = [](const reg_write& w) { return (uint64_t)w.col << 40 | (uint64_t)w.row << 32 | w.offset; };
+         std::set<uint64_t> own, seen;
+         for (const reg_write& w : mine.sw) own.insert(key(w));
+         std::vector<reg_write> out;
+-        for (const op_config* c : {&op_dq, &op_dqx, &op_sx})
+-            for (const reg_write& w : c->sw)
++        for (int o : OPS)
++            for (const reg_write& w : op_cfg(o).sw)
+                 if (!own.count(key(w)) && seen.insert(key(w)).second) out.push_back(w);
+         return out;
+     };
+-    static const std::vector<reg_write> dq = build(op_dq), dqx = build(op_dqx), sx = build(op_sx);
+-    return op == OP_SX ? sx : op == OP_DQX ? dqx : dq;
++    static const std::array<std::vector<reg_write>, 10> all = [&] {
++        std::array<std::vector<reg_write>, 10> a;
++        for (int o : OPS) a[o] = build(op_cfg(o));
++        return a;
++    }();
++    return all[&op_cfg(op) == &op_dq ? OP_DQ : op];
+ }
+ 
+ /// @brief configure the array for op (OP_DQ / OP_DQX) from any state (fresh load, another xclbin, a reset):
+@@ -65,7 +108,7 @@ inline const std::vector<reg_write>& stale_ports(int op) {
+ ///        values, then start its chains
+ /// @return number of register writes
+ inline size_t gen_switch(npu_sequence* seq, int op = OP_DQ) {
+-    const op_config& cfg = op == OP_SX ? op_sx : op == OP_DQX ? op_dqx : op_dq;
++    const op_config& cfg = op_cfg(op);
+     size_t writes = 0;
+     // 1. reset every channel: a chain loops forever, waiting on a lock
+     for (const reg_write& ch : all_channels) {
+@@ -230,9 +273,17 @@ struct dq_weights {
+     uint32_t U = 0, S = 1, nc = 0, nb = 0, G = 0;
+     size_t w_ch = 0;
+     uint32_t reps = 1;       //!< K 256: each split's stream twice (x is zero past column 256)
++    /// GGUF rows: N rows of row_bytes (K / 256 blocks) from base; GLU: gate row r and up row r are glu_off bytes
++    /// apart (llama.cpp's fused gate_up_exps: an expert's n_ff gate rows, then its n_ff up rows). Reads run up to
++    /// up to 8 bytes past a row's last block (Q6_K): the buffer must extend that far past the last row.
++    uint32_t N = 0, row_bytes = 0;
++    size_t glu_off = 0;
+ 
+     /// groups of a job over all rows: 64-row groups, or 32-channel GLU groups
+-    uint32_t groups(bool glu) const { return fmt == DQ_FMT_Q4K ? 0 : (glu ? U / 4 : (U + 3) / 4); }
++    uint32_t groups(bool glu) const {
++        if (dq_fmt_gguf(fmt)) return glu ? N / 32 : N / 64;
++        return fmt == DQ_FMT_Q4K ? 0 : (glu ? U / 4 : (U + 3) / 4);
++    }
+ };
+ 
+ /// @brief one shim weight DMA (bytes): sizes / strides {iteration, d2, d1, d0} as npu_dma_memcpy_nd takes them
+@@ -257,7 +308,37 @@ inline void w_repeat(w_dma& d, uint32_t reps, uint32_t step) {
+ }
+ 
+ /// @brief the weight DMAs (in stream order, at most 2) of group q
+-inline int w_group(const dq_weights& w, uint32_t q, bool glu, w_dma out[2]) {
++inline int w_group(const dq_weights& w, uint32_t q, bool glu, w_dma out[2], uint32_t reps = 1) {
++    if (dq_fmt_gguf(w.fmt)) {
++        // per column block: GLU 32 gate rows then their 32 up rows, else 64 rows; each row one read from
++        // its block's word
++        const uint32_t bb = gguf_block_bytes(w.fmt), nc = w.row_bytes / bb;
++        if (w.row_bytes % 4 || (glu && (w.glu_off % 4 || w.glu_off / 4 >= (1u << 20))) || w.row_bytes / 4 >= (1u << 20))
++            throw std::runtime_error("overlay: GGUF rows the shim cannot stream");
++        w_dma d;
++        d.off = w.base + (size_t)q * (glu ? 32 : 64) * w.row_bytes;
++        if (!glu) {
++            // 64 rows per block, the blocks, then `reps` passes (8 groups further each); Q6_K (210 B, K 512 only):
++            // 216 B per row from its block's word, the odd block 2 bytes early (208 B on)
++            if (bb % 4 && nc != 2) throw std::runtime_error("overlay: Q6_K rows of K != 512");
++            const size_t step = (size_t)8 * 64 * w.row_bytes;
++            if (reps > 1 && step / 4 >= (1u << 20)) throw std::runtime_error("overlay: GGUF pass stride out of range");
++            d.size[0] = reps; d.stride[0] = reps > 1 ? (uint32_t)step : 0;
++            d.size[1] = nc;   d.stride[1] = bb % 4 ? bb - 2 : bb;
++            d.size[2] = 64;   d.stride[2] = w.row_bytes;
++            d.size[3] = bb % 4 ? GGUF_Q6_ROW : bb;
++            out[0] = d;
++            return 1;
++        }
++        // GLU: per column block 32 gate rows then their 32 up rows (no dimension left for passes)
++        if (reps != 1 || bb % 4) throw std::runtime_error("overlay: GGUF GLU rows the shim cannot stream");
++        d.size[1] = 2;  d.stride[1] = (uint32_t)w.glu_off;
++        d.size[2] = 32; d.stride[2] = w.row_bytes;
++        d.size[3] = bb;
++        d.size[0] = nc; d.stride[0] = bb;
++        out[0] = d;
++        return 1;
++    }
+     if (w.fmt == DQ_FMT_Q4K) {
+         out[0] = w_dma{};
+         out[0].off = w.base + (size_t)q * w.gunits * UNIT;
+@@ -328,7 +409,7 @@ struct dq_job {
+ ///       the new m (each reads it once its next weights are in) and re-arms the memtiles. Array column c of pass j
+ ///       computes group 8 j + c; a pass's columns past the job's groups read group 0 and write their y to the padding
+ ///       columns (y_pitch).
+-/// @param configured the op the array is set up for; updated to OP_DQ (OP_DQX)
++/// @param configured the op the array is set up for; updated to the op of fmt and xbfp (OP_DQ, OP_DQX, OP_DQ(X)G4/5)
+ /// @param xbfp the dqx op: x as bfp16 A tiles at each job's xb_off instead of bf16 rows
+ inline void gen_dq_seq(npu_sequence* seq, int& configured, const std::vector<dq_job>& jobs, uint32_t Din, int fmt, int act,
+                        bool xbfp = false) {
+@@ -357,7 +438,7 @@ inline void gen_dq_seq(npu_sequence* seq, int& configured, const std::vector<dq_
+     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return geo[a].m > geo[b].m; });
+ 
+     seq->clear_cmds();
+-    const int op = xbfp ? OP_DQX : OP_DQ;
++    const int op = dq_op(fmt, xbfp);
+     const bool switched = configured != op;
+     if (switched) gen_switch(seq, op);
+     configured = op;
+@@ -365,7 +446,7 @@ inline void gen_dq_seq(npu_sequence* seq, int& configured, const std::vector<dq_
+     if (glu) rtm_rearm(seq, cur_m, RTM_Y_GLU, xbfp); else if (cur_m != 128) rtm_rearm(seq, cur_m, RTM_Y_PLAIN, xbfp);
+     // every core computes one m x 64 tile per round
+     gen_dispatch(seq, op, calls, switched, COLS,
+-                 {{RTP_DQ_K_DIV_K, (uint32_t)K_div_k}, {RTP_DQ_M, cur_m / 16}, {RTP_DQ_ACT, (uint32_t)act}, {RTP_DQ_FMT, (uint32_t)fmt}});
++                 {{RTP_DQ_K_DIV_K, (uint32_t)K_div_k}, {RTP_DQ_M, cur_m / 16}, {RTP_DQ_ACT, (uint32_t)act}, {RTP_DQ_FMT, (uint32_t)fmt | dq_fmt_extra}});
+ 
+     // a round's y rows are written when the round after it has been issued: at most
+     // two rounds in flight, each BD set (round % 2) reused only once its round is out
+@@ -389,7 +470,8 @@ inline void gen_dq_seq(npu_sequence* seq, int& configured, const std::vector<dq_
+         const uint32_t passes = (groups[k] + 7) / 8;
+         // Q4_K groups in whole passes: a block's passes are one task per channel, repeated (the weights a pass
+         // further, x again, y a pass's columns further; one token at its end)
+-        const uint32_t reps = job.w.fmt == DQ_FMT_Q4K && groups[k] % 8 == 0 && passes < 64 ? passes : 1;
++        const bool gguf = dq_fmt_gguf(job.w.fmt);
++        const uint32_t reps = (job.w.fmt == DQ_FMT_Q4K || (gguf && !glu)) && groups[k] % 8 == 0 && passes < 64 ? passes : 1;
+         const uint32_t NB = job.xb_nb ? job.xb_nb : geo[k].covered / 16;   // dqx: 16-row blocks per k tile
+         if (xbfp && (size_t)NB * XB_BLOCK / 4 >= (1u << 20)) throw std::runtime_error("overlay: dqx job too tall for one x stride");
+         for (uint32_t i = 0; i < geo[k].blocks; i++) {
+@@ -406,8 +488,8 @@ inline void gen_dq_seq(npu_sequence* seq, int& configured, const std::vector<dq_
+                     for (uint32_t h = 0; h < 2; h++) {
+                         const uint32_t c = col + 4 * h, q = 8 * j + c;
+                         w_dma d[2];
+-                        const int n = w_group(job.w, q < groups[k] ? q : 0, glu, d);
+-                        if (reps > 1) w_repeat(d[0], reps, 8 * job.w.gunits * UNIT);
++                        const int n = w_group(job.w, q < groups[k] ? q : 0, glu, d, gguf ? reps : 1);
++                        if (reps > 1 && !gguf) w_repeat(d[0], reps, 8 * job.w.gunits * UNIT);
+                         for (int t = 0; t < n; t++)
+                             seq->npu_dma_memcpy_nd(sizeof(char), 2, MM2S, IT[c], w_bd[h][t], it_channel_1,
+                                 {0, 0, 0, (uint32_t)d[t].off},
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/xbfp.hpp b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/xbfp.hpp
+index 7346698..ce5a7e5 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/xbfp.hpp
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/host/xbfp.hpp
+@@ -53,7 +53,9 @@ inline void xbfp_block8(const uint16_t* x, uint8_t* o) {
+ }
+ 
+ /// @brief x [rows][ld] (bf16 bits, Din columns) -> the dqx layout of NB 16-row blocks; rows past `rows` are zero
+-inline void xbfp_pack(const uint16_t* x, uint32_t rows, size_t ld, uint32_t Din, uint32_t NB, uint8_t* out) {
++/// perm (optional, 512 entries): position p of each k tile takes column perm[p] of that tile (overlay::gguf_xperm)
++inline void xbfp_pack(const uint16_t* x, uint32_t rows, size_t ld, uint32_t Din, uint32_t NB, uint8_t* out,
++                      const uint16_t* perm = nullptr) {
+     const uint32_t KT = Din / 512;
+ #pragma omp parallel for collapse(2) schedule(static)
+     for (uint32_t b = 0; b < NB; b++)
+@@ -66,7 +68,15 @@ inline void xbfp_pack(const uint16_t* x, uint32_t rows, size_t ld, uint32_t Din,
+                     continue;
+                 }
+                 const uint16_t* xr = x + (size_t)row * ld + (size_t)kt * 512;
+-                for (uint32_t k8 = 0; k8 < 64; k8++) xbfp_block8(xr + 8 * k8, blk + k8 * XB_K8 + r * XB_ROW8);
++                if (!perm) {
++                    for (uint32_t k8 = 0; k8 < 64; k8++) xbfp_block8(xr + 8 * k8, blk + k8 * XB_K8 + r * XB_ROW8);
++                    continue;
++                }
++                uint16_t v[8];
++                for (uint32_t k8 = 0; k8 < 64; k8++) {
++                    for (int i = 0; i < 8; i++) v[i] = xr[perm[8 * k8 + i]];
++                    xbfp_block8(v, blk + k8 * XB_K8 + r * XB_ROW8);
++                }
+             }
+         }
+ }
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/dq_tiles.py b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/dq_tiles.py
+index feeb8a9..aa14854 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/dq_tiles.py
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/dq_tiles.py
+@@ -25,6 +25,27 @@ m_slice, y_slice = 16, 256
+ QW_BYTES = 4736                     # one q4_k block (32 rows x 256)
+ X_CT = m_slice * 128                # x chunk per core buffer
+ 
++def gguf_unit(g, perm=True):
++    """GGUF Q4_K (g 4) / Q5_K (g 5) 16-row unit: its bytes as the shim sends them (16 rows of one block each, back to
++    back), and the mem tile -> core segments (offset in the unit, length, dims; bytes) that re-lay it out as
++    [4 planes][16 rows][4 B header bytes 4 p ..] + [32 pieces u][16 rows][4 B qs 4 u ..] (+ Q5_K
++    [8 pieces v][16 rows][4 B qh 4 v ..]): a tile's 8 rows x 4 bytes are 32 contiguous bytes"""
++    if g == 6:
++        # Q6_K (210 B, no word stride): 216 B per row from the block's word (an odd block starts 2 bytes in), all
++        # of it as [27 pieces][16 rows][8 B]; the core takes the 2-byte shift out
++        return 16 * 216, [(0, 27 * 128, [(27, 8), (16, 216), (8, 1)])]
++    bb = 144 if g == 4 else 176
++    hdr = (0, 256, [(4, 4), (16, bb), (4, 1)])   # 4 planes [16 rows][4 B]: d | dmin, scales 0-3, 4-7, 8-11
++    if perm:   # dqxg: x permuted, a tile is 4 bytes of 8 rows
++        qs = (16 if g == 4 else 48, 2048, [(32, 4), (16, bb), (4, 1)])
++        qh = (16, 512, [(8, 4), (16, bb), (4, 1)])
++    else:      # dqg (Q5_K, the down): x as it is, a tile is the low or high nibbles of 8 bytes of 8 rows
++        qs = (16 if g == 4 else 48, 2048, [(16, 8), (16, bb), (8, 1)])
++        qh = (16, 512, [(4, 8), (16, bb), (8, 1)])
++    segs = [hdr, qs] if g == 4 else [hdr, qs, qh]
++    return 16 * bb, segs
++
++
+ MT_BD = dict(x_in=(0, 1), x_out=(2, 3, 4, 5),
+              y_in=((24, 25), (6, 7), (26, 27), (8, 9)), y_out=(28, 29),
+              qw_in=(30, 31), qw_out=(10, 11))
+@@ -59,14 +80,19 @@ def x_chain(block, first, arena, base, x_prod, x_cons, xbfp, side):
+     return first + len(bufs)
+ 
+ 
+-def dq_core_pair(arena_e, arena_o, tile_e, tile_o, xbfp=False):
+-    """chains + locks of one (even, odd) core pair; core BDs 0..5 (dqx: + 6)"""
++def dq_core_pair(arena_e, arena_o, tile_e, tile_o, xbfp=False, qw_bytes=QW_BYTES, split=False):
++    """chains + locks of one (even, odd) core pair; core BDs 0..5 (dqx: + 6)
++
++    split (dqxg*): each core gets its own 16-row GGUF units in its own tile, a double buffer each: the even core's in
++    qw0 / qw1 (one credit), the odd core's through its S2MM 1 into the x conversion space dqx leaves unused (xce /
++    xco, odd BDs 5, 6), with the same lock ids in the odd tile"""
++    cr = 1 if split else 2
+     x_init = XB_RING if xbfp else 2
+     x_prod = aie.lock(tile_e, lock_id=0, init=x_init)
+     x_cons = aie.lock(tile_e, lock_id=1, init=0)
+     # one producer / consumer pair per weight buffer: each core reads and frees
+     # either buffer on its own (Q4_K: qw0 then qw1; Q8_0: both at once)
+-    qw_prod = [aie.lock(tile_e, lock_id=2, init=2), aie.lock(tile_e, lock_id=7, init=2)]
++    qw_prod = [aie.lock(tile_e, lock_id=2, init=cr), aie.lock(tile_e, lock_id=7, init=cr)]
+     qw_cons = [aie.lock(tile_e, lock_id=3, init=0), aie.lock(tile_e, lock_id=8, init=0)]
+     y_prod = aie.lock(tile_e, lock_id=4, init=2)
+     y_cons = aie.lock(tile_e, lock_id=5, init=0)
+@@ -76,6 +102,10 @@ def dq_core_pair(arena_e, arena_o, tile_e, tile_o, xbfp=False):
+     y_prod_o = aie.lock(tile_o, lock_id=4, init=2)
+     y_cons_o = aie.lock(tile_o, lock_id=5, init=0)
+     aie.lock(tile_o, lock_id=6, init=0)      # sync
++    if split:
++        assert xbfp and qw_bytes <= CT_DQ_O["xco"] - CT_DQ_O["xce"]
++        qw_prod_o = [aie.lock(tile_o, lock_id=2, init=1), aie.lock(tile_o, lock_id=7, init=1)]
++        qw_cons_o = [aie.lock(tile_o, lock_id=3, init=0), aie.lock(tile_o, lock_id=8, init=0)]
+ 
+     E = CT_DQ_E
+ 
+@@ -89,14 +119,14 @@ def dq_core_pair(arena_e, arena_o, tile_e, tile_o, xbfp=False):
+             aie.dma_start(aie.DMAChannelDir.S2MM, 1, dest=block[h + 1], chain=block[h + 3])
+         # every block is read by both cores of the pair: 2 credits per buffer
+         with block[h + 1]:
+-            lock_acquire(qw_prod[0], 2)
+-            bd(arena_e, E["qw0"], QW_BYTES // 2, bd_id=2)
+-            lock_release(qw_cons[0], 2)
++            lock_acquire(qw_prod[0], cr)
++            bd(arena_e, E["qw0"], qw_bytes // 2, bd_id=2)
++            lock_release(qw_cons[0], cr)
+             aie.next_bd(block[h + 2])
+         with block[h + 2]:
+-            lock_acquire(qw_prod[1], 2)
+-            bd(arena_e, E["qw1"], QW_BYTES // 2, bd_id=3)
+-            lock_release(qw_cons[1], 2)
++            lock_acquire(qw_prod[1], cr)
++            bd(arena_e, E["qw1"], qw_bytes // 2, bd_id=3)
++            lock_release(qw_cons[1], cr)
+             aie.next_bd(block[h + 1])
+         with block[h + 3]:
+             aie.dma_start(aie.DMAChannelDir.MM2S, 0, dest=block[h + 4], chain=block[h + 6])
+@@ -133,11 +163,23 @@ def dq_core_pair(arena_e, arena_o, tile_e, tile_o, xbfp=False):
+             bd(arena_o, O["y1"], y_slice, bd_id=3)
+             lock_release(y_prod_o, 1)
+             aie.next_bd(block[h + 1])
+-        with block[h + 3]:
+-            aie.EndOp()
++        if split:
++            with block[h + 3]:
++                aie.dma_start(aie.DMAChannelDir.S2MM, 1, dest=block[h + 4], chain=block[h + 6])
++            for i, buf in enumerate(("xce", "xco")):
++                with block[h + 4 + i]:
++                    lock_acquire(qw_prod_o[i], 1)
++                    bd(arena_o, O[buf], qw_bytes // 2, bd_id=5 + i)
++                    lock_release(qw_cons_o[i], 1)
++                    aie.next_bd(block[h + 5 - i])
++            with block[h + 6]:
++                aie.EndOp()
++        else:
++            with block[h + 3]:
++                aie.EndOp()
+ 
+ 
+-def dq_memtile(arena, tile, xbfp=False):
++def dq_memtile(arena, tile, xbfp=False, g=None, split=False):
+     """mem tile chains + locks (x to a core row, y from 4 cores, q4_k weights)
+ 
+     xbfp (dqx): the x slab is bfp16 A tiles, [m16 group][4 chunks of 128 k][2304 B] (host/xbfp.hpp), so a k half
+@@ -153,6 +195,15 @@ def dq_memtile(arena, tile, xbfp=False):
+     y_cons = [aie.lock(tile, lock_id=7, init=0), aie.lock(tile, lock_id=8, init=0)]
+     qw_prod = aie.lock(tile, lock_id=10, init=2)
+     qw_cons = aie.lock(tile, lock_id=11, init=0)
++    # GGUF (g): units of 16 rows x one block, re-laid out on the way to the core (gguf_unit); every BD needs an
++    # acquire and a release, so the segments of a unit hand over through sequence locks
++    unit, segs = gguf_unit(g, split) if g else (QW_BYTES, [(0, QW_BYTES, None)])
++    ns = len(segs)
++    seq = [aie.lock(tile, lock_id=12 + k, init=0) for k in range(ns - 1)]
++    if split:   # the odd side's buffer pair and sequence locks (locks cannot be made inside the DMA body)
++        qb_prod = [qw_prod, aie.lock(tile, lock_id=9, init=2)]
++        qb_cons = [qw_cons, aie.lock(tile, lock_id=14, init=0)]
++        seq2 = [seq, [aie.lock(tile, lock_id=16 + k, init=0) for k in range(ns - 1)]]
+ 
+     if not xbfp:
+         x_in_len, x_out_len = m * k, m * k // 2
+@@ -210,21 +261,60 @@ def dq_memtile(arena, tile, xbfp=False):
+                 lock_release(y_prod[i], 4)
+                 aie.next_bd(block[22 - i])
+         # q4_k weights in / out
++        if split:
++            # GGUF, split: the units alternate even core / odd core in the stream; four buffers in (even, odd,
++            # even, odd), one MM2S per core side (2: even, 3: odd), each a re-laying chain per buffer
++            bufs_in = ("qw0", "qw1", "qw2", "qw3")
++            with block[23]:
++                aie.dma_start(aie.DMAChannelDir.S2MM, 5, dest=block[24], chain=block[28])
++            for i, buf in enumerate(bufs_in):
++                side = i % 2
++                with block[24 + i]:
++                    lock_acquire(qb_prod[side], 1)
++                    bd(arena, M[buf], unit // 2, bd_id=MT_BD["qw_in"][i] if i < 2 else None)
++                    lock_release(qb_cons[side], 1)
++                    aie.next_bd(block[24 + (i + 1) % 4])
++            nb = 28
++            for side in range(2):
++                head = nb
++                first = head + 1
++                last = first + 2 * ns          # the next chain head (or the end)
++                with block[head]:
++                    aie.dma_start(aie.DMAChannelDir.MM2S, 2 + side, dest=block[first], chain=block[last])
++                for b, buf in enumerate((bufs_in[side], bufs_in[side + 2])):
++                    for k, (off, length, dims) in enumerate(segs):
++                        idx = first + ns * b + k
++                        with block[idx]:
++                            lock_acquire(qb_cons[side] if k == 0 else seq2[side][k - 1], 1)
++                            dims_el = None if dims is None else [(n // 2, 1) if st == 1 else (n, st // 2) for n, st in dims]
++                            bd(arena, M[buf] + off, length // 2, dims_el,
++                               bd_id=MT_BD["qw_out"][b] if (side == 0 and k == 0) else None)
++                            lock_release(qb_prod[side] if k == ns - 1 else seq2[side][k], 1)
++                            aie.next_bd(block[idx + 1] if k < ns - 1 else block[first + ns * (1 - b)])
++                nb = last
++            with block[nb]:
++                aie.EndOp()
++            return
++        # q4_k weights in / out
+         with block[23]:
+             aie.dma_start(aie.DMAChannelDir.S2MM, 5, dest=block[24], chain=block[26])
+         for i, buf in enumerate(("qw0", "qw1")):
+             with block[24 + i]:
+                 lock_acquire(qw_prod, 1)
+-                bd(arena, M[buf], QW_BYTES // 2, bd_id=MT_BD["qw_in"][i])
++                bd(arena, M[buf], unit // 2, bd_id=MT_BD["qw_in"][i])
+                 lock_release(qw_cons, 1)
+                 aie.next_bd(block[25 - i])
+         with block[26]:
+-            aie.dma_start(aie.DMAChannelDir.MM2S, 2, dest=block[27], chain=block[29])
++            aie.dma_start(aie.DMAChannelDir.MM2S, 2, dest=block[27], chain=block[27 + 2 * ns])
+         for i, buf in enumerate(("qw0", "qw1")):
+-            with block[27 + i]:
+-                lock_acquire(qw_cons, 1)
+-                bd(arena, M[buf], QW_BYTES // 2, bd_id=MT_BD["qw_out"][i])
+-                lock_release(qw_prod, 1)
+-                aie.next_bd(block[28 - i])
+-        with block[29]:
++            for k, (off, length, dims) in enumerate(segs):
++                idx = 27 + ns * i + k
++                with block[idx]:
++                    lock_acquire(qw_cons if k == 0 else seq[k - 1], 1)
++                    # bytes -> bf16 elements: strides halve, and the innermost (contiguous) size
++                    dims_el = None if dims is None else [(n // 2, 1) if st == 1 else (n, st // 2) for n, st in dims]
++                    bd(arena, M[buf] + off, length // 2, dims_el, bd_id=MT_BD["qw_out"][i] if k == 0 else None)
++                    lock_release(qw_prod if k == ns - 1 else seq[k], 1)
++                    aie.next_bd(block[idx + 1] if k < ns - 1 else block[27 + ns * (1 - i)])
++        with block[27 + 2 * ns]:
+             aie.EndOp()
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/layout.py b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/layout.py
+index 69b2692..e028ac0 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/layout.py
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/layout.py
+@@ -29,8 +29,9 @@ CT_SX = dict(x0=0, x1=2304, y_acc=4608, qw=37376, w=42112)
+ CT_SX_END = 60544
+ 
+ # ---- mem tile arena (byte offsets) ---------------------------------------------
+-MT_DQ = dict(x0=0, x1=131072, y0=262144, y1=327680, qw0=393216, qw1=397952)
+-MT_ARENA_BYTES = 402688
++# qw2 / qw3: the split GGUF ops (dqxg*) keep two units per core side in flight
++MT_DQ = dict(x0=0, x1=131072, y0=262144, y1=327680, qw0=393216, qw1=397952, qw2=402688, qw3=407424)
++MT_ARENA_BYTES = 412160
+ # sx: x ping / pong of one 32-row chunk x 256 k (bfp16), y ping / pong of 32 rows x 512 n (bf16), the column's 8 Q8_0
+ # units of one k slice ping / pong (the switch's picture; the host re-arms them as two halves of a pass's units, up to
+ # 32 units each: host/overlay_host.hpp sx_rearm)
+@@ -51,7 +52,11 @@ RTP = dict(op=0, calls=1, switched=2,      # dispatcher
+ XB_BYTES = 2304
+ XB_RING = 3
+ 
+-OPS = dict(none=0, dq=1, dqx=2, sx=3)
++OPS = dict(none=0, dq=1, dqx=2, sx=3,
++           # dq / dqx with GGUF Q4_K / Q5_K rows: the mem tile sends each 16-row unit to the core re-laid out
++           # (iron/dq_tiles.py gguf_unit), so the core reads 8 rows x 8 bytes per tile half
++           # (numbered after FastFlowLM 1.0.17's sx)
++           dqg4=4, dqxg4=5, dqg5=6, dqxg5=7, dqg6=8, dqxg6=9)
+ OP_LOCK = 15          # core lock the dispatcher waits on; the host sets it to 1
+ 
+ 
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/overlay_aie.py b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/overlay_aie.py
+index 1cb2d4c..47ae8a7 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/overlay_aie.py
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/iron/overlay_aie.py
+@@ -32,7 +32,7 @@ from aie.helpers.dialects.ext.scf import _for as range_
+ 
+ from utils import generate_tile_map, connect_dma
+ from layout import CT_ARENA_BYTES, MT_ARENA_BYTES, RTP_WORDS, OP_LOCK, STACK
+-from dq_tiles import dq_core_pair, dq_memtile
++from dq_tiles import dq_core_pair, dq_memtile, gguf_unit, QW_BYTES
+ from sx_tiles import sx_core, sx_memtile
+ 
+ COLS = 8
+@@ -86,17 +86,23 @@ def flow_arch(variant):
+             if variant == "base":
+                 return
+ 
+-            if variant in ("dq", "dqx"):
+-                xbfp = variant == "dqx"
++            if variant in ("dq", "dqx", "dqxg4", "dqxg5", "dqxg6", "dqg5", "dqg6"):
++                xbfp = variant.startswith("dqx")
++                g = int(variant[-1]) if variant[-2] == "g" else None
++                split = bool(g) and xbfp   # dqxg*: each core its own units (dq_core_pair), x permuted
++                qw_bytes = gguf_unit(g, split)[0] if g else QW_BYTES
+                 for c in range(COLS):
+                     for r in range(0, ROWS, 2):
+-                        dq_core_pair(ct_arena[r][c], ct_arena[r + 1][c], CT[r][c].tile, CT[r + 1][c].tile, xbfp)
+-                    dq_memtile(mt_arena[c], MT[c].tile, xbfp)
++                        dq_core_pair(ct_arena[r][c], ct_arena[r + 1][c], CT[r][c].tile, CT[r + 1][c].tile, xbfp, qw_bytes,
++                                     split)
++                    dq_memtile(mt_arena[c], MT[c].tile, xbfp, g, split)
+                 # w: shim -> mem S2MM 5 -> mem MM2S 2 -> the even cores of the column
+                 for c in range(COLS):
+                     connect_dma(IT[c], MT[c], 1, 5)
+                     for r in range(0, ROWS, 2):
+                         connect_dma(MT[c], CT[r][c], 2, 1)
++                        if split:   # the odd cores' units: mem MM2S 3 -> odd S2MM 1
++                            connect_dma(MT[c], CT[r + 1][c], 3, 1)
+                 # x: one mem tile per core row, broadcast along the row
+                 for r in range(ROWS):
+                     connect_dma(IT[2 * r], MT[2 * r], 0, 0)
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dispatch.h b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dispatch.h
+index 3cb9ade..295781b 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dispatch.h
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dispatch.h
+@@ -32,7 +32,7 @@ extern "C" {
+         const bool switched = rtp_v[RTP_SWITCHED] != 0;
+         int* rtp_i = (int*)rtp;
+ 
+-        if (op == OP_DQ) {
++        if (op == OP_DQ || op == OP_DQG4 || op == OP_DQG5 || op == OP_DQG6) {
+             // dequant_mm keeps its ping / pong flags local: each call starts at ping,
+             // which is where a switch leaves the DMA chains too.
+             // w slice 0 lives in the even core, w slice 1 and both cores' converted x
+@@ -58,10 +58,12 @@ extern "C" {
+                     rtp_i + RTP_DQ_K_DIV_K, rtp_i + RTP_DQ_ACT);
+ #endif
+             }
+-        } else if (op == OP_DQX) {
++        } else if (op == OP_DQX || op == OP_DQXG4 || op == OP_DQXG5 || op == OP_DQXG6) {
+             // the x ring's DMA chain starts again at its first BD after a switch; between runs of dqx it
+             // carries on where the last call left it (a call's chunk count is no multiple of the ring size)
+             if (switched) rtp_v[RTP_DQX_RING] = 0;
++            // the GGUF ops send each core its own units (the odd core's into its unused x conversion space)
++            const int split = op != OP_DQX;
+             for (int c = 0; c < calls; c++) {
+ #if DQ_EVEN
+                 dq::dequant_mm_xe(
+@@ -70,15 +72,16 @@ extern "C" {
+                     at_byte<uint8>(arena, CT_DQ_E_QW0), at_byte<uint8>(arena, CT_DQ_E_QW1),
+                     at_byte<uint8>(arena, CT_DQ_E_WS), at_byte<uint8>(other, CT_DQ_O_WS),
+                     at_byte<float>(arena, CT_DQ_E_Y_ACC),
+-                    rtp_i + RTP_DQ_K_DIV_K, rtp_i + RTP_DQ_ACT, rtp_i + RTP_DQX_RING);
++                    rtp_i + RTP_DQ_K_DIV_K, rtp_i + RTP_DQ_ACT, rtp_i + RTP_DQX_RING, split);
+ #else
+                 dq::dequant_mm_xo(
+                     at_byte<bfloat16>(arena, CT_DQ_O_Y0), at_byte<bfloat16>(arena, CT_DQ_O_Y1),
+                     at_byte<bfloat16>(arena, CT_DQ_O_X0),
+-                    at_byte<uint8>(other, CT_DQ_E_QW0), at_byte<uint8>(other, CT_DQ_E_QW1),
++                    split ? at_byte<uint8>(arena, CT_DQ_O_XCE) : at_byte<uint8>(other, CT_DQ_E_QW0),
++                    split ? at_byte<uint8>(arena, CT_DQ_O_XCO) : at_byte<uint8>(other, CT_DQ_E_QW1),
+                     at_byte<uint8>(other, CT_DQ_E_WS), at_byte<uint8>(arena, CT_DQ_O_WS),
+                     at_byte<float>(arena, CT_DQ_O_Y_ACC),
+-                    rtp_i + RTP_DQ_K_DIV_K, rtp_i + RTP_DQ_ACT, rtp_i + RTP_DQX_RING);
++                    rtp_i + RTP_DQ_K_DIV_K, rtp_i + RTP_DQ_ACT, rtp_i + RTP_DQX_RING, split);
+ #endif
+             }
+         } else if (op == OP_SX) {
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_bfp16.h b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_bfp16.h
+index d9244d0..e0d1ee9 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_bfp16.h
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_bfp16.h
+@@ -4,6 +4,7 @@
+ #pragma once
+ #include "aie_kernel_utils.h"
+ #include "q4_core.h"
++#include "ggml_core.h"
+ #include "lut_based_ops.h"
+ #include "common.hpp"
+ 
+@@ -140,6 +141,7 @@ mm_aie_bfp16_x2(float *__restrict y_group, const uint8 *__restrict xc0, const ui
+     }
+ }
+ 
++#if DQ_ACT_SILU
+ void silu_aie(bf16 *__restrict x, bf16 *__restrict o, int D){
+ 
+     bf16 *x_it = x;
+@@ -159,26 +161,7 @@ void silu_aie(bf16 *__restrict x, bf16 *__restrict o, int D){
+         o += vector_size;
+     }
+ }
+-
+-void gelu_aie(bf16 *__restrict x, bf16 *__restrict o, int D){
+-
+-    bf16 *x_it = x;
+-
+-    constexpr int vector_size = 64;
+-
+-    aie::vector<bf16, vector_size> x_vec;
+-    aie::vector<bf16, vector_size> o_vec;
+-
+-    const int F = D / vector_size;
+-
+-    for (int i = 0; i < F; i++){
+-        x_vec = aie::load_v<vector_size>(x_it);
+-        o_vec = getGeluBf16_nonLUT<vector_size>(x_vec);
+-        aie::store_v(o, o_vec);
+-        x_it += vector_size;
+-        o += vector_size;
+-    }
+-}
++#endif
+ 
+ // GLU epilogue (rtp_activate == 3): the two n slices of a core hold the gate channels (slice 0, n8 tiles 0-3) and
+ // the matching up channels (slice 1, n8 tiles 4-7) of the same 32 hidden channels, so one m8 row group of
+@@ -265,18 +248,20 @@ static inline __attribute__((always_inline)) void pair_sync() {
+ // XB (the dqx op): x arrives already as bfp16 A tiles (host/xbfp.hpp), one 2304 B chunk per DMA buffer in a ring
+ // of XB_RING at x_ping; an m16 group holds both its chunks while it multiplies, the third buffer fills meanwhile.
+ // A call's chunk count is no multiple of 3, so the ring position lives on in *ring (reset at a switch).
+-// XB is a run-time flag (one out-of-line body for both ops: the core's program memory also holds sx).
++// split (the dqxg ops): each core gets its own GGUF 16-row units into its own tile (qw0 / qw1 are its own
++// buffers, the locks its own), so the mem tile streams to both tiles at once and neither waits for the other's.
++// XB is a run-time flag (one body for dq and dqx: program memory); it only picks the x path per m16 group.
+ template <bool EVEN>
+-static __attribute__((noinline)) void dequant_mm_body(bf16 *y_ping, bf16 *y_pong, bf16 *x_ping, bf16 *x_pong,
++static __attribute__((noinline)) void dequant_mm_body(bool XB, bf16 *y_ping, bf16 *y_pong, bf16 *x_ping, bf16 *x_pong,
+                                    uint8 *qw0, uint8 *qw1, uint8 *w_s0, uint8 *w_s1, uint8 *xc,
+-                                   float *y_acc, int *K_div_k, int *rtp_activate, int *ring, bool XB) {
++                                   float *y_acc, int *K_div_k, int *rtp_activate, int *ring = nullptr, bool split = false) {
+     // Rows per core row (K_div_k[1], in 16 row groups) and the weight format (K_div_k[3]) are read once the first
+     // weights of the call have arrived. Every conversion of this call rounds to nearest even (the design's default
+     // mode, floor, biases each of them downwards); the mode is put back before the call returns.
+     const aie::rounding_mode kernel_rnd = aie::swap_rounding(aie::rounding_mode::conv_even);
+     constexpr int region = EVEN ? 0 : W_REGION_BYTES;
+     constexpr int H = EVEN ? 0 : 1;
+-    alignas(64) bf16 scr[512];
++    alignas(64) bf16 scr[DQ_FLM_Q4K ? 512 : 256];   // FLM Q4_K: 1 KB of scales; Q8_0 / GGUF: 512 B (the stack is 4 KB)
+     int m_div_m_slice = NPU_M_TILE / m_slice;
+     // ping/pong parity: every call toggles each flag an even number of times, so it is `false` at every call start
+     bool is_x_ping = false, is_y_ping = false;
+@@ -286,24 +271,33 @@ static __attribute__((noinline)) void dequant_mm_body(bf16 *y_ping, bf16 *y_pong
+     int k = 0;
+     do {
+         for (int j = 0; j < k_div_k_slice; j++){
+-            qw_acquire<EVEN>(qw_cons_lock0);
+-            if (fmt < 0) fmt = ((volatile int *)K_div_k)[3];
+-            if (fmt == DQ_FMT_Q8) {
++            if (split) _lock_acquire(qw_cons_lock0, 1); else qw_acquire<EVEN>(qw_cons_lock0);
++            if (fmt < 0) fmt = ((volatile int *)K_div_k)[3] & 0xff;
++            if (split) {   // GGUF, dqx: each core's own 16-row units in its own tile, a double buffer per core
++                _G_bfp16((bfp16ebs8 *)(w_s0 + region), qw0, fmt, 2 * k + j, scr, true);
++                _lock_release(qw_prod_lock0, 1);
++                _lock_acquire(qw_cons_lock1, 1);
++                _G_bfp16((bfp16ebs8 *)(w_s1 + region), qw1, fmt, 2 * k + j, scr, true);
++                _lock_release(qw_prod_lock1, 1);
++            } else if (!DQ_FLM_Q4K || fmt != DQ_FMT_Q4K) {   // Q8_0, or GGUF rows (ggml_core.h, column block 2 k + j): 16-row units
++                // (a build without FastFlowLM's own Q4_K units, DQ_FLM_Q4K 0 in ggml_core.h, has this path only)
+                 qw_acquire<EVEN>(qw_cons_lock1);
+-                _Q8_bfp16((bfp16ebs8 *)(w_s0 + region), EVEN ? qw0 : qw1);
++                _G_bfp16((bfp16ebs8 *)(w_s0 + region), EVEN ? qw0 : qw1, fmt, 2 * k + j, scr, false);
+                 qw_release<EVEN>(qw_prod_lock0);
+                 qw_release<EVEN>(qw_prod_lock1);
+                 qw_acquire<EVEN>(qw_cons_lock0);
+                 qw_acquire<EVEN>(qw_cons_lock1);
+-                _Q8_bfp16((bfp16ebs8 *)(w_s1 + region), EVEN ? qw0 : qw1);
++                _G_bfp16((bfp16ebs8 *)(w_s1 + region), EVEN ? qw0 : qw1, fmt, 2 * k + j, scr, false);
+                 qw_release<EVEN>(qw_prod_lock0);
+                 qw_release<EVEN>(qw_prod_lock1);
+             } else {
++#if DQ_FLM_Q4K
+                 _Q4_K_bfp16_q4m((bfp16ebs8 *)(w_s0 + region), qw0, H, scr);
+                 qw_release<EVEN>(qw_prod_lock0);
+                 qw_acquire<EVEN>(qw_cons_lock1);
+                 _Q4_K_bfp16_q4m((bfp16ebs8 *)(w_s1 + region), qw1, H, scr);
+                 qw_release<EVEN>(qw_prod_lock1);
++#endif
+             }
+ 
+             // Barrier A: both halves of both w slices are written.
+@@ -321,7 +315,7 @@ static __attribute__((noinline)) void dequant_mm_body(bf16 *y_ping, bf16 *y_pong
+                     xi = xi == XB_RING - 1 ? 0 : xi + 1;
+                     const uint8 *x1 = (const uint8 *)x_ping + xi * XB_BYTES;
+                     xi = xi == XB_RING - 1 ? 0 : xi + 1;
+-                    if (k == 0 && j == 0) mm_aie_bfp16_x2<true>(y_acc + i * m_slice * NPU_N_TILE, x0, x1, w_s0, w_s1);
++                    if (DQ_ABL & 8) {} else if (k == 0 && j == 0) mm_aie_bfp16_x2<true>(y_acc + i * m_slice * NPU_N_TILE, x0, x1, w_s0, w_s1);
+                     else mm_aie_bfp16_x2<false>(y_acc + i * m_slice * NPU_N_TILE, x0, x1, w_s0, w_s1);
+                     _lock_release(x_prod_lock, 2);
+                 }
+@@ -355,7 +349,8 @@ static __attribute__((noinline)) void dequant_mm_body(bf16 *y_ping, bf16 *y_pong
+             bf16 *y = is_y_ping ? y_ping : y_pong;
+             glu_chunk_aie(y_acc + i * (8 * 64), y);
+             // GLU is per channel: gate and up carry the same column order, so the output is put back afterwards
+-            if (Q4_Y_UNZIP && fmt != DQ_FMT_Q8) { q4_unzip_pair(y); q4_unzip_pair(y + 128); }
++            // (FLM Q4_K units only: Q8_0 and the GGUF rows come in order)
++            if (DQ_FLM_Q4K && Q4_Y_UNZIP && fmt == DQ_FMT_Q4K) { q4_unzip_pair(y); q4_unzip_pair(y + 128); }
+             _lock_release(y_cons_lock);
+         }
+         aie::set_rounding(kernel_rnd);
+@@ -368,13 +363,14 @@ static __attribute__((noinline)) void dequant_mm_body(bf16 *y_ping, bf16 *y_pong
+         bf16 *y = is_y_ping ? y_ping : y_pong;
+         passThrough_aie<float, bf16>(y_acc + i * y_slice, y);
+         // a y chunk is 4 n8 tiles = 2 core tile pairs (Q4_K: see _Q4_K_bfp16_q4m)
+-        if (Q4_Y_UNZIP && fmt != DQ_FMT_Q8) { q4_unzip_pair(y); q4_unzip_pair(y + 128); }
++        // (FLM Q4_K units only: Q8_0 and the GGUF rows come in order)
++        if (DQ_FLM_Q4K && Q4_Y_UNZIP && fmt == DQ_FMT_Q4K) { q4_unzip_pair(y); q4_unzip_pair(y + 128); }
++#if DQ_ACT_SILU
+         if (use_activation == 1){
+             silu_aie(y, y, y_slice);
+         }
+-        else if (use_activation == 2){
+-            gelu_aie(y, y, y_slice);
+-        }
++#endif
++        // 2 (GELU) is gone: no model of the overlay uses it, and the GGUF dequantisation needed the program memory
+         _lock_release(y_cons_lock);
+     }
+     aie::set_rounding(kernel_rnd);
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_e.cc b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_e.cc
+index 370ecec..0b71b8c 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_e.cc
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_e.cc
+@@ -6,7 +6,7 @@
+ extern "C" {
+ 
+     // the even core of a row pair (rows 2, 4); see dequant_mm_body
+-    void dequant_mm_e(
++    static inline __attribute__((always_inline)) void dequant_mm_e(
+         bf16 * y_ping,
+         bf16 * y_pong,
+         bf16 * x_ping,
+@@ -20,12 +20,12 @@ extern "C" {
+         int * K_div_k,
+         int * rtp_activate
+     ) {
+-        dequant_mm_body<true>(y_ping, y_pong, x_ping, x_pong, qw_ping, qw_pong, w_s0, w_s1, xc, y_acc,
+-                              K_div_k, rtp_activate, nullptr, false);
++        dequant_mm_body<true>(false, y_ping, y_pong, x_ping, x_pong, qw_ping, qw_pong, w_s0, w_s1, xc, y_acc,
++                              K_div_k, rtp_activate);
+     }
+ 
+     // dqx: x arrives as bfp16 A tiles in a ring at x_ring; *ring is the ring position kept across calls
+-    void dequant_mm_xe(
++    static inline __attribute__((always_inline)) void dequant_mm_xe(
+         bf16 * y_ping,
+         bf16 * y_pong,
+         bf16 * x_ring,
+@@ -36,9 +36,10 @@ extern "C" {
+         float * y_acc,
+         int * K_div_k,
+         int * rtp_activate,
+-        int * ring
++        int * ring,
++        int split
+     ) {
+-        dequant_mm_body<true>(y_ping, y_pong, x_ring, x_ring, qw_ping, qw_pong, w_s0, w_s1, nullptr, y_acc,
+-                               K_div_k, rtp_activate, ring, true);
++        dequant_mm_body<true>(true, y_ping, y_pong, x_ring, x_ring, qw_ping, qw_pong, w_s0, w_s1, nullptr, y_acc,
++                               K_div_k, rtp_activate, ring, split != 0);
+     }
+ }
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_o.cc b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_o.cc
+index ba18a36..9e0a542 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_o.cc
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/dequant_mm_o.cc
+@@ -6,7 +6,7 @@
+ extern "C" {
+ 
+     // the odd core of a row pair (rows 3, 5); see dequant_mm_body
+-    void dequant_mm_o(
++    static inline __attribute__((always_inline)) void dequant_mm_o(
+         bf16 * y_ping,
+         bf16 * y_pong,
+         bf16 * x_ping,
+@@ -20,12 +20,12 @@ extern "C" {
+         int * K_div_k,
+         int * rtp_activate
+     ) {
+-        dequant_mm_body<false>(y_ping, y_pong, x_ping, x_pong, qw_ping, qw_pong, w_s0, w_s1, xc, y_acc,
+-                               K_div_k, rtp_activate, nullptr, false);
++        dequant_mm_body<false>(false, y_ping, y_pong, x_ping, x_pong, qw_ping, qw_pong, w_s0, w_s1, xc, y_acc,
++                               K_div_k, rtp_activate);
+     }
+ 
+     // dqx: x arrives as bfp16 A tiles in a ring at x_ring; *ring is the ring position kept across calls
+-    void dequant_mm_xo(
++    static inline __attribute__((always_inline)) void dequant_mm_xo(
+         bf16 * y_ping,
+         bf16 * y_pong,
+         bf16 * x_ring,
+@@ -36,9 +36,10 @@ extern "C" {
+         float * y_acc,
+         int * K_div_k,
+         int * rtp_activate,
+-        int * ring
++        int * ring,
++        int split
+     ) {
+-        dequant_mm_body<false>(y_ping, y_pong, x_ring, x_ring, qw_ping, qw_pong, w_s0, w_s1, nullptr, y_acc,
+-                                K_div_k, rtp_activate, ring, true);
++        dequant_mm_body<false>(true, y_ping, y_pong, x_ring, x_ring, qw_ping, qw_pong, w_s0, w_s1, nullptr, y_acc,
++                                K_div_k, rtp_activate, ring, split != 0);
+     }
+ }
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/ggml_core.h b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/ggml_core.h
+new file mode 100644
+index 0000000..89f90bf
+--- /dev/null
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/dq/ggml_core.h
+@@ -0,0 +1,313 @@
++// Dequantization of GGUF (ggml) Q4_K / Q5_K / Q6_K rows for the prefill overlay (see below).
++
++#ifndef __GGML_CORE_H__
++#define __GGML_CORE_H__
++#include "q4_core.h"
++#if __has_include("abl.h")
++#include "abl.h"
++#endif
++#ifndef DQ_ABL
++#define DQ_ABL 0
++#endif
++// A core's program memory (16 KB) does not hold FastFlowLM 1.0.17's kernels (dq / dqx with its own Q4_K units, sx)
++// and the GGUF dequantisation together. This build is the GGUF overlay: it keeps sx, Q8_0 and the GGUF rows, and
++// leaves out what the engine never runs with shared experts:
++//   DQ_FLM_Q4K   FastFlowLM's own Q4_K expert units (DQ_FMT_Q4K): with shared experts the routed experts are GGUF rows
++//   DQ_ACT_SILU  the plain silu epilogue of dq / dqx (act 1; the engine uses GLU, act 3, and sx has its own silu)
++// An engine on its own weights takes FastFlowLM's prefill_overlay.xclbin.
++#ifndef DQ_FLM_Q4K
++#define DQ_FLM_Q4K 0
++#endif
++#ifndef DQ_ACT_SILU
++#define DQ_ACT_SILU 0
++#endif
++
++// GGUF (ggml) K-quant rows straight from llama.cpp's weights, so the NPU and the iGPU share one copy of the routed
++// experts. Nothing is ever written into the unit buffer: a late store would land on the next unit the DMA brings.
++//
++// Q4_K / Q5_K (ops dqxg4 / dqxg5, iron/dq_tiles.py gguf_unit): the mem tile re-lays each 16-row unit out as
++//     [4 planes][16 rows][4 B]: fp16 d | fp16 dmin, scales[0-3], [4-7], [8-11]  at 0
++//     [32 pieces u][16 rows][4 B: qs[4 u ..]]  at 256
++//     Q5_K: [8 pieces v][16 rows][4 B: qh[4 v ..]]  at 2304
++// so 8 rows x 4 qs bytes are 32 contiguous bytes: one bfp16 tile of x's permuted columns (see _g_emit45).
++// Q6_K (210 B blocks, no word stride, op dqg6): see _g6_piece.
++// Output as _Q8_bfp16: region[kt * 2 + hp], 8 rows x 8 k, n major, every weight rounded once fp32 -> bfp16.
++
++constexpr int DQ_FMT_GQ4K = 2;
++constexpr int DQ_FMT_GQ5K = 3;
++constexpr int DQ_FMT_GQ6K = 4;
++
++static inline uint32 _g_ld32(const uint8* p) { uint32 v; __builtin_memcpy(&v, p, 4); return v; }
++static inline uint16 _g_ld16(const uint8* p) { return (uint16)(p[0] | (p[1] << 8)); }
++
++/// effective scales [8 rows][8 groups] int8 x per-row bf16 -> [8 groups][8 rows] bf16 at dst
++static __attribute__((noinline)) void _g_eff(bf16* dst, aie::vector<int8, 64> b8x8, const bf16* d8) {
++    aie::accum<accfloat, 64> t;
++    t.from_vector(aie::to_float(b8x8, 0));
++    const aie::vector<bf16, 64> e = aie::mul(t.template to_vector<bf16>(), _splat8(aie::load_v<8>(d8))).template to_vector<bf16>();
++    aie::store_v(dst, aie::transpose(e, 8, 8));
++}
++
++/// val where (h & bit) != 0, else 0 (no 8-bit shifts: vector shifts round in the kernel's conv_even mode)
++template <int N>
++static inline __attribute__((always_inline)) aie::vector<uint8, N> _g_bit(aie::vector<uint8, N> h, uint8 bit, uint8 val) {
++    const aie::vector<uint8, N> z = aie::zeros<uint8, N>();
++    return aie::select(z, aie::broadcast<uint8, N>(val), aie::neq(aie::bit_and(h, aie::broadcast<uint8, N>(bit)), z));
++}
++
++/// low (hi false) or high nibble of each byte; the shift drops only zero bits, so it is exact in any rounding mode
++static inline __attribute__((always_inline)) aie::vector<uint8, 64> _g_nib(aie::vector<uint8, 64> q, uint8 msk, int sh) {
++    return aie::logical_downshift(aie::bit_and(q, aie::broadcast<uint8, 64>(msk)), sh);
++}
++
++/// fp16 bits (low 16 bits of each lane) -> bf16, round to nearest even; flip: xor into the sign. Subnormals as
++/// a x 2^-24 rounded once; inf / nan do not occur in GGUF scales.
++static __attribute__((noinline)) aie::vector<bf16, 16> _g_h2bf16(aie::vector<uint32, 16> h, uint32 flip) {
++    // vector shifts round in the current mode (the kernel runs conv_even): truncate here
++    const aie::rounding_mode rnd = aie::get_rounding();
++    aie::set_rounding(aie::rounding_mode::floor);
++    const aie::vector<uint32, 16> a = aie::bit_and(h, aie::broadcast<uint32, 16>(0x7fffu));
++    const aie::vector<uint32, 16> lsb = aie::bit_and(aie::logical_downshift(a, 3), aie::broadcast<uint32, 16>(1u));
++    aie::vector<uint32, 16> n = aie::add(aie::logical_downshift(aie::add(aie::add(a, lsb), aie::broadcast<uint32, 16>(3u)), 3),
++                                         aie::broadcast<uint32, 16>(0x3800u));
++    // subnormal / zero: a x 2^-24 through float
++    aie::accum<accfloat, 16> f;
++    f.from_vector(aie::to_float(aie::vector_cast<int32>(a), 0));
++    const aie::vector<float, 16> sub = aie::mul(f.template to_vector<float>(), 5.9604644775390625e-8f).template to_vector<float>();
++    const aie::vector<uint32, 16> subb = aie::logical_downshift(aie::add(aie::vector_cast<uint32>(sub), aie::broadcast<uint32, 16>(0x8000u)), 16);
++    n = aie::select(n, subb, aie::lt(a, aie::broadcast<uint32, 16>(0x400u)));
++    n = aie::bit_xor(aie::bit_or(n, aie::bit_and(h, aie::broadcast<uint32, 16>(0x8000u))), aie::broadcast<uint32, 16>(flip));
++    aie::set_rounding(rnd);
++    return aie::vector_cast<bf16>(aie::filter_even(aie::vector_cast<uint16>(n), 1));
++}
++
++/// one 64-lane [16 rows][4 groups] block of 6-bit values x per-row bf16 (d4: each row's value 4 times), groups
++/// 4 h .. 4 h + 3, stored as two [16 rows][2 groups] tables at dst + 32 (2 h) (groups 4 h, + 1) and dst + 32 (2 h + 1);
++/// exact products, rounded once to bf16 (as _g_eff)
++static inline __attribute__((always_inline)) void _g_eff4(bf16* dst, int h, aie::vector<uint8, 64> v, aie::vector<bf16, 64> d4) {
++    // 128 + v as bf16 (byte placement, v < 128), then (128 + v) d - 128 d = v d exactly in fp32
++    const aie::vector<bf16, 64> b = _q4_biased_bf16(v, aie::broadcast<uint8, 64>(Q4_BIASED_EXP_BYTE));
++    const aie::accum<accfloat, 64> e = aie::msc(aie::mul(b, d4), d4, bfloat16(NIBBLE_BIAS));
++    const aie::vector<uint32, 32> w = aie::vector_cast<uint32>(e.template to_vector<bf16>());   // [r 16][pair 2]
++    aie::store_v((uint32*)(dst + 64 * h), aie::filter_even(w, 1));
++    aie::store_v((uint32*)(dst + 64 * h + 32), aie::filter_odd(w, 1));
++}
++
++/// each lane of a 16-lane bf16 vector 4 times: lane 4 r + i = v[r]
++static inline __attribute__((always_inline)) aie::vector<bf16, 64> _g_rep4(aie::vector<bf16, 16> v) {
++    const auto z = aie::interleave_zip(v, v, 1);              // v0 v0 v1 v1 .. | v8 v8 ..
++    const aie::vector<bf16, 32> x = aie::concat(z.first, z.second);
++    const auto z2 = aie::interleave_zip(x, x, 1);
++    return aie::concat(z2.first, z2.second);
++}
++
++/// Q4_K / Q5_K scales from the unit's header planes ([16 rows][4 B] each: d | dmin, scales bytes 0-3, 4-7, 8-11):
++/// scr: effective scales [j 4][16 rows][groups 2 j, 2 j + 1] at 0, -mins the same at 128 (_g_pair4 reads them)
++static __attribute__((noinline)) void _g_scales45(const uint8* qw, bf16* scr) {
++    const aie::vector<uint32, 16> h = aie::load_v<16>((const uint32*)qw);
++    const aie::vector<bf16, 64> dd = _g_rep4(_g_h2bf16(h, 0));
++    // every shift below drops only zero bits (masked first): exact in the kernel's rounding mode
++    const aie::vector<uint8, 64> A = aie::load_v<64>(qw + 64), B = aie::load_v<64>(qw + 128), C = aie::load_v<64>(qw + 192);
++    const aie::vector<uint8, 64> m6 = aie::broadcast<uint8, 64>(0x3f);
++    const aie::vector<uint8, 64> s_lo = aie::bit_and(A, m6), m_lo = aie::bit_and(B, m6);
++    const aie::vector<uint8, 64> s_hi = aie::bit_or(_g_nib(C, 0x0f, 0), _g_nib(A, 0xc0, 2));
++    const aie::vector<uint8, 64> m_hi = aie::bit_or(_g_nib(C, 0xf0, 4), _g_nib(B, 0xc0, 2));
++    const aie::vector<bf16, 64> dm =
++        _g_rep4(_g_h2bf16(aie::logical_downshift(aie::bit_and(h, aie::broadcast<uint32, 16>(0xffff0000u)), 16), 0x8000u));
++    _g_eff4(scr, 0, s_lo, dd);
++    _g_eff4(scr, 1, s_hi, dd);
++    _g_eff4(scr + 128, 0, m_lo, dm);
++    _g_eff4(scr + 128, 1, m_hi, dm);
++}
++
++/// lane (r, k) of rows 8 hp .. of a [j 4][16 rows][2] table: group 2 j + (k & 1) of row 8 hp + r
++static inline __attribute__((always_inline)) aie::vector<bf16, 64> _g_pair4(const bf16* t, int j, int hp) {
++    const aie::vector<uint32, 8> p = aie::load_v<8>((const uint32*)(t + 32 * j + 16 * hp));   // the 8 rows' pairs
++    const auto z = aie::interleave_zip(p, p, 1);
++    const aie::vector<uint32, 16> x = aie::concat(z.first, z.second);
++    const auto z2 = aie::interleave_zip(x, x, 1);
++    return aie::vector_cast<bf16>(aie::concat(z2.first, z2.second));
++}
++
++/// Q4_K / Q5_K unit (re-laid out) -> bfp16 region, w = s q - m; the operand is 128 + q (bf16 bits 0x4300 | q).
++/// x comes with its columns permuted (overlay::gguf_xperm): in each 64-column chunk j, k tile 8 j + u holds bytes
++/// 4 u .. 4 u + 3 with both nibbles in turn (columns l, l + 32, l + 1, ..), so one tile is a 32-byte piece unpacked
++/// as it is. The scale of lane (row, k) is that of group 2 j + (k & 1). Q5_K: + 16 where that group's qh bit is set.
++template <bool Q5>
++static __attribute__((noinline)) void _g_emit45(bfp16ebs8* __restrict w_region, const uint8* __restrict qw,
++                                                const bf16* __restrict scr) {
++    aie::block_vector_output_buffer_stream<bfp16ebs8, 64> w_out(w_region);
++    const aie::vector<uint8, 64> bias_bytes = aie::broadcast<uint8, 64>(Q4_BIASED_EXP_BYTE);
++    const aie::mask<64> odd = aie::mask<64>::from_uint64(0xAAAAAAAAAAAAAAAAull);
++    const uint8* qs = qw + 256;
++    const uint8* qh = qw + 2304;
++#pragma clang loop unroll(disable)
++    for (int j = 0; j < 4; j++) {
++        aie::vector<bf16, 64> s[2];
++        aie::accum<accfloat, 64> b[2];
++#pragma clang loop unroll(full)
++        for (int hp = 0; hp < 2; hp++) {
++            s[hp] = _g_pair4(scr, j, hp);
++            b[hp].from_vector(_g_pair4(scr + 128, j, hp));
++            b[hp] = aie::msc(b[hp], s[hp], bfloat16(NIBBLE_BIAS));
++        }
++        const aie::vector<uint8, 64> hb = aie::select(aie::broadcast<uint8, 64>((uint8)(1u << (2 * j))),
++                                                      aie::broadcast<uint8, 64>((uint8)(2u << (2 * j))), odd);
++        const uint8* pq = qs + 512 * j;
++        AIE_PREPARE_FOR_PIPELINING
++        AIE_LOOP_RANGE(8, 8)
++        for (int u = 0; u < 8; u++) {
++#pragma clang loop unroll(full)
++            for (int hp = 0; hp < 2; hp++) {
++                aie::vector<uint8, 64> v = aie::unpack(aie::vector_cast<uint4>(aie::load_v<32>(pq + 64 * u + 32 * hp)));
++                if constexpr (Q5) {
++                    const aie::vector<uint8, 32> h = aie::load_v<32>(qh + 64 * u + 32 * hp);
++                    const auto z = aie::interleave_zip(h, h, 1);
++                    const auto m = aie::neq(aie::bit_and(aie::concat(z.first, z.second), hb), aie::zeros<uint8, 64>());
++                    v = aie::select(v, aie::bit_or(v, aie::broadcast<uint8, 64>(16)), m);
++                }
++                w_out << ::to_v64bfp16ebs8(aie::mac(b[hp], _q4_biased_bf16(v, bias_bytes), s[hp]));
++            }
++        }
++    }
++}
++
++/// Q5_K unit re-laid out in 8-byte pieces ([16 pieces 4 j + t][16 rows][8 B qs], [4 pieces t][16 rows][8 B qh]), x in
++/// its natural column order (the dq op: x is bf16 the cores convert, so it cannot be permuted): tile kt = 8 j + t
++/// takes the low nibbles of piece 4 j + t (group 2 j), tile 8 j + 4 + t its high ones (group 2 j + 1).
++template <bool HI>
++static inline __attribute__((always_inline)) void _g_emit5n_part(aie::block_vector_output_buffer_stream<bfp16ebs8, 64>& w_out,
++                                                                 const uint8* __restrict qw, const bf16* __restrict scr, int j) {
++    const aie::vector<uint8, 64> bias_bytes = aie::broadcast<uint8, 64>(Q4_BIASED_EXP_BYTE);
++    const int g = 2 * j + HI;
++    aie::vector<bf16, 64> s[2];
++    aie::accum<accfloat, 64> b[2];
++#pragma clang loop unroll(full)
++    for (int hp = 0; hp < 2; hp++) {
++        // the 8 rows' value of group g from the pair table (_g_scales45), each 8 times
++        auto row8 = [&](const bf16* t) {
++            const aie::vector<bf16, 16> pr = aie::load_v<16>(t + 32 * j + 16 * hp);
++            return _splat8(HI ? aie::filter_odd(pr, 1) : aie::filter_even(pr, 1));
++        };
++        s[hp] = row8(scr);
++        b[hp].from_vector(row8(scr + 128));
++        b[hp] = aie::msc(b[hp], s[hp], bfloat16(NIBBLE_BIAS));
++    }
++    const aie::vector<uint8, 64> qbit = aie::broadcast<uint8, 64>((uint8)(1u << g));
++    const uint8* pq = qw + 256 + 512 * j;
++    const uint8* ph = qw + 2304;
++    AIE_PREPARE_FOR_PIPELINING
++    AIE_LOOP_RANGE(4, 4)
++    for (int t = 0; t < 4; t++) {
++#pragma clang loop unroll(full)
++        for (int hp = 0; hp < 2; hp++) {
++            const aie::vector<uint8, 64> q = aie::load_v<64>(pq + 128 * t + 64 * hp);
++            aie::vector<uint8, 64> v;
++            if constexpr (HI) v = aie::filter_odd(aie::unpack(aie::vector_cast<uint4>(q)), 1);
++            else v = aie::bit_and(q, aie::broadcast<uint8, 64>(0x0f));
++            const auto m = aie::neq(aie::bit_and(aie::load_v<64>(ph + 128 * t + 64 * hp), qbit), aie::zeros<uint8, 64>());
++            v = aie::select(v, aie::bit_or(v, aie::broadcast<uint8, 64>(16)), m);
++            w_out << ::to_v64bfp16ebs8(aie::mac(b[hp], _q4_biased_bf16(v, bias_bytes), s[hp]));
++        }
++    }
++}
++
++static __attribute__((noinline)) void _g_emit5n(bfp16ebs8* __restrict w_region, const uint8* __restrict qw,
++                                                const bf16* __restrict scr) {
++    aie::block_vector_output_buffer_stream<bfp16ebs8, 64> w_out(w_region);
++#pragma clang loop unroll(disable)
++    for (int j = 0; j < 4; j++) {
++        _g_emit5n_part<false>(w_out, qw, scr, j);
++        _g_emit5n_part<true>(w_out, qw, scr, j);
++    }
++}
++
++// Q6_K (op dqg6): each row is 216 bytes from its block's word, the block s = 0 or 2 bytes in (an odd block of a row),
++// re-laid out by the mem tile as [27 pieces k][16 rows][8 B: row bytes 8 k ..].
++/// 8 rows x 8 block bytes 8 k .. (rows 8 hp ..): with s = 2 halfwords 1-3 of piece k and 0 of piece k + 1
++static inline __attribute__((always_inline)) aie::vector<uint8, 64> _g6_piece(const uint8* qw, int k, int hp, int s) {
++    const aie::vector<uint8, 64> a = aie::load_v<64>(qw + 128 * k + 64 * hp);
++    if (!s) return a;
++    const aie::vector<uint16, 32> A = aie::vector_cast<uint16>(a);
++    const aie::vector<uint16, 32> B = aie::vector_cast<uint16>(aie::load_v<64>(qw + 128 * (k + 1) + 64 * hp));
++    return aie::vector_cast<uint8>(aie::select(aie::shuffle_down(A, 1), aie::shuffle_up(B, 3), aie::mask<32>::from_uint32(0x88888888u)));
++}
++
++/// Q6_K scales: scr [gh 2][hp 2][g 8][r 8], sub-block 8 gh + g of 16 columns
++static __attribute__((noinline)) void _g_scales6(const uint8* qw, int s, bf16* scr) {
++    alignas(64) bf16 dd[16];
++    // d: block bytes 208-209, halfword s / 2 of each row's 8 bytes of piece 26
++    const aie::vector<uint16, 64> P = aie::load_v<64>((const uint16*)(qw + 128 * 26));
++    const aie::vector<uint16, 16> d16 = aie::filter_even(s ? aie::filter_odd(P, 1) : aie::filter_even(P, 1), 1);
++    const auto z = aie::interleave_zip(d16, aie::zeros<uint16, 16>(), 1);
++    aie::store_v(dd, _g_h2bf16(aie::vector_cast<uint32>(aie::concat(z.first, z.second)), 0));
++    for (int gh = 0; gh < 2; gh++)
++        for (int hp = 0; hp < 2; hp++)
++            _g_eff(scr + 64 * (2 * gh + hp), aie::vector_cast<int8>(_g6_piece(qw, 24 + gh, hp, s)), dd + 8 * hp);
++}
++
++/// Q6_K unit -> bfp16 region, w = s (q - 32); the operand is 128 + q. Block half n, quarter qd, l = 8 t + b:
++/// qd 0: low nibble of ql[64 n + l], qh bits 0-1; 1: ql[64 n + 32 + l], bits 2-3; 2 / 3: high nibbles, bits 4-5 / 6-7
++/// (qh[32 n + l]); column 128 n + 32 qd + l, tile kt = 16 n + 4 qd + t. Branch-free inner loop, and one body for
++/// both block parities (program memory): the 2-byte shift of an odd block (s = 2) is a select per piece; an even
++/// block (s = 0) runs the same select with an empty mask and no shift, so its pieces come out as they are.
++static __attribute__((noinline)) void _g_emit6(bfp16ebs8* __restrict w_region, const uint8* __restrict qw,
++                                               const bf16* __restrict scr, int s) {
++    aie::block_vector_output_buffer_stream<bfp16ebs8, 64> w_out(w_region);
++    const aie::vector<uint8, 64> bias_bytes = aie::broadcast<uint8, 64>(Q4_BIASED_EXP_BYTE);
++    const aie::mask<32> mk = aie::mask<32>::from_uint32(s ? 0x88888888u : 0u);
++    const unsigned sd = s ? 1 : 0;
++    auto piece = [&](const uint8* p) {   // p: piece k + 64 hp; the next piece is 128 B on
++        const aie::vector<uint16, 32> A = aie::vector_cast<uint16>(aie::load_v<64>(p));
++        const aie::vector<uint16, 32> B = aie::vector_cast<uint16>(aie::load_v<64>(p + 128));
++        return aie::vector_cast<uint8>(aie::select(aie::shuffle_down(A, sd), aie::shuffle_up(B, 3), mk));
++    };
++#pragma clang loop unroll(disable)
++    for (int i = 0; i < 8; i++) {
++        const int n = i >> 2, qd = i & 3;
++        const uint8 b0 = (uint8)(1u << (2 * qd)), b1 = (uint8)(2u << (2 * qd));
++        const uint8 msk = qd & 2 ? 0xf0 : 0x0f;
++        const int nsh = qd & 2 ? 4 : 0;
++        const uint8* pq = qw + 128 * (8 * n + 4 * (qd & 1));
++        const uint8* ph = qw + 128 * (16 + 4 * n);
++        const bf16* sg0 = scr + 128 * n + 16 * qd;   // g = 8 n + 2 qd + (t >> 1)
++        AIE_PREPARE_FOR_PIPELINING
++        AIE_LOOP_RANGE(4, 4)
++        for (int t = 0; t < 4; t++) {
++            const bf16* sg = sg0 + 8 * (t >> 1);
++            const aie::vector<bf16, 64> s_lo = _splat8(aie::load_v<8>(sg));
++            const aie::vector<bf16, 64> s_hi = _splat8(aie::load_v<8>(sg + 64));
++            const aie::accum<accfloat, 64> b_lo = aie::msc(aie::zeros<accfloat, 64>(), s_lo, bfloat16(160.0f));
++            const aie::accum<accfloat, 64> b_hi = aie::msc(aie::zeros<accfloat, 64>(), s_hi, bfloat16(160.0f));
++            aie::vector<uint8, 64> v[2];
++#pragma clang loop unroll(full)
++            for (int hp = 0; hp < 2; hp++) {
++                const aie::vector<uint8, 64> h = piece(ph + 128 * t + 64 * hp);
++                v[hp] = aie::bit_or(_g_nib(piece(pq + 128 * t + 64 * hp), msk, nsh),
++                                    aie::bit_or(_g_bit<64>(h, b0, 16), _g_bit<64>(h, b1, 32)));
++            }
++            w_out << ::to_v64bfp16ebs8(aie::mac(b_lo, _q4_biased_bf16(v[0], bias_bytes), s_lo));
++            w_out << ::to_v64bfp16ebs8(aie::mac(b_hi, _q4_biased_bf16(v[1], bias_bytes), s_hi));
++        }
++    }
++}
++
++/// one 16-row unit: Q8_0 (fmt 1, the decode's order) or GGUF rows (DQ_FMT_GQ*), column block cb; scr: 256 bf16
++/// perm: Q4_K / Q5_K units in 4-byte pieces for x with permuted columns (the dqxg ops); else Q5_K in 8-byte pieces
++static __attribute__((noinline)) void _G_bfp16(bfp16ebs8* w_region, uint8* qw, int fmt, int cb, bf16* scr, bool perm) {
++    if (fmt == 1) { _Q8_bfp16(w_region, qw); return; }
++    if (DQ_ABL & 4) return;   // test builds only (kernel/dq/abl.h)
++    if (fmt == DQ_FMT_GQ6K) {
++        const int shift = (cb & 1) * 2;   // a 210 B block at an odd index starts 2 bytes past a word
++        if (!(DQ_ABL & 1)) _g_scales6(qw, shift, scr);
++        if (!(DQ_ABL & 2)) _g_emit6(w_region, qw, scr, shift);
++    } else {
++        if (!(DQ_ABL & 1)) _g_scales45(qw, scr);
++        if (DQ_ABL & 2) return;
++        if (!perm) _g_emit5n(w_region, qw, scr);   // dq: Q5_K only (the down)
++        else if (fmt == DQ_FMT_GQ5K) _g_emit45<true>(w_region, qw, scr);
++        else _g_emit45<false>(w_region, qw, scr);
++    }
++}
++
++#endif // __GGML_CORE_H__
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/sx.h b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/sx.h
+index bcde2e0..abd2f0d 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/sx.h
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/kernel/sx.h
+@@ -128,7 +128,8 @@ static inline __attribute__((always_inline)) void zero_group(bf16 *__restrict y)
+     for (int i = 0; i < Y_ROW_GROUP; i += 64) aie::store_v(y + i, z);
+ }
+ 
+-// silu over one output chunk, two vectors per iteration
++// silu over one output chunk, two vectors per iteration (not in the GGUF overlay: DQ_ACT_SILU, dq/ggml_core.h)
++#if DQ_ACT_SILU
+ static __attribute__((noinline)) void silu_chunk(bf16 *__restrict y) {
+     constexpr int V = 64;
+     for (int i = 0; i < Y_CHUNK; i += 2 * V) {
+@@ -138,6 +139,7 @@ static __attribute__((noinline)) void silu_chunk(bf16 *__restrict y) {
+         aie::store_v(y + i + V, sb);
+     }
+ }
++#endif
+ 
+ static inline __attribute__((always_inline)) int slot(int ring, int g) { return ((ring + (g >> 2)) & 3) * 4 + (g & 3); }
+ 
+@@ -198,7 +200,9 @@ sx_body(uint8 *arena, uint8 *other, int *rtp) {
+ 
+     const int act = rtp_v[RTP_SX_ACT];
+     for (int c = 0; c < mg / 4; c++) {
++#if DQ_ACT_SILU
+         if (act == 1) silu_chunk(y_acc + ((ring + c) & 3) * Y_CHUNK);
++#endif
+         _lock_release(y_cons_lock, 1);
+     }
+     rtp_v[RTP_SX_RING] = (ring + mg / 4) & 3;
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/tools/check_memtile_bds.py b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/tools/check_memtile_bds.py
+index a2563f9..e50eb42 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/tools/check_memtile_bds.py
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/tools/check_memtile_bds.py
+@@ -19,6 +19,11 @@ M = 128
+ Y_LENGTHS = [((6, 7, 8, 9, 24, 25, 26, 27), M * 32), ((28, 29), M * 128)]
+ LENGTHS = {"dq": [((0, 1), M * 256), ((2, 3, 4, 5), M * 128)] + Y_LENGTHS,
+            "dqx": [((0, 1), M * 144), ((2, 3, 4, 5), M * 72)] + Y_LENGTHS}
++# the GGUF variants differ from dq / dqx only in their weight chains
++for _g in (4, 5, 6):
++    LENGTHS[f"dqxg{_g}"] = LENGTHS["dqx"]
++for _g in (5, 6):   # dq on GGUF: Q5_K / Q6_K only (the down, whose x the NPU writes as bf16)
++    LENGTHS[f"dqg{_g}"] = LENGTHS["dq"]
+ Y_S2MM, Y_MM2S = (6, 7, 8, 9, 24, 25, 26, 27), (28, 29)
+ # channel start queue register -> start descriptor
+ STARTS = {0xA0604: 0, 0xA060C: 24, 0xA0614: 6, 0xA061C: 26, 0xA0624: 8, 0xA0634: 2, 0xA063C: 28}
+diff --git a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/tools/extract_txn2.py b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/tools/extract_txn2.py
+index 37f0df8..b880ca6 100644
+--- a/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/tools/extract_txn2.py
++++ b/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay/tools/extract_txn2.py
+@@ -149,6 +149,13 @@ def main():
+         name, path = spec.split("=")
+         ops.append((name, parse_txn(path)))
+ 
++    # a route another op sets up stays live after a switch: an unread branch of a broadcast stalls the stream. Every
++    # op writes every stream switch register any op writes (0, disabled, where it has no route of its own)
++    sw_all = set().union(*[cfg["sw"].keys() for _, cfg in ops])
++    for _, cfg in ops:
++        for key in sw_all - cfg["sw"].keys():
++            cfg["sw"][key] = 0
++
+     L = ["// Generated by tools/extract_txn2.py from aiecc --aie-generate-txn. Do not edit.",
+          "#pragma once",
+          "#include <cstdint>",
