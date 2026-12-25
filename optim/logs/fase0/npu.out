@@ -1,0 +1,13 @@
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+14:04:21 modo híbrido listo en 24 s, 14.3 GiB disponibles (--max-len 49152)
+14:04:21 50442 tokens de texto
+14:04:40 decode del otro slot sin NPU: 31.5 trozos/s
+14:05:40 L=20000: npu (19999 tokens prefilled in 58.57 s (341.4 tok/s), save 141.5 ms; convert + restore 0.85 s, total 59.7 s); total 60.4 s; memoria mínima 12.8 GiB; el otro slot generó 1353 trozos (22.4/s)
+14:07:29 L=34000: npu (33999 tokens prefilled in 101.50 s (335.0 tok/s), save 263.1 ms; convert + restore 1.60 s, total 103.6 s); total 103.9 s; memoria mínima 11.8 GiB; el otro slot generó 2033 trozos (19.6/s)
+14:10:19 L=47000: npu (46999 tokens prefilled in 161.07 s (291.8 tok/s), save 374.7 ms; convert + restore 2.12 s, total 164.3 s); total 164.7 s; memoria mínima 11.6 GiB; el otro slot generó 3079 trozos (18.7/s)
+14:13:14 L=47000: npu (46999 tokens prefilled in 165.93 s (283.2 tok/s), save 385.2 ms; convert + restore 2.33 s, total 169.0 s); total 169.9 s; memoria mínima 11.5 GiB; el otro slot generó 3078 trozos (18.1/s)
+14:13:19 ritmo marginal de la NPU entre 19999 y 33999 tokens: 326 tok/s
+14:13:19 ritmo marginal de la NPU entre 33999 y 46999 tokens: 218 tok/s
+14:13:21 FASE0_NPU_DONE
+exit 0

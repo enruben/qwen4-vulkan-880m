@@ -2149,3 +2149,53 @@ B = servidor normal sin FLM. I = modo híbrido con la ruta NPU apagada (FLM carg
   sobre la caché del slot y FLM no tiene ese estado.
 - Pendiente: reparto que mire el tiempo total (no solo el orden de llegada); estado del borrador MTP tras restaurar;
   prefill incremental en la NPU (cargar en FLM el estado de llama.cpp); medir calidad de tarea, no solo KLD.
+
+### 25-dic 13:56–14:20 — fase 0 de la palanca "prefill incremental en la NPU" (PALANCA-npu-incremental.md) — RECHAZADA sin código
+Dos medidas y un simulador antes de programar. Scripts: fase0_traspaso.py, fase0_npu.py, fase0_sim.py; logs/fase0/.
+
+1. **Coste fijo del traspaso (fase0_traspaso.py).** llama-server como el de la tarea (q4-best-hq4, `-np 4`, 56K por slot,
+   MTP), sin FLM. Volcado Q4MSNAP1 sintético (filas de handoff/q16k.snap repetidas). 4 muestras por celda, mediana / máx.:
+
+| condición del servidor | 20K | 34K | 47K | 47K hasta el 1.er token |
+|---|---:|---:|---:|---:|
+| libre | 0,62 / 0,70 s | 2,37 / 2,62 s | 2,75 / 3,05 s | 2,89 / 3,17 s |
+| otro slot en decode | 2,09 / 2,83 s | 4,68 / 5,96 s | 5,54 / 7,46 s | 5,82 / 7,74 s |
+| otro slot en decode y otro en prefill | 5,12 / 6,41 s | 7,85 / 8,27 s | 10,39 / 10,90 s | 19,54 / 19,83 s |
+
+   - Restaurar cuesta poco: 0,16–0,53 s en el servidor a 47K. El tiempo es `flm_state.serialize` (2–8 s a 47K, Python,
+     compite por la CPU con llama.cpp) y la espera a los lotes de 2048 de la iGPU: la restauración espera el lote en curso
+     (1–4,6 s) y el token siguiente pierde un lote más (7–9 s).
+   - Criterio (≤ 5 s a 47K): pasa solo con el servidor libre. Con carga, 5,5–10,4 s.
+2. **Prefill real de 47K en la NPU (fase0_npu.py).** Modo híbrido, 4 slots, `HYBRID_NPU_MAX=49152`, otro slot en decode.
+
+| tokens | NPU | ritmo medio | ritmo marginal del tramo | volcar | convertir + restaurar | memoria mínima | decode del otro slot |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20K | 58,6 s | 341 tok/s | — | 0,14 s | 0,85 s | 12,8 GiB | 22,4 trozos/s |
+| 34K | 101,5 s | 335 tok/s | 326 tok/s | 0,26 s | 1,60 s | 11,8 GiB | 19,6 |
+| 47K | 161,1 / 165,9 s | 292 / 283 tok/s | 218 tok/s | 0,37 / 0,39 s | 2,12 / 2,33 s | 11,6 / 11,5 GiB | 18,7 / 18,1 |
+
+   - `--max-len 49152` cabe (con un solo slot lleno; no medido con los 4 llenos). 0 fallos de la NPU.
+   - **Por encima de 34K la NPU hace 218 tok/s; la iGPU hace 423 tok/s en un incremento a 45K.** A 20–34K: 326 frente a ~440.
+   - Decode del otro slot: 31,5 trozos/s sin NPU, 18–22 con la NPU trabajando (×1,4–1,7 más lento).
+3. **Techo simulado (fase0_sim.py).** Modelo de eventos de agentes.py: lotes de 2048 en la iGPU, 1 paso de decode por lote,
+   cola de la NPU, convertir, restaurar y el token posterior. Ajustado a 5 pasadas de hoy (error rms 2,3 %; B/I c4 −2,6 %,
+   H c4 +3,3 / −2,6 / −0,6 %). Plan = nº de turnos de cada agente en la NPU; se prueban los 625 planes y los 24 órdenes.
+
+| 4 agentes | mejor plan | total | frente a la iGPU sola |
+|---|---|---:|---:|
+| iGPU sola | — | 418,4 s | — |
+| NPU solo inicial (hoy) | (0, 0, 1, 1) | 378,5 s | −9,5 % |
+| NPU incremental | (0, 0, 1, 1): ningún incremento en la NPU | 378,5 s | −9,5 % |
+| todos los turnos en la NPU | (4, 4, 4, 4) | 558,9 s | +33,6 % |
+
+   - Con 2 agentes igual: −6,6 % con y sin incremental. Criterio (techo ≥ −14 %; abandonar si < −11 %): **no pasa**.
+   - Caso optimista (conversión gratis, sin penalización del borrador MTP, interferencia mínima medida): el incremental
+     añade 12 s (−3,7 %) sobre el plan de hoy. En el barrido de interferencia añade 0–8 s.
+- **Veredicto: rechazada.** Un incremento de ~4,8K tokens (resultado de herramienta + respuesta generada) tarda 15–22 s en
+  la NPU más 3–10 s de traspaso, frente a ~10 s en la iGPU; y mientras la NPU trabaja, la iGPU va más lenta.
+- **Lo que el simulador señala como palanca mayor: la interferencia de la NPU sobre la iGPU.** El ajuste pide prefill de la
+  iGPU ×1,4 más lento y decode ×1,8 mientras la NPU trabaja (medido hoy: a3 22,5K a 328 tok/s con la NPU activa frente a
+  456 sin ella). Sin esa interferencia el plan de hoy daría −21 % en vez de −9,5 % (simulado, no medido). Candidatos a
+  medir: núcleos de FLM (`FLM_CPUS`, hoy los 20 hilos), ancho de banda de memoria, atención y regla delta de FLM en CPU.
+- Menores, valen también para el modo de hoy: `flm_state.serialize` en C o por filas nuevas (2–8 s → < 1 s); la petición
+  tras restaurar pierde un lote de la iGPU (hasta 4,6 s).
