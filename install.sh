@@ -98,6 +98,10 @@ if [ "$HYBRID" = 1 ]; then
   if ! git -C "$FLM_DIR" apply --reverse --check "$FP/qwen4-ud-tables.patch" 2>/dev/null; then
     git -C "$FLM_DIR" apply "$FP/qwen4-ud-tables.patch" || die "the UD tables patch did not apply"
   fi
+  # q4m_run --serve writes the llama.cpp slot file itself (0.4 s at 47K tokens; tools/flm_state.py needs 2-8 s)
+  if ! git -C "$FLM_DIR" apply --reverse --check "$FP/q4m_run-llama-state.patch" 2>/dev/null; then
+    git -C "$FLM_DIR" apply "$FP/q4m_run-llama-state.patch" || die "the llama state patch did not apply"
+  fi
   podman run --rm --security-opt label=disable -v "$FLM_DIR:/src" -w /src/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu "localhost/flm-dev:$FLM_VERSION" \
     make harness CXX=g++ FLM_MARCH=-march=native -j "$(nproc)" >/dev/null
   # the GGUF prefill overlay (shared experts) next to q4m_run, from its build (make bitstream needs the AIE toolchain

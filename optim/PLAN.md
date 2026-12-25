@@ -2199,3 +2199,28 @@ Dos medidas y un simulador antes de programar. Scripts: fase0_traspaso.py, fase0
   medir: núcleos de FLM (`FLM_CPUS`, hoy los 20 hilos), ancho de banda de memoria, atención y regla delta de FLM en CPU.
 - Menores, valen también para el modo de hoy: `flm_state.serialize` en C o por filas nuevas (2–8 s → < 1 s); la petición
   tras restaurar pierde un lote de la iGPU (hasta 4,6 s).
+
+### 25-dic 15:00–15:20 — el conversor del traspaso pasa a C++ dentro de `q4m_run` (patches/flm/q4m_run-llama-state.patch)
+`q4m_run --serve` escribe él mismo el fichero de slot de llama.cpp (`<key>.bin`) cuando la petición lleva
+`llama_streams`; ya no escribe el volcado Q4MSNAP1 ni hace falta `flm_state.serialize` en el proxy. Código en
+`tools/q4m_llama_state.hpp` de FLM (bf16 → f16 con OpenMP, una capa en memoria cada vez). El proxy conserva
+`flm_state.py` como reserva para un `q4m_run` sin el parche. Modo sin modelo para probar:
+`q4m_run --snap2llama in.snap ids.json n_stream out.bin`.
+
+- **Mismo resultado:** fichero idéntico byte a byte al de `flm_state.serialize` en q2k, q8k, q16k (volcados reales) y en
+  uno sintético de 47.001 tokens, con `n_stream` 4.
+- **Solo el conversor, máquina libre:** 47K tokens en 0,36–0,39 s (Python 1,32 s); 16,8K en 0,13–0,15 s (0,59 s).
+- **Traspaso real** (fase0_npu.py, modo híbrido de 4 slots, otro slot en decode; logs/fase0/npu-cpp.*), convertir + restaurar:
+
+| tokens | Python (14:05) | C++ (15:14) | de ello, conversor C++ |
+|---:|---:|---:|---:|
+| 20K | 0,85 s | 0,31 s | 0,18 s |
+| 34K | 1,60 s | 0,55 s | 0,35 s |
+| 47K | 2,12 / 2,33 s | 1,49 s | 1,25 s |
+
+  3 prefills, 0 fallos de la NPU. A 47K el conversor tarda 1,25 s bajo carga, 3 veces más que en vacío (una muestra).
+- No medido: la condición mala de la fase 0 (otro slot en prefill, 10,4 s con Python). La espera a los lotes de la iGPU
+  no cambia con este parche.
+- **Aviso sobre la fase 0:** en esta pasada la NPU hizo 47K en 145,7 s (323 tok/s; marginal 34K→47K 285 tok/s), frente a
+  161,1 / 165,9 s (218 tok/s marginal) de las 14:05. El ritmo de la NPU con contexto largo varía un 12 % entre pasadas.
+  Con el ritmo rápido el simulador da lo mismo: techo −9,8 %, ningún incremento en la NPU. El veredicto no cambia.

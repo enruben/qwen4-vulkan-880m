@@ -1,0 +1,73 @@
+[
+ {
+  "L": 20000,
+  "total_s": 59.33472452202113,
+  "route": "15:14:40 slot 1: 20000 tokens, 0 cached, prefill on npu (19999 tokens prefilled in 58.12 s (344.1 tok/s), save 143.8 ms, llama state 181.3 ms; convert + restore 0.31 s, total 58.6 s)",
+  "mem_before": 13.706165313720703,
+  "mem_min": 12.55569839477539,
+  "other_tokens": 1461,
+  "timings": {
+   "cache_n": 19999,
+   "prompt_n": 1,
+   "prompt_ms": 148.527,
+   "prompt_per_token_ms": 148.527,
+   "prompt_per_second": 6.732782591717331,
+   "predicted_n": 4,
+   "predicted_ms": 474.189,
+   "predicted_per_token_ms": 158.06300000000002,
+   "predicted_per_second": 6.326591295875694,
+   "draft_n": 3,
+   "draft_n_accepted": 0
+  },
+  "npu_tokens": 19999,
+  "npu_s": 58.12,
+  "save_ms": 143.8,
+  "handoff_s": 0.31
+ },
+ {
+  "L": 34000,
+  "total_s": 101.25699459796306,
+  "route": "15:16:27 slot 1: 34000 tokens, 3 cached, prefill on npu (33999 tokens prefilled in 100.09 s (339.7 tok/s), save 248.1 ms, llama state 352.9 ms; convert + restore 0.55 s, total 100.9 s)",
+  "mem_before": 12.50482177734375,
+  "mem_min": 11.648380279541016,
+  "other_tokens": 2599,
+  "timings": {
+   "cache_n": 33999,
+   "prompt_n": 1,
+   "prompt_ms": 157.619,
+   "prompt_per_token_ms": 157.619,
+   "prompt_per_second": 6.344412792873956,
+   "predicted_n": 1,
+   "predicted_ms": 0.001,
+   "predicted_per_token_ms": 0.0,
+   "predicted_per_second": 0.0
+  },
+  "npu_tokens": 33999,
+  "npu_s": 100.09,
+  "save_ms": 248.1,
+  "handoff_s": 0.55
+ },
+ {
+  "L": 47000,
+  "total_s": 147.95416942203883,
+  "route": "15:19:00 slot 1: 47000 tokens, 3 cached, prefill on npu (46999 tokens prefilled in 145.69 s (322.6 tok/s), save 439.5 ms, llama state 1245.8 ms; convert + restore 1.49 s, total 147.7 s)",
+  "mem_before": 12.057170867919922,
+  "mem_min": 10.858802795410156,
+  "other_tokens": 3413,
+  "timings": {
+   "cache_n": 46999,
+   "prompt_n": 1,
+   "prompt_ms": 147.446,
+   "prompt_per_token_ms": 147.446,
+   "prompt_per_second": 6.782143971352224,
+   "predicted_n": 1,
+   "predicted_ms": 0.001,
+   "predicted_per_token_ms": 0.0,
+   "predicted_per_second": 0.0
+  },
+  "npu_tokens": 46999,
+  "npu_s": 145.69,
+  "save_ms": 439.5,
+  "handoff_s": 1.49
+ }
+]

@@ -3,9 +3,10 @@
 
 It sits in front of a llama-server started with -np N --slot-save-path STATE_DIR and forwards every request to it.
 A chat or completion request goes to its own slot. When another slot is busy (an agent is decoding) and the new prompt
-is long and mostly new to its slot, the NPU does the prefill instead of the iGPU: `q4m_run --serve` writes the state,
-flm_state.serialize() turns it into a llama.cpp slot file, POST /slots/<id>?action=restore loads it, and the request
-goes to llama-server, which then prefills only the last token. The decode of the other agent keeps most of its speed
+is long and mostly new to its slot, the NPU does the prefill instead of the iGPU: `q4m_run --serve` writes the state
+as a llama.cpp slot file, POST /slots/<id>?action=restore loads it, and the request goes to llama-server, which then
+prefills only the last token. (A q4m_run without the llama state patch writes its own dump and flm_state.serialize()
+converts it here: 2-8 s at 47K tokens against 0.3-0.5 s in the engine.) The decode of the other agent keeps most of its speed
 (0.9 -> 20-26 tok/s, optim/PLAN.md, 15-dic); the new request waits longer for its first token (1.5-1.9x).
 If the NPU is not ready or fails, the request is served by llama.cpp alone.
 With several long prompts at once the router balances the two engines: each new long prompt goes to the engine that
@@ -15,7 +16,7 @@ GET /hybrid?npu=0|1 turns the NPU route off or on while running (A/B tests); GET
   hybrid_proxy.py --listen 127.0.0.1:8090 --upstream http://127.0.0.1:8091 --slots 2 --state-dir DIR -- FLM_COMMAND...
 
 FLM_COMMAND starts `q4m_run --serve DIR ...` (serve.sh builds it); it prints "ready", then "<key> dump: ..." after
-each prefill of DIR/req.json.
+each prefill of DIR/req.json, which leaves DIR/<key>.bin (the slot file) or, with an older q4m_run, DIR/<key>.snap.
 """
 import argparse
 import http.client
@@ -113,13 +114,14 @@ class Npu:
             self.cv.notify_all()
         log(f"npu: engine exited with code {self.proc.wait()}; llama.cpp serves every request from now on")
 
-    def prefill(self, ids):
-        """Prefill ids[:-1] on the NPU; returns the snapshot path and the engine's timing line."""
+    def prefill(self, ids, n_stream):
+        """Prefill ids[:-1] on the NPU; returns the path of the state without its extension and the engine's timing
+        line. The engine writes <path>.bin, a llama.cpp slot file for n_stream KV streams; an older one, <path>.snap."""
         self.n += 1
         key = f"r{self.n}"
         tmp = os.path.join(self.dir, "req.json.tmp")
         with open(tmp, "w") as f:
-            json.dump({key: {"ids": ids}}, f)
+            json.dump({key: {"ids": ids, "llama_streams": n_stream}}, f)
         os.rename(tmp, os.path.join(self.dir, "req.json"))
         with self.cv:
             self.cv.wait_for(lambda: key in self.done or not self.ready.is_set(), timeout=120 + len(ids) / 100)
@@ -129,7 +131,7 @@ class Npu:
             raise RuntimeError("the NPU prefill did not finish")
         if " dump:" not in line:
             raise RuntimeError(line)
-        return os.path.join(self.dir, key + ".snap"), line.split(" dump: ", 1)[1]
+        return os.path.join(self.dir, key), line.split(" dump: ", 1)[1]
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -272,12 +274,16 @@ def make_handler(args, up, npu, slots, sched):
                     t0 = time.monotonic()
                     snap = state = None
                     try:
-                        snap, timing = npu.prefill(ids)
+                        base, timing = npu.prefill(ids, args.slots)
                         t1 = time.monotonic()
-                        state = os.path.join(args.state_dir, os.path.basename(snap)[:-5] + ".bin")
-                        flm_state.serialize(snap, ids, state, n_stream=args.slots)
+                        snap, state = base + ".snap", base + ".bin"
+                        conv = 0.0   # s the engine spent on the slot file; they are inside its prefill call
+                        if " llama state " in timing:
+                            conv = float(timing.rsplit(" llama state ", 1)[1].split()[0]) / 1e3
+                        else:
+                            flm_state.serialize(snap, ids, state, n_stream=args.slots)
                         up.json(f"/slots/{slot}?action=restore", {"filename": os.path.basename(state)})
-                        route = (f"npu ({timing}; convert + restore {time.monotonic() - t1:.2f} s, "
+                        route = (f"npu ({timing}; convert + restore {time.monotonic() - t1 + conv:.2f} s, "
                                  f"total {time.monotonic() - t0:.1f} s)")
                         left = 1
                     except Exception as e:   # noqa: BLE001 - fall back to the iGPU prefill

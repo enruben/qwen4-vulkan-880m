@@ -32,7 +32,7 @@ def avail():
 
 def main(out, sizes="20000,34000,47000,47000"):
     sizes = [int(x) for x in sizes.split(",")]
-    logp = os.path.join(HERE, "logs", "fase0", "npu.server.log")
+    logp = os.path.join(HERE, "logs", "fase0", os.environ.get("FASE0_TAG", "npu") + ".server.log")
     env = dict(os.environ, **dict(AH.ENV, HYBRID_NPU_MAX="49152", NPU_BIAS="1.3", STATE_DIR=os.path.join(HERE, "handoff", "fase0")))
     p = subprocess.Popen(["bash", os.path.join(HERE, "..", "serve.sh")], env=env, stdout=open(logp, "w"), stderr=subprocess.STDOUT,
                          start_new_session=True)
@@ -74,7 +74,7 @@ def main(out, sizes="20000,34000,47000,47000"):
             dt = time.monotonic() - t
             lines = [l for l in open(logp, errors="replace").read().splitlines()[n0:] if "prefill on" in l or "npu failed" in l]
             route = lines[-1] if lines else ""
-            m = re.search(r"(\d+) tokens prefilled in ([\d.]+) s .*?save ([\d.]+) ms; convert \+ restore ([\d.]+) s", route)
+            m = re.search(r"(\d+) tokens prefilled in ([\d.]+) s .*?save ([\d.]+) ms.*?; convert \+ restore ([\d.]+) s", route)
             r = dict(L=len(ids), total_s=dt, route=route, mem_before=m0, mem_min=mem["min"], other_tokens=load.n - d0,
                      timings=c.get("timings"))
             if m:

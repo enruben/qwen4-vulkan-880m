@@ -1,0 +1,301 @@
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_llama_state.hpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_llama_state.hpp
+new file mode 100644
+index 0000000..99f3551
+--- /dev/null
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_llama_state.hpp
+@@ -0,0 +1,196 @@
++/// \file q4m_llama_state.hpp
++/// \brief a prefill snapshot as a llama.cpp slot file (patched qwen4 build: attention + recurrent + indexer caches),
++///        ready for POST /slots/<id>?action=restore; and the Q4MSNAP1 reader for the offline converter
++/// \note Layout mapping (measured against llama.cpp slot files, the same as tools/flm_state.py of the hybrid mode):
++///       attention K/V : bf16 [L][512] -> f16, same order
++///       conv          : [9][8192]; rows 0..2 hold positions P-3..P-1 (ring p % 3 here); the v channels (4096..8191)
++///                       have their heads interleaved: llama head h <- head VPERM[h]
++///       ssm           : [32][128][128]; llama head h <- head VPERM[h], transposed
++///       PLE history   : [15][8192] with the conv of layer 1; rows 0..8 = positions P-9..P-1 (ring p % 9 here)
++///       indexer keys  : f16 [L][256]; [:, :128] = idx_raw, [:, 128:] = idx_pool of its group of 4
++///       rollback      : empty (every token is applied)
++#pragma once
++
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++#include "../qwen4_moe_host.hpp"
++
++namespace q4m {
++
++namespace llama_state_detail {
++
++struct writer {
++    FILE* f;
++    std::string path;
++    void raw(const void* p, size_t n) {
++        if (n && std::fwrite(p, 1, n, f) != n) throw std::runtime_error("short write to " + path);
++    }
++    void u32(uint32_t v) { raw(&v, 4); }
++    void i32(int32_t v) { raw(&v, 4); }
++    void u64(uint64_t v) { raw(&v, 8); }
++};
++
++inline int vperm(int h) { return h < 16 ? 2 * h : 2 * (h - 16) + 1; }
++inline int ring(int p, int n) { return ((p % n) + n) % n; }
++
++}  // namespace llama_state_detail
++
++/// \brief write the state of the snapshot's tokens (the first s.length of ids) as a llama.cpp slot file
++/// \param n_stream KV streams of the server (-np N without --kv-unified: N); the data goes in the first stream
++/// \return the file size in bytes
++inline size_t write_llama_state(const snapshot& s, const std::vector<int>& ids, int n_stream, const std::string& path) {
++    using namespace llama_state_detail;
++    const int P = s.length;
++    if (s.kv_from != 0) throw std::runtime_error("the snapshot does not hold every row");
++    if ((int)ids.size() < P || !std::equal(s.tokens.begin(), s.tokens.end(), ids.begin()))
++        throw std::runtime_error("the snapshot tokens are not the prompt");
++    const int CW = 8192, VH = 32, VD = 128;               // conv row; v heads and their width
++    const std::string tmp = path + ".tmp";
++    FILE* f = std::fopen(tmp.c_str(), "wb");
++    if (!f) throw std::runtime_error("cannot write " + tmp);
++    std::vector<char> iobuf(8 << 20);
++    std::setvbuf(f, iobuf.data(), _IOFBF, iobuf.size());
++    writer w{f, tmp};
++    size_t size = 0;
++    try {
++        w.u32(0x67677371); w.u32(4);                      // LLAMA_STATE_SEQ_MAGIC, VERSION
++        std::vector<int32_t> toks;                        // server_tokens::serialize
++        toks.reserve(P + 4);
++        toks.push_back(-1); toks.push_back(1); toks.push_back(P);
++        toks.insert(toks.end(), ids.begin(), ids.begin() + P);
++        toks.push_back(0);
++        w.u32((uint32_t)toks.size());
++        w.raw(toks.data(), toks.size() * 4);
++        std::vector<int32_t> meta((size_t)P * 6);         // pos, n_seq_id, ext {x, y, tok}, seq 0
++        for (int i = 0; i < P; ++i) {
++            int32_t* m = &meta[(size_t)i * 6];
++            m[0] = i; m[1] = 1; m[2] = i; m[3] = i; m[4] = ids[i]; m[5] = 0;
++        }
++        // attention cache
++        w.u32(n_stream); w.u32(P); w.raw(meta.data(), meta.size() * 4);
++        w.u32(0); w.u32(N_ATTN); w.u32(0); w.u32(0);
++        std::vector<_Float16> h16((size_t)P * KVD);
++        for (int kind = 0; kind < 2; ++kind)
++            for (int a = 0; a < N_ATTN; ++a) {
++                const std::vector<u16>& src = kind ? s.vc[a] : s.kc[a];
++                if (src.size() != (size_t)P * KVD) throw std::runtime_error("a K/V array of the snapshot has the wrong size");
++                const size_t n = src.size();
++#pragma omp parallel for schedule(static)
++                for (size_t i = 0; i < n; ++i) {
++                    const uint32_t bits = (uint32_t)src[i] << 16;
++                    float x;
++                    std::memcpy(&x, &bits, 4);
++                    h16[i] = (_Float16)x;
++                }
++                w.i32(1); w.u64(KVD * 2); w.raw(h16.data(), n * 2);
++            }
++        for (int i = 1; i < n_stream; ++i) w.u32(0);
++        // recurrent cache: 1 cell, its pos, n_seq_id 0 (as native), no pending tokens
++        w.u32(1); w.i32(P - 1); w.u32(0); w.u32(0);
++        w.u32(0); w.u32(NL);
++        std::vector<float> rows((size_t)9 * CW), pr((size_t)15 * CW);
++        for (int il = 0; il < NL; ++il) {
++            if (il % 4 == 3) continue;
++            if (s.conv[il].size() != (size_t)3 * CW) throw std::runtime_error("a conv array of the snapshot has the wrong size");
++            std::fill(rows.begin(), rows.end(), 0.0f);
++            for (int t = 0; t < 3; ++t) {
++                const float* c = &s.conv[il][(size_t)ring(P - 3 + t, 3) * CW];
++                float* r = &rows[(size_t)t * CW];
++                std::memcpy(r, c, (size_t)(CW / 2) * 4);
++                for (int h = 0; h < VH; ++h) std::memcpy(r + CW / 2 + h * VD, c + CW / 2 + vperm(h) * VD, (size_t)VD * 4);
++            }
++            w.i32(0); w.u64(rows.size() * 4); w.raw(rows.data(), rows.size() * 4);
++            if (il == 1) {                                // the PLE history travels with layer 1
++                if (s.ple_hist.size() != (size_t)9 * CW) throw std::runtime_error("the PLE history of the snapshot has the wrong size");
++                std::fill(pr.begin(), pr.end(), 0.0f);
++                for (int t = 0; t < 9; ++t)
++                    std::memcpy(&pr[(size_t)t * CW], &s.ple_hist[(size_t)ring(P - 9 + t, 9) * CW], (size_t)CW * 4);
++                w.u64(pr.size() * 4); w.raw(pr.data(), pr.size() * 4);
++            }
++        }
++        std::vector<float> ss((size_t)VH * VD * VD);
++        for (int il = 0; il < NL; ++il) {
++            if (il % 4 == 3) continue;
++            if (s.ssm[il].size() != ss.size()) throw std::runtime_error("an ssm array of the snapshot has the wrong size");
++            for (int h = 0; h < VH; ++h) {
++                const float* src = &s.ssm[il][(size_t)vperm(h) * VD * VD];
++                float* dst = &ss[(size_t)h * VD * VD];
++                for (int i = 0; i < VD; ++i)
++                    for (int j = 0; j < VD; ++j) dst[i * VD + j] = src[j * VD + i];
++            }
++            w.i32(0); w.u64(ss.size() * 4); w.raw(ss.data(), ss.size() * 4);
++        }
++        const std::vector<char> zeros(98304, 0);          // pending rollback entries: empty
++        for (int il = 0; il < NL; ++il) {
++            if (il % 4 == 3) continue;
++            for (size_t nb : {(size_t)49152, (size_t)98304, (size_t)1536}) { w.u64(nb); w.raw(zeros.data(), nb); }
++        }
++        // indexer cache
++        w.u32(n_stream); w.u32(P); w.raw(meta.data(), meta.size() * 4);
++        w.u32(0); w.u32(N_ATTN); w.u32(0); w.u32(0);
++        std::vector<_Float16> k16((size_t)P * 2 * IDX_DH);
++        for (int a = 0; a < N_ATTN; ++a) {
++            if (s.idx_raw[a].size() != (size_t)P * IDX_DH) throw std::runtime_error("an indexer array of the snapshot has the wrong size");
++            const float* raw = s.idx_raw[a].data();
++            const float* pool = s.idx_pool[a].data();
++            const int n_pool = (int)(s.idx_pool[a].size() / IDX_DH);
++#pragma omp parallel for schedule(static)
++            for (int i = 0; i < P; ++i) {
++                _Float16* k = &k16[(size_t)i * 2 * IDX_DH];
++                for (int j = 0; j < IDX_DH; ++j) k[j] = (_Float16)raw[(size_t)i * IDX_DH + j];
++                const int g = i / IDX_POOL;
++                if (g < n_pool) for (int j = 0; j < IDX_DH; ++j) k[IDX_DH + j] = (_Float16)pool[(size_t)g * IDX_DH + j];
++                else for (int j = 0; j < IDX_DH; ++j) k[IDX_DH + j] = (_Float16)0.0f;
++            }
++            w.i32(1); w.u64(2 * IDX_DH * 2); w.raw(k16.data(), k16.size() * 2);
++        }
++        for (int i = 1; i < n_stream; ++i) w.u32(0);
++        size = (size_t)std::ftell(f);
++    } catch (...) {
++        std::fclose(f);
++        std::remove(tmp.c_str());
++        throw;
++    }
++    if (std::fclose(f) != 0 || std::rename(tmp.c_str(), path.c_str()) != 0) throw std::runtime_error("cannot write " + path);
++    return size;
++}
++
++/// \brief read a Q4MSNAP1 dump (q4m_run --dump) back into a snapshot
++inline void read_snapshot(const std::string& path, snapshot& s) {
++    FILE* f = std::fopen(path.c_str(), "rb");
++    if (!f) throw std::runtime_error("cannot open " + path);
++    auto get = [&](void* p, size_t n) {
++        if (n && std::fread(p, 1, n, f) != n) { std::fclose(f); throw std::runtime_error(path + ": truncated"); }
++    };
++    char magic[8];
++    int32_t hdr[6];
++    get(magic, 8); get(hdr, sizeof hdr);
++    if (std::memcmp(magic, "Q4MSNAP1", 8) != 0 || hdr[3] != NL || hdr[4] != N_ATTN || hdr[5] != KVD) {
++        std::fclose(f);
++        throw std::runtime_error(path + ": not a Q4MSNAP1 dump of this model");
++    }
++    s.length = hdr[0]; s.kv_from = hdr[1]; s.next_pos = hdr[2];
++    auto arr = [&](auto& v) {
++        uint64_t c;
++        get(&c, 8);
++        v.resize(c);
++        get(v.data(), c * sizeof(v[0]));
++    };
++    arr(s.tokens); arr(s.pos);
++    for (int i = 0; i < N_ATTN; ++i) arr(s.kc[i]);
++    for (int i = 0; i < N_ATTN; ++i) arr(s.vc[i]);
++    for (int i = 0; i < N_ATTN; ++i) arr(s.idx_raw[i]);
++    for (int i = 0; i < N_ATTN; ++i) arr(s.idx_pool[i]);
++    for (int i = 0; i < NL; ++i) arr(s.conv[i]);
++    for (int i = 0; i < NL; ++i) arr(s.ssm[i]);
++    arr(s.ple_hist);
++    std::fclose(f);
++    s.filled = true;
++}
++
++}  // namespace q4m
+diff --git a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp
+index cdd740d..8cafc22 100644
+--- a/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp
++++ b/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu/tools/q4m_run.cpp
+@@ -39,6 +39,7 @@
+ #include "../qwen4_moe_prefill.hpp"
+ #include "../qwen4_moe_verify.hpp"
+ #include "../speculate/dflash2_draft.hpp"
++#include "q4m_llama_state.hpp"
+ #include "npu_utils/flm_runtime.hpp"
+ #include "npu_utils/npu_utils.hpp"
+ 
+@@ -320,21 +321,37 @@ void run_spec(model& m, q4m_dflash2::drafter& dr, const std::string& key, const
+ ///        format: magic "Q4MSNAP1", int32 length, kv_from, next_pos, NL, N_ATTN, KVD, then u64-count-prefixed arrays:
+ ///        tokens(i32), pos(i32), kc[N_ATTN](u16 bf16), vc[N_ATTN](u16), idx_raw[N_ATTN](f32), idx_pool[N_ATTN](f32),
+ ///        conv[NL](f32), ssm[NL](f32), ple_hist(f32)
+-void dump_state(model& m, const std::string& key, const std::vector<int>& ids, int chunk, const std::string& dir) {
++///        llama_streams > 0: write <dir>/<key>.bin instead, a llama.cpp slot file for a server with that many KV streams
++void dump_state(model& m, const std::string& key, const std::vector<int>& ids, int chunk, const std::string& dir,
++                int llama_streams = 0) {
+     using clk = std::chrono::steady_clock;
+     m.reset();
+     const int n = (int)ids.size() - 1;
++    // shared experts (Q4M_SHARED_MANIFEST): the decode has no routed experts, so no pass of one token: a last pass of 1
++    // takes one token of the pass before it
++    const bool no_single = std::getenv("Q4M_SHARED_MANIFEST") && *std::getenv("Q4M_SHARED_MANIFEST");
++    if (no_single && n < 2) throw std::runtime_error("a prompt of " + std::to_string(n + 1) + " tokens: shared experts prefill 2 or more");
+     const auto t0 = clk::now();
+-    for (int i = 0; i < n; i += chunk) {
+-        const int T = std::min(chunk, n - i);
++    for (int i = 0; i < n;) {
++        int T = std::min(chunk, n - i);
++        if (no_single && n - i - T == 1) T--;
+         std::vector<float> h((size_t)T * D);
+         m.forward(ids.data() + i, T, h.data());
++        i += T;
+     }
+     const double pre_s = std::chrono::duration<double>(clk::now() - t0).count();
+     snapshot s;
+     const auto t1 = clk::now();
+     m.save(s, 0);
+     const double save_ms = std::chrono::duration<double, std::milli>(clk::now() - t1).count();
++    if (llama_streams > 0) {
++        const auto t2 = clk::now();
++        write_llama_state(s, ids, llama_streams, dir + "/" + key + ".bin");
++        const double conv_ms = std::chrono::duration<double, std::milli>(clk::now() - t2).count();
++        std::printf("%s dump: %d tokens prefilled in %.2f s (%.1f tok/s), save %.1f ms, llama state %.1f ms\n", key.c_str(), n,
++                    pre_s, n / pre_s, save_ms, conv_ms);
++        return;
++    }
+     FILE* f = std::fopen((dir + "/" + key + ".snap").c_str(), "wb");
+     if (!f) throw std::runtime_error("cannot write " + dir + "/" + key + ".snap");
+     std::fwrite("Q4MSNAP1", 1, 8, f);
+@@ -363,6 +380,21 @@ int main(int argc, char** argv) {
+     std::string npu, prefill, verify, draft_path;
+     std::string dump_dir, serve_dir;
+     std::vector<std::string> args;
++    if (argc == 6 && std::string(argv[1]) == "--snap2llama") {   // offline: <in.snap> <ids.json> <n_stream> <out.bin>
++        try {
++            std::ifstream jf(argv[3]);
++            auto j = nlohmann::json::parse(jf);
++            if (j.is_object()) j = j.begin().value()["ids"];
++            const std::vector<int> ids = j.get<std::vector<int>>();
++            snapshot s;
++            read_snapshot(argv[2], s);
++            const auto t0 = std::chrono::steady_clock::now();
++            const size_t bytes = write_llama_state(s, ids, std::stoi(argv[4]), argv[5]);
++            std::printf("%d tokens, %zu bytes, llama state %.1f ms\n", s.length, bytes,
++                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
++            return 0;
++        } catch (const std::exception& e) { std::fprintf(stderr, "error: %s\n", e.what()); return 1; }
++    }
+     for (int i = 1; i < argc; ++i) {
+         const std::string a = argv[i];
+         if (a == "--logits") logits = true;
+@@ -381,8 +413,9 @@ int main(int argc, char** argv) {
+     }
+     if (args.size() < (serve_dir.empty() ? 2u : 1u)) {
+         std::fprintf(stderr, "usage: %s [--logits] [--chunk N] [--max-len N] [--decode N] <model_dir> <prompt_ids.json> [out.txt] [prompt keys ...]\n"
+-                             "       %s --serve <dir> [--chunk N] [--max-len N] --npu X --prefill Y <model_dir>\n",
+-                     argv[0], argv[0]);
++                             "       %s --serve <dir> [--chunk N] [--max-len N] --npu X --prefill Y <model_dir>\n"
++                             "       %s --snap2llama <in.snap> <ids.json> <n_stream> <out.bin>\n",
++                     argv[0], argv[0], argv[0]);
+         return 2;
+     }
+     const std::string dir = args[0];
+@@ -445,7 +478,10 @@ int main(int argc, char** argv) {
+                 catch (const std::exception& e) { std::printf("req error: %s\n", e.what()); }
+                 std::remove(req.c_str());
+                 for (auto it = r.begin(); it != r.end(); ++it) {
+-                    try { dump_state(m, it.key(), it.value()["ids"].get<std::vector<int>>(), chunk, serve_dir); }
++                    try {
++                        dump_state(m, it.key(), it.value()["ids"].get<std::vector<int>>(), chunk, serve_dir,
++                                   it.value().value("llama_streams", 0));
++                    }
+                     catch (const std::exception& e) { std::printf("%s error: %s\n", it.key().c_str(), e.what()); }
+                     std::fflush(stdout);
+                 }
