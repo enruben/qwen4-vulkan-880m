@@ -1,0 +1,128 @@
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.6 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 10 layers packed, 0.5 GB, 0.4 s
+qwen4_moe npu: 20 layers packed, 1.1 GB, 0.7 s
+qwen4_moe npu: 30 layers packed, 1.6 GB, 1.0 s
+qwen4_moe npu: 40 layers packed, 2.1 GB, 1.2 s
+qwen4_moe npu: persistent decode (io 7fef3c800000, watchdog 60000 polls)
+qwen4_moe npu: 2.73 GB of weights in 1.3 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.0 s
+qwen4_moe prefill: rerun layer 6 gate_up fmt 2 rows 26304: 805 of 13467648 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 16 gate_up fmt 2 rows 26880: 375 of 13762560 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 16 down fmt 4 rows 26880: 65019 of 55050240 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 22 gate_up fmt 2 rows 27072: 22016 of 13860864 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 23 gate_up fmt 2 rows 27136: 0 of 13893632 differ, non-finite 57344 / 57344
+qwen4_moe prefill: rerun layer 23 down fmt 4 rows 27136: 0 of 55574528 differ, non-finite 229376 / 229376
+qwen4_moe prefill: rerun layer 24 gate_up fmt 3 rows 28032: 0 of 14352384 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 24 down fmt 4 rows 28032: 0 of 57409536 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 25 gate_up fmt 3 rows 28608: 0 of 14647296 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 25 down fmt 4 rows 28608: 0 of 58589184 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 26 gate_up fmt 3 rows 27456: 0 of 14057472 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 26 down fmt 4 rows 27456: 0 of 56229888 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 27 gate_up fmt 3 rows 28480: 0 of 14581760 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 27 down fmt 4 rows 28480: 0 of 58327040 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 28 gate_up fmt 3 rows 27904: 0 of 14286848 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 28 down fmt 4 rows 27904: 0 of 57147392 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 29 gate_up fmt 3 rows 27968: 0 of 14319616 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 29 down fmt 4 rows 27968: 0 of 57278464 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 30 gate_up fmt 3 rows 28288: 0 of 14483456 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 30 down fmt 4 rows 28288: 0 of 57933824 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 31 gate_up fmt 3 rows 27584: 0 of 14123008 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 31 down fmt 4 rows 27584: 0 of 56492032 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 32 gate_up fmt 3 rows 27968: 0 of 14319616 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 32 down fmt 4 rows 27968: 0 of 57278464 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 33 gate_up fmt 3 rows 28480: 0 of 14581760 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 33 down fmt 4 rows 28480: 0 of 58327040 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 34 gate_up fmt 3 rows 27328: 0 of 13991936 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 34 down fmt 4 rows 27328: 0 of 55967744 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 35 gate_up fmt 3 rows 27456: 0 of 14057472 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 35 down fmt 4 rows 27456: 0 of 56229888 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 36 gate_up fmt 3 rows 27008: 0 of 13828096 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 36 down fmt 4 rows 27008: 0 of 55312384 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 37 gate_up fmt 3 rows 26688: 0 of 13664256 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 37 down fmt 4 rows 26688: 0 of 54657024 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 38 gate_up fmt 3 rows 26432: 0 of 13533184 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 38 down fmt 4 rows 26432: 0 of 54132736 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 39 gate_up fmt 3 rows 26880: 0 of 13762560 differ, non-finite 5816320 / 5816320
+qwen4_moe prefill: rerun layer 39 down fmt 4 rows 26880: 0 of 55050240 differ, non-finite 23265280 / 23265280
+qwen4_moe prefill: rerun layer 1 gate_up fmt 2 rows 25856: 15 of 13238272 differ, non-finite 0 / 0
+qwen4_moe prefill: rerun layer 24 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 24 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 25 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 25 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 26 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 26 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 27 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 27 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 28 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 28 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 29 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 29 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 30 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 30 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 31 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 31 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 32 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 32 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 33 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 33 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 34 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 34 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 35 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 35 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 36 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 36 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 37 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 37 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 38 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 38 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 39 gate_up fmt 3 rows 16384: 0 of 8388608 differ, non-finite 8388608 / 8388608
+qwen4_moe prefill: rerun layer 39 down fmt 4 rows 16384: 0 of 33554432 differ, non-finite 33554432 / 33554432
+qwen4_moe prefill: rerun layer 24 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 24 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 25 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 25 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 26 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 26 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 27 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 27 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 28 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 28 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 29 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 29 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 30 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 30 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 31 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 31 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 32 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 32 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 33 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 33 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 34 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 34 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 35 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 35 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 36 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 36 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 37 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 37 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 38 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 38 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+qwen4_moe prefill: rerun layer 39 gate_up fmt 3 rows 2560: 0 of 1310720 differ, non-finite 1286144 / 1286144
+qwen4_moe prefill: rerun layer 39 down fmt 4 rows 2560: 0 of 5242880 differ, non-finite 5144576 / 5144576
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1204.18    4.80     5.04   1716.07
+  in_proj      350   1254.32   12.85     3.17   1411.37
+  out_proj     350    624.57    9.14     4.94    883.15
+  shexp        400    520.27    4.11     2.38
+  exp_gu       400   4333.36    2.63   954.82
+  exp_dn       400   3375.42    1.69   316.61
+  moe (shexp + experts + host glue) 17015.44 ms; sequences written 2367.90 ms (commands 1235.32); npu 11312.11 ms; products 21026.03 ms
+  host glue: bf16 conversion / gather / combine 1132.53 ms, buffer syncs 794.17 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 138 ms
+npu decode: 2.73 GB of weights, setup 1.3 s
+npu prefill: /b/prefill_overlay_gguf.xclbin
+q8k dump: 8506 tokens prefilled in 29.53 s (288.1 tok/s), save 42.4 ms
+0 positions of 1 prompts: n-gram rows hashed + gathered (cold page cache counts), 29662968.1 us/position

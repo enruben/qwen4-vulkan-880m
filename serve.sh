@@ -8,6 +8,9 @@
 #
 # MODE=hybrid ./serve.sh: two agents at once, long prefills on the NPU (FastFlowLM) while the other agent keeps decoding
 # on the iGPU. Experimental, needs HYBRID=1 ./install.sh first; see "Hybrid mode" in README.md.
+#   HYBRID_SLOTS=4     agents (llama-server slots); CTX is split between them.
+#   HYBRID_SHARED=1    one copy of the routed experts for both engines (MODEL must be the fused GGUF of
+#                      optim/fuse_gate_up.py) and the NPU reads llama.cpp's token and n-gram tables (IQ4_NL) from it.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LLAMA_DIR="${LLAMA_DIR:-$HERE/llama.cpp}"
@@ -18,7 +21,7 @@ PORT="${PORT:-8090}"
 MODE="${MODE:-normal}"
 case "$MODE" in
   normal) CTX="${CTX:-65536}" ;;
-  hybrid) CTX="${CTX:-32768}" ;;   # split between the 2 slots (16K each); 64K does not fit next to the NPU engine
+  hybrid) CTX="${CTX:-32768}" ;;   # split between the slots (2 x 16K); 64K does not fit unless HYBRID_SHARED=1
   *) echo "MODE must be normal or hybrid" >&2; exit 2 ;;
 esac
 
@@ -39,8 +42,13 @@ export LLAMA_MTP_HNORM_GLOBAL="${LLAMA_MTP_HNORM_GLOBAL:-1}"    # MTP hnorm over
 
 # Memory: the per-layer token table (10.7 GiB) stays on the CPU and is read lazily from the mmapped file
 # (32.5 GiB in use with the 2048-token batches, 10.7 GiB more without it). LOW_MEMORY=0 loads it into RAM.
-MEM=(-ot per_layer_token_embd=CPU --lazy-mode on)
-[ "${LOW_MEMORY:-1}" = 0 ] && MEM=(-ot per_layer_token_embd=CPU)
+# (one -ot only: a second one replaces the first)
+OT=per_layer_token_embd=CPU
+if [ "$MODE" = hybrid ] && [ "${HYBRID_SHARED:-0}" = 1 ]; then
+  OT="$OT,ffn_(gate_up|down)_exps=Vulkan0_Shared"   # the routed experts in a memfd the NPU engine maps (patch 0031)
+fi
+MEM=(-ot "$OT" --lazy-mode on)
+[ "${LOW_MEMORY:-1}" = 0 ] && MEM=(-ot "$OT")
 
 # Expert matmuls of the 3-token MTP verify: one dispatch per token for the down matrices (k=512), +1.2 % decode.
 export GGML_VK_MMV_ID_DEDUP_N3_MIN_K="${GGML_VK_MMV_ID_DEDUP_N3_MIN_K:-1024}"
@@ -78,7 +86,7 @@ LLAMA=("$LLAMA_DIR/build/bin/llama-server" -m "$MODEL" --alias qwen4-35b-a3b --j
 # container) and tools/hybrid_proxy.py on $PORT, which sends a long new prompt to the NPU while the other slot decodes.
 die() { echo "error: $*" >&2; exit 1; }
 FLM_DIR="${FLM_DIR:-$HERE/fastflowlm}"
-Q4M_BIN="$FLM_DIR/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin"
+Q4M_BIN="${Q4M_BIN:-$FLM_DIR/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin}"
 FLM_MODEL="${FLM_MODEL:-$MODEL_DIR/flm/models/Qwen4-35B-A3B-NPU2}"
 XCL=/opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2
 [ -x "$Q4M_BIN/q4m_run" ] || die "no $Q4M_BIN/q4m_run: run HYBRID=1 ./install.sh first"
@@ -94,13 +102,34 @@ fi
 INNER_PORT="${INNER_PORT:-$((PORT + 1))}"
 STATE_DIR="${STATE_DIR:-$HERE/.hybrid-state}"   # slot files, 0.2-2 GB each while a handoff runs; on disk, not tmpfs
 mkdir -p "$STATE_DIR"
-rm -f "${STATE_DIR:?}"/req.json "${STATE_DIR:?}"/*.snap "${STATE_DIR:?}"/*.bin
+rm -f "${STATE_DIR:?}"/req.json "${STATE_DIR:?}"/*.snap "${STATE_DIR:?}"/*.bin "${STATE_DIR:?}"/*manifest.json
+SLOTS="${HYBRID_SLOTS:-2}"
+# longest prompt for the NPU: its buffers are sized for it (HYBRID_NPU_MAX, 32768 by default, never above a slot)
+NPU_MAX=$((CTX / SLOTS)); [ "$NPU_MAX" -gt "${HYBRID_NPU_MAX:-32768}" ] && NPU_MAX="${HYBRID_NPU_MAX:-32768}"
+PREFILL_XCL="$XCL/prefill_overlay.xclbin"
+FLM_PRE=(); FLM_OPT=()
+if [ "${HYBRID_SHARED:-0}" = 1 ]; then
+  # Shared experts: llama-server keeps them in a memfd and publishes a manifest; the launcher hands the memfd to the
+  # NPU engine, which reads them with the GGUF overlay. The NPU engine also reads the token embedding and the n-gram
+  # table of the same GGUF, so its prefill starts from the same input rows as llama.cpp (optim/PLAN.md, 25-dic).
+  [ -f "$Q4M_BIN/prefill_overlay_gguf.xclbin" ] || die "no GGUF overlay in $Q4M_BIN (HYBRID=1 ./install.sh with the aie-build image)"
+  [ "$(cat /proc/sys/vm/compact_unevictable_allowed)" = 0 ] \
+    || die "vm.compact_unevictable_allowed must be 0 (memory compaction corrupts the NPU's reads of the shared experts)"
+  mapfile -t OFFS < <("$HERE/.venv/bin/python" -I "$HERE/tools/gguf_offsets.py" "$MODEL" token_embd.weight:IQ4_NL per_layer_token_embd.weight:IQ4_NL)
+  [ "${#OFFS[@]}" = 2 ] || die "$MODEL: token_embd / per_layer_token_embd are not IQ4_NL tensors of one file (use the fused GGUF)"
+  export GGML_VK_SHARED_EXPERTS="$STATE_DIR/llama-manifest.json"
+  PREFILL_XCL=/b/prefill_overlay_gguf.xclbin
+  FLM_PRE=("$HERE/.venv/bin/python" -I "$HERE/tools/flm_shared_launch.py" --from "$GGML_VK_SHARED_EXPERTS"
+           --manifest "$STATE_DIR/manifest.json" --)
+  FLM_OPT=(-v "$MODEL:/ud.gguf:ro" -e Q4M_SHARED_MANIFEST=/h/manifest.json
+           -e "Q4M_EMBD_IQ4NL=/ud.gguf,${OFFS[0]}" -e "Q4M_PLE_IQ4NL=/ud.gguf,${OFFS[1]}")
+fi
 # CPU split measured on the Ryzen AI 9 365: llama.cpp on the Zen5 cores, the NPU engine on all 20 threads (its attention
 # and delta rule run on the CPU). FLM_CPUS=4-9,14-19 (Zen5c only) keeps more decode speed and delays the handoff.
 LLAMA_CPUS="${LLAMA_CPUS:-0-3,10-13}"
 FLM_CPUS="${FLM_CPUS:-0-19}"
 NAME="qwen4-npu-$PORT"
-taskset -c "$LLAMA_CPUS" "${LLAMA[@]}" --host 127.0.0.1 --port "$INNER_PORT" -np 2 --slot-save-path "$STATE_DIR" \
+taskset -c "$LLAMA_CPUS" "${LLAMA[@]}" --host 127.0.0.1 --port "$INNER_PORT" -np "$SLOTS" --slot-save-path "$STATE_DIR" \
   -t 4 -tb 8 "$@" &
 LLAMA_PID=$!
 PROXY_PID=
@@ -109,12 +138,13 @@ PROXY_PID=
 trap 'podman stop -t 5 "$NAME" >/dev/null 2>&1; kill $PROXY_PID $LLAMA_PID 2>/dev/null; wait $PROXY_PID $LLAMA_PID 2>/dev/null' EXIT
 trap 'exit 130' INT TERM
 "$HERE/.venv/bin/python" -I "$HERE/tools/hybrid_proxy.py" --listen "$HOST:$PORT" \
-  --upstream "http://127.0.0.1:$INNER_PORT" --slots 2 --state-dir "$STATE_DIR" \
-  --npu-min "${NPU_MIN:-4096}" --npu-max "$((CTX / 2))" -- \
-  podman run --rm --init --name "$NAME" --network none --device /dev/accel/accel0 --ulimit memlock=-1:-1 \
+  --upstream "http://127.0.0.1:$INNER_PORT" --slots "$SLOTS" --state-dir "$STATE_DIR" \
+  --npu-min "${NPU_MIN:-4096}" --npu-max "$NPU_MAX" --npu-bias "${NPU_BIAS:-1.0}" \
+  --npu-rate "${NPU_RATE:-340}" --igpu-rate "${IGPU_RATE:-400}" -- \
+  "${FLM_PRE[@]}" podman run --rm --init --name "$NAME" --network none --device /dev/accel/accel0 --ulimit memlock=-1:-1 \
     --group-add keep-groups --security-opt label=disable \
-    -v "$FLM_MODEL:/model:ro" -v "$STATE_DIR:/h" -v "$Q4M_BIN:/b:ro" localhost/flm-dev:1.0.16 \
-    taskset -c "$FLM_CPUS" /b/q4m_run --serve /h --chunk 2048 --max-len "$((CTX / 2))" \
-      --npu "$XCL/decode.xclbin" --prefill "$XCL/prefill_overlay.xclbin" /model &
+    -v "$FLM_MODEL:/model:ro" -v "$STATE_DIR:/h" -v "$Q4M_BIN:/b:ro" "${FLM_OPT[@]}" localhost/flm-dev:1.0.16 \
+    taskset -c "$FLM_CPUS" /b/q4m_run --serve /h --chunk 2048 --max-len "$NPU_MAX" \
+      --npu "$XCL/decode.xclbin" --prefill "$PREFILL_XCL" /model &
 PROXY_PID=$!
 wait $PROXY_PID

@@ -85,11 +85,33 @@ if [ "$HYBRID" = 1 ]; then
     || podman build -t "flm-dev:$FLM_VERSION" -f "$HERE/hybrid/Containerfile.dev" "$HERE/hybrid"
   [ -d "$FLM_DIR/.git" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch "v$FLM_VERSION" \
     https://github.com/ROCm/FastFlowLM "$FLM_DIR"
-  if ! git -C "$FLM_DIR" apply --reverse --check "$HERE/patches/flm/q4m_run-dump-serve.patch" 2>/dev/null; then
-    git -C "$FLM_DIR" apply "$HERE/patches/flm/q4m_run-dump-serve.patch" || die "the q4m_run patch did not apply"
+  # q4m_run --dump / --serve, then the shared experts (Q4M_SHARED_MANIFEST: the NPU reads llama.cpp's GGUF experts in
+  # place with the GGUF kernel of the prefill overlay, also in the second patch)
+  FP="$HERE/patches/flm"
+  if ! git -C "$FLM_DIR" apply --reverse --check "$FP/qwen4-shared-experts.patch" 2>/dev/null; then
+    if ! git -C "$FLM_DIR" apply --reverse --check "$FP/q4m_run-dump-serve.patch" 2>/dev/null; then
+      git -C "$FLM_DIR" apply "$FP/q4m_run-dump-serve.patch" || die "the q4m_run patch did not apply"
+    fi
+    git -C "$FLM_DIR" apply "$FP/qwen4-shared-experts.patch" || die "the shared experts patch did not apply"
+  fi
+  # the NPU engine reads llama.cpp's token embedding and n-gram table (IQ4_NL) from the GGUF: same input rows as the iGPU
+  if ! git -C "$FLM_DIR" apply --reverse --check "$FP/qwen4-ud-tables.patch" 2>/dev/null; then
+    git -C "$FLM_DIR" apply "$FP/qwen4-ud-tables.patch" || die "the UD tables patch did not apply"
   fi
   podman run --rm --security-opt label=disable -v "$FLM_DIR:/src" -w /src/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu "localhost/flm-dev:$FLM_VERSION" \
     make harness CXX=g++ FLM_MARCH=-march=native -j "$(nproc)" >/dev/null
+  # the GGUF prefill overlay (shared experts) next to q4m_run, from its build (make bitstream needs the AIE toolchain
+  # image localhost/aie-build:flm; without it the hybrid mode keeps FastFlowLM's own experts)
+  OVL="$FLM_DIR/flm-dev-kit/FLM_Xclbin/Qwen4/prefill_overlay"
+  if podman image exists localhost/aie-build:flm; then   # make: a no-op when the build is current
+    podman run --rm --user 0 --security-opt label=disable -e HOME=/tmp -v "$FLM_DIR/flm-dev-kit/FLM_Xclbin:/src" \
+      -w /src/Qwen4/prefill_overlay localhost/aie-build:flm bash -lc 'make bitstream' >/dev/null || die "the overlay build failed"
+  fi
+  if [ -f "$OVL/build/xclbins/overlay.xclbin" ]; then
+    install -m 644 "$OVL/build/xclbins/overlay.xclbin" "$FLM_DIR/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin/prefill_overlay_gguf.xclbin"
+  else
+    echo "warning: no $OVL/build/xclbins/overlay.xclbin (no AIE toolchain image): shared experts unavailable"
+  fi
   [ -x "$HERE/.venv/bin/python" ] || { python3 -m venv "$HERE/.venv"; "$HERE/.venv/bin/pip" install -q "$LLAMA_DIR/gguf-py"; }
   echo "q4m_run: $FLM_DIR/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin/q4m_run"
 fi

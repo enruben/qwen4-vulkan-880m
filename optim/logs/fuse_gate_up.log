@@ -1,0 +1,26 @@
+qwen4exp: 872 tensors (40 fused layers: 0..39), 68 KVs, data 33.74 GiB at 11005952
+  100/872  0.1 GiB  2579 MiB/s
+  200/872  0.2 GiB  2948 MiB/s
+  300/872  0.2 GiB  3009 MiB/s
+  400/872  0.3 GiB  3074 MiB/s
+  500/872  12.7 GiB  318 MiB/s
+  600/872  20.3 GiB  313 MiB/s
+  700/872  21.2 GiB  326 MiB/s
+  800/872  21.7 GiB  319 MiB/s
+written /home/rub/.lmstudio/models/qwen4-test/Qwen4-35B-A3B-UD-Q4_K_XL-fused.gguf: 33.75 GiB in 113 s
+alignment 4096: 872/872 tensors aligned
+  blk.0 (Q4_K) expert 0: gate == up ==
+  blk.0 (Q4_K) expert 127: gate == up ==
+  blk.0 (Q4_K) expert 255: gate == up ==
+  blk.0 whole tensor sha256 ==
+  blk.23 (Q4_K) expert 0: gate == up ==
+  blk.23 (Q4_K) expert 127: gate == up ==
+  blk.23 (Q4_K) expert 255: gate == up ==
+  blk.23 whole tensor sha256 ==
+  blk.39 (Q5_K) expert 0: gate == up ==
+  blk.39 (Q5_K) expert 127: gate == up ==
+  blk.39 (Q5_K) expert 255: gate == up ==
+  blk.39 whole tensor sha256 ==
+copied tensors: 832, missing: []
+verify-all: 832/832 copied tensors byte-identical
+VERIFY OK

@@ -1,0 +1,69 @@
+23:08:40 inicio: avail 50 GiB
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+23:09:03 servidor listo en 23 s, mem 32.8 GiB
+23:09:03 == seq4 (1/8), RAM [43.5, 0]
+23:10:03   ... 60 s, 0 trozos, RAM 52 °C
+23:11:03   ... 120 s, 0 trozos, RAM 56 °C
+23:12:03   ... 180 s, 0 trozos, RAM 58 °C
+23:13:03   ... 240 s, 0 trozos, RAM 60 °C
+23:14:03   ... 300 s, 0 trozos, RAM 61 °C
+23:15:03   ... 360 s, 0 trozos, RAM 62 °C
+23:16:03   ... 420 s, 0 trozos, RAM 62 °C
+23:17:03   ... 480 s, 0 trozos, RAM 63 °C
+23:18:03   ... 540 s, 0 trozos, RAM 63 °C
+23:19:03   ... 600 s, 0 trozos, RAM 64 °C
+23:20:03   ... 660 s, 0 trozos, RAM 64 °C
+23:21:03   ... 720 s, 0 trozos, RAM 64 °C
+23:22:03   ... 780 s, 0 trozos, RAM 64 °C
+23:23:03   ... 840 s, 0 trozos, RAM 64 °C
+23:24:03   ... 900 s, 0 trozos, RAM 64 °C
+23:25:03   ... 960 s, 0 trozos, RAM 64 °C
+23:26:03   ... 1020 s, 0 trozos, RAM 64 °C
+23:27:03   ... 1080 s, 0 trozos, RAM 64 °C
+23:28:03   ... 1140 s, 0 trozos, RAM 64 °C
+23:29:03   ... 1200 s, 0 trozos, RAM 65 °C
+23:30:03   ... 1260 s, 0 trozos, RAM 65 °C
+23:31:03   ... 1320 s, 0 trozos, RAM 65 °C
+23:32:03   ... 1380 s, 0 trozos, RAM 65 °C
+23:33:03   ... 1440 s, 0 trozos, RAM 64 °C
+23:34:03   ... 1500 s, 0 trozos, RAM 65 °C
+23:35:03   ... 1560 s, 0 trozos, RAM 65 °C
+23:36:03   ... 1620 s, 0 trozos, RAM 65 °C
+23:37:03   ... 1680 s, 0 trozos, RAM 65 °C
+Traceback (most recent call last):
+  File "/home/rub/Documentos/qwen4/optim/agentes.py", line 195, in <module>
+    queue(*sys.argv[2:5])
+    ~~~~~^^^^^^^^^^^^^^^^
+  File "/home/rub/Documentos/qwen4/optim/agentes.py", line 186, in queue
+    run(srv.base, mode, n, os.path.join(outdir, f"{k + 1:02d}-{step}.json"))
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rub/Documentos/qwen4/optim/agentes.py", line 143, in run
+    agent(base, i, tag, t0, recs, err)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rub/Documentos/qwen4/optim/agentes.py", line 109, in agent
+    tf, te, text, tm = stream(base, {"prompt": prompt, "n_predict": n_pred, "temperature": 0, "top_k": 1,
+                       ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                     "ignore_eos": True, "id_slot": i, "cache_prompt": True})
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rub/Documentos/qwen4/optim/agentes.py", line 82, in stream
+    for line in r:
+                ^
+  File "/usr/lib64/python3.14/http/client.py", line 727, in readline
+    return super().readline(limit)
+           ~~~~~~~~~~~~~~~~^^^^^^^
+  File "/usr/lib64/python3.14/http/client.py", line 719, in peek
+    return self._peek_chunked(n)
+           ~~~~~~~~~~~~~~~~~~^^^
+  File "/usr/lib64/python3.14/http/client.py", line 757, in _peek_chunked
+    chunk_left = self._get_chunk_left()
+  File "/usr/lib64/python3.14/http/client.py", line 603, in _get_chunk_left
+    chunk_left = self._read_next_chunk_size()
+  File "/usr/lib64/python3.14/http/client.py", line 554, in _read_next_chunk_size
+    line = self.fp.readline(_MAXLINE + 1)
+  File "/usr/lib64/python3.14/socket.py", line 729, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+KeyboardInterrupt
+23:37:51 QUEUE_DONE agentes
+23:37:51 limpieza hecha

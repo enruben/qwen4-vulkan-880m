@@ -1,0 +1,97 @@
+15:57:11 lock tomado; avail 50 GiB
+15:57:11 xclbin GGUF: 32d7733b858d4c89
+15:57:11 warm: avail 50 GiB
+15:57:30 warm: rc 0; 1 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 5.5 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.1 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.2 s
+npu decode: 2.73 GB of weights, setup 1.2 s
+q2k dump: 1822 tokens prefilled in 4.84 s (376.8 tok/s), save 20.1 ms
+15:57:30 own: avail 50 GiB
+15:58:33 own: rc 0; 3 volcados
+qwen4_moe npu: 21.35 GB of weights in 6.9 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 6.9 s
+q16k dump: 16813 tokens prefilled in 34.50 s (487.4 tok/s), save 88.0 ms
+q2k dump: 1822 tokens prefilled in 3.04 s (598.4 tok/s), save 16.1 ms
+q8k dump: 8506 tokens prefilled in 16.26 s (523.1 tok/s), save 51.3 ms
+15:58:33 shared: avail 50 GiB
+15:59:48 shared: rc 0; 3 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.9 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.3 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.4 s
+npu decode: 2.73 GB of weights, setup 1.3 s
+q16k dump: 16813 tokens prefilled in 37.90 s (443.6 tok/s), save 103.1 ms
+q2k dump: 1822 tokens prefilled in 3.35 s (543.2 tok/s), save 19.7 ms
+q8k dump: 8506 tokens prefilled in 19.14 s (444.5 tok/s), save 58.2 ms
+15:59:48 shared2: avail 50 GiB
+16:00:58 shared2: rc 0; 3 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 5.0 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.1 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.4 s
+npu decode: 2.73 GB of weights, setup 1.1 s
+q16k dump: 16813 tokens prefilled in 35.17 s (478.1 tok/s), save 84.9 ms
+q2k dump: 1822 tokens prefilled in 3.27 s (557.3 tok/s), save 14.2 ms
+q8k dump: 8506 tokens prefilled in 17.47 s (486.8 tok/s), save 38.3 ms
+16:00:58 rerun: avail 50 GiB
+16:01:19 rerun: rc 0; 1 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 5.3 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.4 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.4 s
+npu decode: 2.73 GB of weights, setup 1.4 s
+q2k dump: 1822 tokens prefilled in 5.91 s (308.3 tok/s), save 16.5 ms
+rerun: capas con diferencias o no finitos: 0
+16:01:19 own-gx: avail 50 GiB
+16:02:22 own-gx: rc 0; 3 volcados
+qwen4_moe npu: 21.35 GB of weights in 5.5 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 5.5 s
+q16k dump: 16813 tokens prefilled in 35.88 s (468.6 tok/s), save 121.1 ms
+q2k dump: 1822 tokens prefilled in 3.05 s (597.1 tok/s), save 17.0 ms
+q8k dump: 8506 tokens prefilled in 16.43 s (517.7 tok/s), save 43.8 ms
+16:02:22 q2k: own con el xclbin GGUF idéntico byte a byte
+16:02:22 q2k: shared repetible byte a byte
+16:02:22 q8k: own con el xclbin GGUF idéntico byte a byte
+16:02:22 q8k: shared DISTINTO entre ejecuciones
+16:02:23 q16k: own con el xclbin GGUF idéntico byte a byte
+16:02:23 q16k: shared repetible byte a byte
+own q16k dump: 16813 tokens prefilled in 34.50 s (487.4 tok/s), save 88.0 ms
+own q2k dump: 1822 tokens prefilled in 3.04 s (598.4 tok/s), save 16.1 ms
+own q8k dump: 8506 tokens prefilled in 16.26 s (523.1 tok/s), save 51.3 ms
+shared q16k dump: 16813 tokens prefilled in 37.90 s (443.6 tok/s), save 103.1 ms
+shared q2k dump: 1822 tokens prefilled in 3.35 s (543.2 tok/s), save 19.7 ms
+shared q8k dump: 8506 tokens prefilled in 19.14 s (444.5 tok/s), save 58.2 ms
+shared2 q16k dump: 16813 tokens prefilled in 35.17 s (478.1 tok/s), save 84.9 ms
+shared2 q2k dump: 1822 tokens prefilled in 3.27 s (557.3 tok/s), save 14.2 ms
+shared2 q8k dump: 8506 tokens prefilled in 17.47 s (486.8 tok/s), save 38.3 ms
+own-gx q16k dump: 16813 tokens prefilled in 35.88 s (468.6 tok/s), save 121.1 ms
+own-gx q2k dump: 1822 tokens prefilled in 3.05 s (597.1 tok/s), save 17.0 ms
+own-gx q8k dump: 8506 tokens prefilled in 16.43 s (517.7 tok/s), save 43.8 ms
+16:02:23 q2k restaurar own en UD
+restore own: 0.04 s; cont 1 pp + 128 tok @ 24.1 tok/s; greedy igual a la referencia en 14/128 tokens
+  first top: [(57626, -0.3578043282032013), (550, -2.380326271057129), (60856, -2.730748176574707)] | ref: [[57626, -0.8024505376815796], [550, -1.7390044927597046], [8482, -2.203005075454712]]
+  text: Esta función (en realidad, la clase `llama_memory_hybrid` completa) actúa como un **orquestador de memoria híbrida** que
+16:02:40 q2k restaurar shared en UD
+restore shared: 0.04 s; cont 1 pp + 128 tok @ 23.6 tok/s; greedy igual a la referencia en 32/128 tokens
+  first top: [(57626, -0.6235824823379517), (550, -1.6591143608093262), (2, -2.6378722190856934)] | ref: [[57626, -0.8024505376815796], [550, -1.7390044927597046], [8482, -2.203005075454712]]
+  text: Esta función (en realidad, la clase `llama_memory_hybrid`) actúa como un **gestor de memoria unificado** que combina dos
+16:02:56 q8k restaurar own en UD
+restore own: 0.09 s; cont 1 pp + 128 tok @ 24.9 tok/s; greedy igual a la referencia en 0/128 tokens
+  first top: [(1237, -1.3875293731689453), (1465, -1.4660207033157349), (88073, -1.6860904693603516)] | ref: [[2665, -0.8537620306015015], [1465, -1.3764861822128296], [32, -2.551781177520752]]
+  text: Tras revisar los dos archivos de código de `llama.cpp` (específicamente relacionados con la gestión de la caché KV, rota
+16:03:11 q8k restaurar shared en UD
+restore shared: 0.11 s; cont 1 pp + 128 tok @ 13.3 tok/s; greedy igual a la referencia en 0/128 tokens
+  first top: [(8, None), (9, None), (4, None)] | ref: [[2665, -0.8537620306015015], [1465, -1.3764861822128296], [32, -2.551781177520752]]
+  text: !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+16:03:30 q16k restaurar own en UD
+restore own: 0.06 s; cont 1 pp + 128 tok @ 27.2 tok/s; greedy igual a la referencia en 0/128 tokens
+  first top: [(53, -0.9589005708694458), (550, -2.370152473449707), (47, -2.4231128692626953)] | ref: [[13386, -1.4296258687973022], [2665, -1.8106988668441772], [53, -2.0060245990753174]]
+  text: Voy a explorar el workspace para revisar estos ficheros en su contexto real.  **Tool Call: List the 3rd-party directory*
+16:03:42 q16k restaurar shared en UD
+restore shared: 0.15 s; cont 1 pp + 128 tok @ 24.1 tok/s; greedy igual a la referencia en 0/128 tokens
+  first top: [(28629, -1.967903733253479), (13386, -2.03412127494812), (53, -2.0513064861297607)] | ref: [[13386, -1.4296258687973022], [2665, -1.8106988668441772], [53, -2.0060245990753174]]
+  text: Los tres ficheros forman parte de la jerarquía de **gestión de memoria** (KV cache y estados recurrentes) en el framewor
+16:03:55 QUEUE_DONE shx3
+16:03:55 limpieza hecha

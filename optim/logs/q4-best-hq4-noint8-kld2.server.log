@@ -1,0 +1,100 @@
+0.00.099.117 I srv  llama_server: initializing ...
+0.00.099.130 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.099.851 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.101.450 I srv    load_model: loading model '/home/rub/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf'
+0.11.593.972 I cmn          init: llama threadpool init, n_threads = 10
+0.11.861.062 I common_speculative_init_result: creating MTP draft context against the target model '/home/rub/.lmstudio/models/unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf'
+0.12.080.692 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 65536, kv_unified = 'false'
+0.12.414.518 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.12.414.564 I srv  server_run_i: model loaded
+0.12.414.887 I srv  server_on_li: listening on http://127.0.0.1:8090
+0.13.018.026 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.13.018.109 I slot launch_slot_: id  0 | task 1 | processing task, is_child = 0
+0.17.143.048 I slot print_timing: id  0 | task 1 | prompt processing, n_tokens =   1817, progress = 1.00, t =   3.98 s / 456.62 tokens per second
+0.17.299.994 I slot print_timing: id  0 | task 1 | prompt eval time =    4281.83 ms /  1821 tokens (    2.35 ms per token,   425.29 tokens per second)
+0.17.300.000 I slot print_timing: id  0 | task 1 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+0.17.300.001 I slot print_timing: id  0 | task 1 |       total time =    4281.83 ms /  1822 tokens
+0.17.300.004 I slot print_timing: id  0 | task 1 |    graphs reused =          0
+0.17.300.004 I slot print_timing: id  0 | task 1 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.17.300.091 I slot      release: id  0 | task 1 | stop processing: n_tokens = 1821, truncated = 0
+0.17.302.822 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.17.302.870 I slot launch_slot_: id  0 | task 4 | processing task, is_child = 0
+0.17.388.824 I slot print_timing: id  0 | task 4 | prompt eval time =      85.92 ms /     1 tokens (   85.92 ms per token,    11.64 tokens per second)
+0.17.388.828 I slot print_timing: id  0 | task 4 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+0.17.388.829 I slot print_timing: id  0 | task 4 |       total time =      85.93 ms /     2 tokens
+0.17.388.830 I slot print_timing: id  0 | task 4 |    graphs reused =          0
+0.17.388.830 I slot print_timing: id  0 | task 4 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.17.388.913 I slot      release: id  0 | task 4 | stop processing: n_tokens = 1822, truncated = 0
+0.17.474.887 I slot save_slot_ch: id  0 | task -1 | appended 2 context checkpoint(s) (146.403 MiB) to '/home/rub/Documentos/qwen4/optim/handoff/kld2/states/q2k-noint8.bin'
+0.17.478.122 I slot save_slot_dr: id  0 | task -1 | appended the draft state (4.563 MiB) to '/home/rub/Documentos/qwen4/optim/handoff/kld2/states/q2k-noint8.bin'
+0.17.605.107 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.17.605.174 I slot launch_slot_: id  0 | task 8 | processing task, is_child = 0
+0.22.065.113 I slot print_timing: id  0 | task 8 | prompt processing, n_tokens =   2048, progress = 0.24, t =   4.31 s / 474.71 tokens per second
+0.26.468.566 I slot print_timing: id  0 | task 8 | prompt processing, n_tokens =   4096, progress = 0.48, t =   7.16 s / 571.76 tokens per second
+0.31.037.572 I slot print_timing: id  0 | task 8 | prompt processing, n_tokens =   6144, progress = 0.72, t =  11.89 s / 516.55 tokens per second
+0.32.097.901 I slot print_timing: id  0 | task 8 | prompt processing, n_tokens =   6457, progress = 0.76, t =  13.48 s / 478.91 tokens per second
+0.36.757.572 I slot print_timing: id  0 | task 8 | prompt processing, n_tokens =   8501, progress = 1.00, t =  17.57 s / 483.92 tokens per second
+0.36.887.511 I slot print_timing: id  0 | task 8 | prompt eval time =   19282.31 ms /  8505 tokens (    2.27 ms per token,   441.08 tokens per second)
+0.36.887.515 I slot print_timing: id  0 | task 8 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+0.36.887.515 I slot print_timing: id  0 | task 8 |       total time =   19282.31 ms /  8506 tokens
+0.36.887.516 I slot print_timing: id  0 | task 8 |    graphs reused =          0
+0.36.887.516 I slot print_timing: id  0 | task 8 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.36.887.724 I slot      release: id  0 | task 8 | stop processing: n_tokens = 8505, truncated = 0
+0.36.892.814 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.36.892.842 I slot launch_slot_: id  0 | task 15 | processing task, is_child = 0
+0.36.962.501 I slot print_timing: id  0 | task 15 | prompt eval time =      69.64 ms /     1 tokens (   69.64 ms per token,    14.36 tokens per second)
+0.36.962.504 I slot print_timing: id  0 | task 15 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+0.36.962.505 I slot print_timing: id  0 | task 15 |       total time =      69.64 ms /     2 tokens
+0.36.962.506 I slot print_timing: id  0 | task 15 |    graphs reused =          0
+0.36.962.506 I slot print_timing: id  0 | task 15 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.36.962.716 I slot      release: id  0 | task 15 | stop processing: n_tokens = 8506, truncated = 0
+0.37.074.954 I slot save_slot_ch: id  0 | task -1 | appended 3 context checkpoint(s) (219.605 MiB) to '/home/rub/Documentos/qwen4/optim/handoff/kld2/states/q8k-noint8.bin'
+0.37.088.668 I slot save_slot_dr: id  0 | task -1 | appended the draft state (21.187 MiB) to '/home/rub/Documentos/qwen4/optim/handoff/kld2/states/q8k-noint8.bin'
+0.37.299.568 I slot       select: id  0 | task -1 | selected slot by id (0)
+0.37.299.624 I slot launch_slot_: id  0 | task 19 | processing task, is_child = 0
+0.41.566.168 I slot print_timing: id  0 | task 19 | prompt processing, n_tokens =   2048, progress = 0.12, t =   4.17 s / 491.59 tokens per second
+0.45.956.447 I slot print_timing: id  0 | task 19 | prompt processing, n_tokens =   4096, progress = 0.24, t =   6.95 s / 589.28 tokens per second
+0.50.507.241 I slot print_timing: id  0 | task 19 | prompt processing, n_tokens =   6144, progress = 0.37, t =  11.67 s / 526.63 tokens per second
+0.55.187.716 I slot print_timing: id  0 | task 19 | prompt processing, n_tokens =   8192, progress = 0.49, t =  16.30 s / 502.72 tokens per second
+0.59.837.216 I slot print_timing: id  0 | task 19 | prompt processing, n_tokens =  10240, progress = 0.61, t =  20.94 s / 489.01 tokens per second
+1.04.572.652 I slot print_timing: id  0 | task 19 | prompt processing, n_tokens =  12288, progress = 0.73, t =  25.65 s / 479.15 tokens per second
+1.09.325.490 I slot print_timing: id  0 | task 19 | prompt processing, n_tokens =  14336, progress = 0.85, t =  30.38 s / 471.87 tokens per second
+1.10.643.688 I slot print_timing: id  0 | task 19 | prompt processing, n_tokens =  14764, progress = 0.88, t =  32.08 s / 460.29 tokens per second
+1.15.476.697 I slot print_timing: id  0 | task 19 | prompt processing, n_tokens =  16808, progress = 1.00, t =  36.53 s / 460.11 tokens per second
+1.15.611.847 I slot print_timing: id  0 | task 19 | prompt eval time =   38312.20 ms / 16812 tokens (    2.28 ms per token,   438.82 tokens per second)
+1.15.611.851 I slot print_timing: id  0 | task 19 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+1.15.611.851 I slot print_timing: id  0 | task 19 |       total time =   38312.20 ms / 16813 tokens
+1.15.611.852 I slot print_timing: id  0 | task 19 |    graphs reused =          0
+1.15.611.853 I slot print_timing: id  0 | task 19 |   graph reallocs =          0    /     0        (same size) / (changed size)
+1.15.612.187 I slot      release: id  0 | task 19 | stop processing: n_tokens = 16812, truncated = 0
+1.15.618.736 I slot       select: id  0 | task -1 | selected slot by id (0)
+1.15.618.768 I slot launch_slot_: id  0 | task 30 | processing task, is_child = 0
+1.15.688.731 I slot print_timing: id  0 | task 30 | prompt eval time =      69.94 ms /     1 tokens (   69.94 ms per token,    14.30 tokens per second)
+1.15.688.734 I slot print_timing: id  0 | task 30 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+1.15.688.741 I slot print_timing: id  0 | task 30 |       total time =      69.95 ms /     2 tokens
+1.15.688.742 I slot print_timing: id  0 | task 30 |    graphs reused =          0
+1.15.688.742 I slot print_timing: id  0 | task 30 |   graph reallocs =          0    /     0        (same size) / (changed size)
+1.15.689.077 I slot      release: id  0 | task 30 | stop processing: n_tokens = 16813, truncated = 0
+1.15.802.360 I slot save_slot_ch: id  0 | task -1 | appended 3 context checkpoint(s) (219.605 MiB) to '/home/rub/Documentos/qwen4/optim/handoff/kld2/states/q16k-noint8.bin'
+1.15.817.992 I slot save_slot_dr: id  0 | task -1 | appended the draft state (41.848 MiB) to '/home/rub/Documentos/qwen4/optim/handoff/kld2/states/q16k-noint8.bin'
+1.16.030.522 I slot       select: id  0 | task -1 | selected slot by id (0)
+1.16.030.576 I slot launch_slot_: id  0 | task 34 | processing task, is_child = 0
+1.20.203.830 I slot print_timing: id  0 | task 34 | prompt processing, n_tokens =   1980, progress = 0.49, t =   4.07 s / 486.01 tokens per second
+1.24.625.869 I slot print_timing: id  0 | task 34 | prompt processing, n_tokens =   4024, progress = 1.00, t =   6.91 s / 582.26 tokens per second
+1.24.758.668 I slot print_timing: id  0 | task 34 | prompt eval time =    8728.07 ms /  4028 tokens (    2.17 ms per token,   461.50 tokens per second)
+1.24.758.673 I slot print_timing: id  0 | task 34 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+1.24.758.673 I slot print_timing: id  0 | task 34 |       total time =    8728.07 ms /  4029 tokens
+1.24.758.674 I slot print_timing: id  0 | task 34 |    graphs reused =          0
+1.24.758.675 I slot print_timing: id  0 | task 34 |   graph reallocs =          0    /     0        (same size) / (changed size)
+1.24.758.788 I slot      release: id  0 | task 34 | stop processing: n_tokens = 4028, truncated = 0
+1.24.762.240 I slot       select: id  0 | task -1 | selected slot by id (0)
+1.24.762.288 I slot launch_slot_: id  0 | task 38 | processing task, is_child = 0
+1.24.833.074 I slot print_timing: id  0 | task 38 | prompt eval time =      70.76 ms /     1 tokens (   70.76 ms per token,    14.13 tokens per second)
+1.24.833.077 I slot print_timing: id  0 | task 38 |        eval time =       0.00 ms /     1 tokens (    0.00 ms per token,     0.00 tokens per second)
+1.24.833.078 I slot print_timing: id  0 | task 38 |       total time =      70.77 ms /     2 tokens
+1.24.833.079 I slot print_timing: id  0 | task 38 |    graphs reused =          0
+1.24.833.079 I slot print_timing: id  0 | task 38 |   graph reallocs =          0    /     0        (same size) / (changed size)
+1.24.833.187 I slot      release: id  0 | task 38 | stop processing: n_tokens = 4029, truncated = 0
+1.24.880.495 I slot save_slot_ch: id  0 | task -1 | appended 3 context checkpoint(s) (219.605 MiB) to '/home/rub/Documentos/qwen4/optim/handoff/kld2/states/q4k-noint8.bin'
+1.24.883.263 I slot save_slot_dr: id  0 | task -1 | appended the draft state (10.052 MiB) to '/home/rub/Documentos/qwen4/optim/handoff/kld2/states/q4k-noint8.bin'
+1.24.983.814 I srv    operator(): operator(): cleaning up before exit...

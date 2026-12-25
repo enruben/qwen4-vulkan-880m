@@ -1,0 +1,47 @@
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.7 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 10 layers packed, 0.5 GB, 0.5 s
+qwen4_moe npu: 20 layers packed, 1.1 GB, 0.7 s
+qwen4_moe npu: 30 layers packed, 1.6 GB, 0.9 s
+qwen4_moe npu: 40 layers packed, 2.1 GB, 1.1 s
+qwen4_moe npu: persistent decode (io 7fa1bfe00000, watchdog 60000 polls)
+qwen4_moe npu: 2.73 GB of weights in 1.2 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.3 s
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc         1458   2194.41    5.21     4.96   3235.10
+  in_proj      630   2433.95   13.09     3.07   2714.17
+  out_proj     630   1230.98    9.17     4.21   1724.66
+  shexp        720    943.66    4.48     2.41
+  exp_gu       720   7815.01    2.89  1846.79
+  exp_dn       720   6529.96    1.73   677.96
+  moe (shexp + experts + host glue) 32169.26 ms; sequences written 4586.71 ms (commands 2360.81); npu 21147.97 ms; products 39843.20 ms
+  host glue: bf16 conversion / gather / combine 2150.59 ms, buffer syncs 1389.48 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          162    261.58    4.73     0.15    393.46
+  in_proj       70    278.12   12.42     1.00    307.90
+  out_proj      70    140.03    8.73     1.57    195.46
+  shexp         80    108.10    4.24     0.12
+  exp_gu        80    861.14    2.84   207.25
+  exp_dn        80    724.92    1.69    78.10
+  moe (shexp + experts + host glue) 3676.14 ms; sequences written 507.54 ms (commands 262.12); npu 2373.89 ms; products 4572.97 ms
+  host glue: bf16 conversion / gather / combine 234.47 ms, buffer syncs 156.64 ms
+prefill npu profile, per pass over 1:
+  product     runs    npu ms    TOPS  prep ms  +host ms
+  mhc          810   1133.80    5.10     2.17   1782.11
+  in_proj      350   1243.56   12.96     1.09   1378.88
+  out_proj     350    634.31    9.00     2.18    885.99
+  shexp        400    496.61    4.31     1.41
+  exp_gu       400   4137.43    2.76  1004.31
+  exp_dn       400   3472.83    1.64   365.31
+  moe (shexp + experts + host glue) 17269.68 ms; sequences written 2437.29 ms (commands 1247.71); npu 11118.53 ms; products 21316.67 ms
+  host glue: bf16 conversion / gather / combine 1098.34 ms, buffer syncs 732.97 ms
+config.json: ok
+model.q4nx: 1084 tensors located (all), n-gram table 160003584 rows, load 124 ms
+npu decode: 2.73 GB of weights, setup 1.2 s
+npu prefill: /b/prefill_overlay_gguf.xclbin
+q16k dump: 16813 tokens prefilled in 56.80 s (296.0 tok/s), save 83.6 ms
+q2k dump: 1822 tokens prefilled in 5.77 s (315.8 tok/s), save 12.3 ms
+q8k dump: 8506 tokens prefilled in 29.22 s (291.1 tok/s), save 38.1 ms
+0 positions of 3 prompts: n-gram rows hashed + gathered (cold page cache counts), 92091798.1 us/position

@@ -1,0 +1,51 @@
+08:52:35 lock tomado; avail 51 GiB; ttm 10485760
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+08:52:43 docs: {'q2k': 1823, 'q8k': 8507, 'q16k': 16814, 'q4k': 4030, 'p12k': 12034, 'q32k': 30033}
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+08:52:55 q2k ref: 1823 tokens, prefill 4 s, prompt_n [1821, 1], rs_pend [0], 123 MB
+08:53:04 q2k: S de 256 tokens: 'Esta función (en realidad, la clase `llama_memory_hybrid` completa) actúa como u'
+08:53:25 q2k live: 257 posiciones en 21 s, pasos con prompt_n != 1: 0
+08:53:47 q2k c1500: 257 posiciones en 22 s, pasos con prompt_n != 1: 0
+08:54:09 q2k c1000: 257 posiciones en 22 s, pasos con prompt_n != 1: 0
+08:54:27 q8k ref: 8507 tokens, prefill 18 s, prompt_n [8505, 1], rs_pend [0], 295 MB
+08:54:35 q8k: S de 256 tokens: 'He analizado en detalle los dos fragmentos de código. El primero (`llama-kv-cach'
+08:55:11 q8k live: 257 posiciones en 36 s, pasos con prompt_n != 1: 0
+08:55:48 q8k c1500: 257 posiciones en 38 s, pasos con prompt_n != 1: 0
+08:56:27 q8k c1000: 257 posiciones en 38 s, pasos con prompt_n != 1: 0
+08:57:02 q16k ref: 16814 tokens, prefill 35 s, prompt_n [16812, 1], rs_pend [0], 508 MB
+08:57:12 q16k: S de 256 tokens: 'Estos tres fragmentos de código pertenecen al código fuente de **llama.cpp** (o '
+08:58:05 q16k live: 257 posiciones en 53 s, pasos con prompt_n != 1: 0
+08:59:02 q16k c1500: 257 posiciones en 57 s, pasos con prompt_n != 1: 0
+09:00:00 q16k c1000: 257 posiciones en 58 s, pasos con prompt_n != 1: 0
+09:00:09 q4k ref: 4030 tokens, prefill 8 s, prompt_n [4028, 1], rs_pend [0], 180 MB
+09:00:18 q4k: S de 256 tokens: 'Este código es un fragmento del proyecto **llama.cpp** (o un fork muy cercano), '
+09:00:44 q4k live: 257 posiciones en 26 s, pasos con prompt_n != 1: 0
+09:01:10 q4k c1500: 257 posiciones en 26 s, pasos con prompt_n != 1: 0
+09:01:38 q4k c1000: 257 posiciones en 27 s, pasos con prompt_n != 1: 0
+09:02:03 p12k ref: 12034 tokens, prefill 24 s, prompt_n [12032, 1], rs_pend [0], 385 MB
+09:02:10 p12k: S de 256 tokens: '# Resumen del registro — Qwen4-35B-A3B en Radeon 880M (05–06 dic)\n\n## Contexto\nM'
+09:02:52 p12k live: 257 posiciones en 43 s, pasos con prompt_n != 1: 0
+09:03:37 p12k c1500: 257 posiciones en 44 s, pasos con prompt_n != 1: 0
+09:04:24 p12k c1000: 257 posiciones en 46 s, pasos con prompt_n != 1: 0
+09:05:28 q32k ref: 30033 tokens, prefill 64 s, prompt_n [30031, 1], rs_pend [0], 847 MB
+09:05:36 q32k: S de 256 tokens: 'Parece que solo has pegado **un fichero** (el contenido de lo que parece ser `sr'
+09:06:59 q32k live: 257 posiciones en 83 s, pasos con prompt_n != 1: 0
+09:08:26 q32k c1500: 257 posiciones en 87 s, pasos con prompt_n != 1: 0
+09:09:59 q32k c1000: 257 posiciones en 92 s, pasos con prompt_n != 1: 0
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+09:10:11 q2k ub512: 1823 tokens, prefill 5 s, prompt_n [1821, 1], rs_pend [0], 123 MB
+09:10:32 q8k ub512: 8507 tokens, prefill 21 s, prompt_n [8505, 1], rs_pend [0], 295 MB
+09:11:14 q16k ub512: 16814 tokens, prefill 42 s, prompt_n [16812, 1], rs_pend [0], 508 MB
+09:11:24 q4k ub512: 4030 tokens, prefill 10 s, prompt_n [4028, 1], rs_pend [0], 180 MB
+09:11:53 p12k ub512: 12034 tokens, prefill 29 s, prompt_n [12032, 1], rs_pend [0], 385 MB
+09:13:10 q32k ub512: 30033 tokens, prefill 77 s, prompt_n [30031, 1], rs_pend [0], 847 MB
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+09:13:22 q2k f32: 1823 tokens, prefill 4 s, prompt_n [1821, 1], rs_pend [0], 123 MB
+09:13:43 q8k f32: 8507 tokens, prefill 21 s, prompt_n [8505, 1], rs_pend [0], 295 MB
+09:14:29 q16k f32: 16814 tokens, prefill 46 s, prompt_n [16812, 1], rs_pend [0], 508 MB
+09:14:38 q4k f32: 4030 tokens, prefill 9 s, prompt_n [4028, 1], rs_pend [0], 180 MB
+09:14:38 QUEUE_DONE kld2a

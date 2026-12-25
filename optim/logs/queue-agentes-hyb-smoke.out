@@ -1,0 +1,19 @@
+10:48:40 tramo 1 (Y): H:c2; avail 50 GiB
+10:49:03 modo híbrido listo en 22 s, 14.4 GiB disponibles
+10:49:03 == H:c2 (1/1), RAM [40.2, 0]
+10:50:03   ... 60 s, 317 trozos, RAM 57 °C
+10:50:05   a0 t1: +14504 tok (cache 0) pp 353 tok/s, ttft 41.2 s, dec 17.7 tok/s, acc 221/427
+10:50:27   a1 t1: +1 tok (cache 20100) pp 12 tok/s, ttft 63.5 s, dec 12.3 tok/s, acc 183/247
+10:50:28   a0 t2: +4191 tok (cache 14887) pp 434 tok/s, ttft 9.8 s, dec 22.1 tok/s, acc 182/251
+10:51:02   a0 t3: +2233 tok (cache 19333) pp 196 tok/s, ttft 15.1 s, dec 24.5 tok/s, acc 346/390
+10:51:03   ... 120 s, 1755 trozos, RAM 62 °C
+10:51:19   a1 t2: +4726 tok (cache 20356) pp 294 tok/s, ttft 16.3 s, dec 12.9 tok/s, acc 327/434
+10:51:38   a0 t4: +6802 tok (cache 22013) pp 444 tok/s, ttft 15.5 s, dec 16.7 tok/s, acc 258/271
+10:51:39   a1 t3: +3372 tok (cache 25529) pp 414 tok/s, ttft 8.2 s, dec 29.0 tok/s, acc 260/270
+10:51:53   a1 t4: +1789 tok (cache 29220) pp 443 tok/s, ttft 4.3 s, dec 47.3 tok/s, acc 307/327
+10:51:53 RESULT c2: total 170.2 s, 2816 tok generados (16.5 tok/s de tarea), pp 37618 tok, errores 0, RAM 40→65 °C
+10:51:53    1 prefills en la NPU; 10.0 GiB disponibles
+10:51:53     1: 20101 tokens, 0 cached, prefill on npu (20100 tokens prefilled in 61.04 s (329.3 tok/s), save 166.6 ms; convert + restore 1.92 s, total 63.2 s)
+   fallos de la NPU: 0
+10:52:15 QUEUE_DONE agentes-hyb
+10:52:15 limpieza hecha

@@ -1,0 +1,115 @@
+13:54:46 RAM a 64.2 °C tras 10 s de espera
+13:54:58 healthy after 11.0 s
+13:55:56 dec_short 27.94 [28.49, 27.51, 26.6, 27.4, 31.19, 28.37] accept 0.471
+13:56:24 pp_16384 504.8 tok/s over 13892 | dec 52.15 | needles 3/3
+13:56:25 reuse_16384 {'processed': 18, 'ms': 338, 'cached': 13949}
+{
+ "name": "q4-best-c32-z5-fused-shared",
+ "time": "2026-12-24T13:54:36",
+ "args": [
+  "-ot",
+  "per_layer_token_embd=CPU,ffn_(gate_up|down)_exps=Vulkan0_Shared",
+  "--spec-type",
+  "draft-mtp",
+  "--spec-draft-n-max",
+  "5",
+  "--shard",
+  "~/Documentos/qwen4/optim/d2t/d2t-64k-q4_K.gguf,~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf",
+  "--spec-draft-p-min",
+  "0.35",
+  "--lazy-mode",
+  "on",
+  "-b",
+  "2048",
+  "-ub",
+  "2048",
+  "-t",
+  "4",
+  "-tb",
+  "8"
+ ],
+ "env": {
+  "LD_LIBRARY_PATH": "~/Documentos/qwen4/llama.cpp/build/bin",
+  "GGML_VK_SUBALLOCATION_BLOCK_SIZE": "4294967296",
+  "LLAMA_MTP_HNORM_GLOBAL": "1",
+  "GGML_VK_MMV_ID_DEDUP_N3_MIN_K": "1024",
+  "GGML_VK_FA_SPARSE_PREFILL": "8192",
+  "GGML_VK_FA_SPARSE_TILE": "4",
+  "LLAMA_QSA_INDEXER_ROWS": "1",
+  "GGML_VK_FA_SPARSE_VERIFY": "1",
+  "LLAMA_QSA_REP_ROTATE": "1",
+  "GGML_VK_LI_CL": "2",
+  "LLAMA_MTP_KV_ONLY": "1",
+  "LLAMA_PLE_CONV_SSM": "1",
+  "GGML_VK_CONV_CAT": "1",
+  "GGML_VK_FA_SPARSE_LIST": "1",
+  "LLAMA_SPEC_P_MIN_POS": "0,0.35,0.35,0.7,0.85",
+  "GGML_VK_MMV_ID_LIST_MAX_N": "8",
+  "LLAMA_SPEC_P_CONT_POS": "0,0,0.6,0.7",
+  "LLAMA_SPEC_DEEP_FROM": "3",
+  "LLAMA_SPEC_DEEP_ACC": "2",
+  "CTX": "32768",
+  "MODEL": "~/.lmstudio/models/qwen4-test/Qwen4-35B-A3B-UD-Q4_K_XL-fused.gguf",
+  "GGML_VK_SHARED_EXPERTS": "/tmp/claude-1000/s/658621985244/scratchpad/shared-experts.json"
+ },
+ "env_start": {
+  "profile": "performance",
+  "epp": "performance",
+  "ac": true,
+  "llama_servers": 0,
+  "lid": "open"
+ },
+ "ram_c_start": 64.25,
+ "cool_wait_s": 10,
+ "startup_s": 11.0,
+ "ttft_short_ms": 479.6,
+ "dec_short": 27.94,
+ "dec_short_all": [
+  28.49,
+  27.51,
+  26.6,
+  27.4,
+  31.19,
+  28.37
+ ],
+ "draft_accept": 0.471,
+ "draft_n": 1818,
+ "tele_dec": {
+  "sclk": 2804.5,
+  "fclk": 1607.9,
+  "ppt_w": 45.7,
+  "busy": 92.7,
+  "n": 114,
+  "profiles": [
+   "performance"
+  ]
+ },
+ "ram_pp_16384": [
+  68.0,
+  0
+ ],
+ "tele_pp_16384": {
+  "sclk": 2852.1,
+  "fclk": 1548.3,
+  "ppt_w": 46.5,
+  "busy": 97.1,
+  "n": 58,
+  "profiles": [
+   "performance"
+  ]
+ },
+ "pp_16384": 504.8,
+ "pp_16384_tokens": 13892,
+ "dec_16384": 52.15,
+ "accept_16384": 0.973,
+ "needles_16384": "3/3",
+ "reuse_16384": {
+  "processed": 18,
+  "ms": 338,
+  "cached": 13949
+ },
+ "ok": true,
+ "mem_gib": 27.66,
+ "ram_c_end": 69.25,
+ "flags": []
+}

@@ -1,0 +1,57 @@
+16:04:55 lock tomado; avail 51 GiB
+16:04:55 xclbin GGUF: 32d7733b858d4c89
+16:04:55 own: avail 51 GiB
+16:05:09 own: rc 0; 1 volcados
+qwen4_moe npu: 21.35 GB of weights in 8.8 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 8.8 s
+q2k dump: 1822 tokens prefilled in 3.38 s (538.9 tok/s), save 16.3 ms
+16:05:09 rr1: avail 50 GiB
+16:06:56 rr1: rc 0; 3 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.7 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.2 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.2 s
+npu decode: 2.73 GB of weights, setup 1.2 s
+q16k dump: 16813 tokens prefilled in 57.98 s (290.0 tok/s), save 92.6 ms
+q2k dump: 1822 tokens prefilled in 5.76 s (316.2 tok/s), save 13.0 ms
+q8k dump: 8506 tokens prefilled in 29.12 s (292.1 tok/s), save 41.5 ms
+16:06:56 rs1: avail 51 GiB
+16:08:41 rs1: rc 0; 3 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 4.7 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.2 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.3 s
+npu decode: 2.73 GB of weights, setup 1.2 s
+q16k dump: 16813 tokens prefilled in 56.80 s (296.0 tok/s), save 83.6 ms
+q2k dump: 1822 tokens prefilled in 5.77 s (315.8 tok/s), save 12.3 ms
+q8k dump: 8506 tokens prefilled in 29.22 s (291.1 tok/s), save 38.1 ms
+16:08:41 own: avail 50 GiB
+16:08:51 own: rc 0; 2 volcados
+qwen4_moe npu: 21.35 GB of weights in 8.8 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 8.8 s
+q2k dump: 1822 tokens prefilled in 3.38 s (538.9 tok/s), save 16.3 ms
+qwen4_moe npu: 21.35 GB of weights in 4.3 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+npu decode: 21.35 GB of weights, setup 4.3 s
+q2k dump: 1822 tokens prefilled in 3.36 s (542.5 tok/s), save 16.4 ms
+16:08:51 rr2: avail 50 GiB
+16:10:37 rr2: rc 0; 3 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 5.5 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.6 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.3 s
+npu decode: 2.73 GB of weights, setup 1.6 s
+q16k dump: 16813 tokens prefilled in 56.79 s (296.1 tok/s), save 74.1 ms
+q2k dump: 1822 tokens prefilled in 5.63 s (323.4 tok/s), save 16.3 ms
+q8k dump: 8506 tokens prefilled in 28.61 s (297.3 tok/s), save 35.9 ms
+16:10:37 rs2: avail 50 GiB
+16:12:22 rs2: rc 0; 3 volcados
+flm_shared_launch: 80 tensors of 40 layers in 1 memfd(s), 19.92 GiB, 5.3 s
+qwen4_moe npu: shared experts (Q4M_SHARED_MANIFEST): no routed experts for the decode
+qwen4_moe npu: 2.73 GB of weights in 1.2 s; rounds (S nc nb G): in 1 8 4 13 / 1 8 6 6, out 1 16 4 2, lm_head 1 8 6 162
+qwen4_moe prefill: shared experts from /h/manifest.json: 21.39 GB mapped (GGUF rows in place), 1.3 s
+npu decode: 2.73 GB of weights, setup 1.2 s
+q16k dump: 16813 tokens prefilled in 56.63 s (296.9 tok/s), save 83.9 ms
+q2k dump: 1822 tokens prefilled in 5.69 s (320.1 tok/s), save 11.9 ms
+q8k dump: 8506 tokens prefilled in 28.69 s (296.5 tok/s), save 39.5 ms
+16:12:22 QUEUE_DONE shx3-nan
+16:12:22 limpieza hecha

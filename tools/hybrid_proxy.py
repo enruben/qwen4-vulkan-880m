@@ -7,7 +7,10 @@ is long and mostly new to its slot, the NPU does the prefill instead of the iGPU
 flm_state.serialize() turns it into a llama.cpp slot file, POST /slots/<id>?action=restore loads it, and the request
 goes to llama-server, which then prefills only the last token. The decode of the other agent keeps most of its speed
 (0.9 -> 20-26 tok/s, optim/PLAN.md, 15-dic); the new request waits longer for its first token (1.5-1.9x).
-If the NPU is busy, not ready or fails, the request is served by llama.cpp alone.
+If the NPU is not ready or fails, the request is served by llama.cpp alone.
+With several long prompts at once the router balances the two engines: each new long prompt goes to the engine that
+would finish it first, given the prompt tokens each one still has to prefill (--npu-rate, --igpu-rate).
+GET /hybrid?npu=0|1 turns the NPU route off or on while running (A/B tests); GET /hybrid reports the state.
 
   hybrid_proxy.py --listen 127.0.0.1:8090 --upstream http://127.0.0.1:8091 --slots 2 --state-dir DIR -- FLM_COMMAND...
 
@@ -133,6 +136,34 @@ class Npu:
             self.proc.terminate()
 
 
+class Sched:
+    """Prompt tokens each engine still has to prefill, and which engine finishes a new prompt first."""
+
+    def __init__(self, npu_rate, igpu_rate, bias=1.0):
+        self.npu_rate, self.igpu_rate, self.bias = npu_rate, igpu_rate, bias
+        self.npu = self.igpu = 0
+        self.enabled = True
+        self.lock = threading.Lock()
+
+    def choose(self, n_ids, new, others):
+        """True: the NPU takes this prompt. The engine that takes it is charged with its tokens."""
+        with self.lock:
+            t_npu = (self.npu + n_ids) / self.npu_rate + 1.0
+            t_igpu = (self.igpu + new) / self.igpu_rate
+            # an agent that is decoding (nothing left to prefill on the iGPU) stops while the iGPU prefills: NPU
+            # bias > 1 favours the NPU: its prefill does not stop the other agents' decode, and a later prompt may be
+            # too long for it
+            if self.enabled and (t_npu < t_igpu * self.bias or (others and self.igpu == 0 and self.npu == 0)):
+                self.npu += n_ids
+                return True
+            self.igpu += new
+            return False
+
+    def add(self, engine, n):
+        with self.lock:
+            setattr(self, engine, max(0, getattr(self, engine) + n))
+
+
 class Slots:
     def __init__(self, n):
         self.ids = [[] for _ in range(n)]
@@ -156,7 +187,7 @@ class Slots:
             self.cv.notify_all()
 
 
-def make_handler(args, up, npu, slots):
+def make_handler(args, up, npu, slots, sched):
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -167,7 +198,13 @@ def make_handler(args, up, npu, slots):
             n = int(self.headers.get("Content-Length") or 0)
             return self.rfile.read(n) if n else None
 
-        def _forward(self, body):
+        def _forward(self, body, on_first=None):
+            """on_first: called once when the first byte of the response body is there (the prefill is over)."""
+            def first():
+                nonlocal on_first
+                if on_first:
+                    on_first()
+                    on_first = None
             c = up.conn()
             try:
                 hdrs = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
@@ -181,7 +218,9 @@ def make_handler(args, up, npu, slots):
                 if length is not None:
                     self.send_header("Content-Length", length)
                     self.end_headers()
-                    self.wfile.write(r.read())
+                    data = r.read()
+                    first()
+                    self.wfile.write(data)
                 else:
                     self.send_header("Transfer-Encoding", "chunked")
                     self.end_headers()
@@ -189,12 +228,14 @@ def make_handler(args, up, npu, slots):
                         chunk = r.read1(65536)
                         if not chunk:
                             break
+                        first()
                         self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
                         self.wfile.flush()
                     self.wfile.write(b"0\r\n\r\n")
             except (BrokenPipeError, ConnectionResetError):
                 self.close_connection = True   # the client left; closing the upstream connection stops the generation
             finally:
+                first()
                 c.close()
 
         def _prompt_ids(self, path, body):
@@ -222,8 +263,12 @@ def make_handler(args, up, npu, slots):
             route = "igpu"
             try:
                 new = len(ids) - reuse
-                if (others and new >= args.npu_min and reuse * 4 <= new and len(ids) <= args.npu_max
-                        and npu.ready.is_set() and npu.busy.acquire(blocking=False)):
+                left = new   # what the iGPU has to prefill
+                eligible = new >= args.npu_min and reuse * 4 <= new and len(ids) <= args.npu_max and npu.ready.is_set()
+                if not eligible:
+                    sched.add("igpu", new)
+                elif sched.choose(len(ids), new, others):
+                    npu.busy.acquire()   # one NPU prefill at a time: wait for its turn
                     t0 = time.monotonic()
                     snap = state = None
                     try:
@@ -234,22 +279,40 @@ def make_handler(args, up, npu, slots):
                         up.json(f"/slots/{slot}?action=restore", {"filename": os.path.basename(state)})
                         route = (f"npu ({timing}; convert + restore {time.monotonic() - t1:.2f} s, "
                                  f"total {time.monotonic() - t0:.1f} s)")
+                        left = 1
                     except Exception as e:   # noqa: BLE001 - fall back to the iGPU prefill
                         route = f"igpu (npu failed: {e})"
                     finally:
                         npu.busy.release()
+                        sched.add("npu", -len(ids))
+                        sched.add("igpu", left)
                         for f in (snap, state):
                             if f and os.path.exists(f):
                                 os.remove(f)
                 log(f"slot {slot}: {len(ids)} tokens, {reuse} cached, prefill on {route}")
                 body["id_slot"] = slot
                 body["cache_prompt"] = True
-                self._forward(json.dumps(body).encode())
+                self._forward(json.dumps(body).encode(), on_first=lambda: sched.add("igpu", -left))
             finally:
                 slots.release(slot, ids)
 
+        def _hybrid(self):
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            if "npu" in q:
+                sched.enabled = q["npu"][0] not in ("0", "off", "false")
+                log(f"npu route {'on' if sched.enabled else 'off'}")
+            out = json.dumps({"npu": sched.enabled, "npu_ready": npu.ready.is_set(), "npu_pending": sched.npu,
+                              "igpu_pending": sched.igpu}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
         def _handle(self):
             raw = self._body()
+            if urllib.parse.urlsplit(self.path).path == "/hybrid":
+                return self._hybrid()
             if self.command == "POST" and urllib.parse.urlsplit(self.path).path in ROUTED and raw:
                 self._routed(raw)
             else:
@@ -268,6 +331,9 @@ def main():
     ap.add_argument("--state-dir", required=True, help="llama-server --slot-save-path, shared with the NPU engine")
     ap.add_argument("--npu-min", type=int, default=4096, help="fewest new prompt tokens worth an NPU prefill")
     ap.add_argument("--npu-max", type=int, default=32768, help="longest prompt for the NPU (q4m_run --max-len)")
+    ap.add_argument("--npu-bias", type=float, default=1.0, help="the NPU takes a prompt if its time is below bias x the iGPU's")
+    ap.add_argument("--npu-rate", type=float, default=340, help="NPU prefill tok/s while the iGPU also works")
+    ap.add_argument("--igpu-rate", type=float, default=400, help="iGPU prefill tok/s, to balance the two engines")
     ap.add_argument("flm", nargs=argparse.REMAINDER, help="-- command that starts q4m_run --serve")
     args = ap.parse_args()
     cmd = args.flm[1:] if args.flm[:1] == ["--"] else args.flm
@@ -280,7 +346,8 @@ def main():
     npu = Npu(cmd, args.state_dir)
     npu.start()   # after llama-server: its loading peak and the NPU engine's do not overlap
     host, port = args.listen.rsplit(":", 1)
-    srv = http.server.ThreadingHTTPServer((host, int(port)), make_handler(args, up, npu, Slots(args.slots)))
+    srv = http.server.ThreadingHTTPServer((host, int(port)), make_handler(args, up, npu, Slots(args.slots),
+                                                                     Sched(args.npu_rate, args.igpu_rate, args.npu_bias)))
     srv.daemon_threads = True
     log(f"listening on http://{args.listen} ({args.slots} slots; the NPU engine is loading)")
     try:

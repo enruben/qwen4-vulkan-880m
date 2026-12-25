@@ -1829,3 +1829,323 @@ Idea: tras el restore el borrador MTP está vacío; si la iGPU hace el prefill d
   +30 %, no era la memoria: con dos slots cada lote de B deja pasar un paso de A, y con 512 hay 4× más rondas.
 - Los dos cortes del mem-guard (12:31, 12:33) vinieron de otra sesión: `bin/rails test` de lernmi en Docker con ≥ 10
   workers (5,4 GB, +1,3–1,4 GB en 2 s). Con la máquina así, el modo híbrido no cabe; cerrar ruby-lsp dio ~1–1,5 GiB.
+
+### 24-dic 13:20–13:41 — pesos compartidos, paso 1: gate/up de expertos fusionados en el GGUF (fuse_gate_up.py, queue-fused.sh)
+Objetivo: que FLM lea en la NPU los expertos de llama.cpp sin otra copia. El DMA de la NPU solo trae juntas las filas
+gate y up de un experto si están a menos de 4 MB. Se usa el layout fusionado que llama.cpp ya tiene:
+`blk.N.ffn_gate_up_exps.weight`, {2048, 1024, 256}, por experto 512 filas gate y luego 512 up (`build_moe_ffn`: gate es
+la vista en 0, up la vista en n_ff). qwen4exp ya llama a `create_tensor_gate_up_exps`: sin tocar llama.cpp.
+
+- `fuse_gate_up.py`: UD-Q4_K_XL (2 splits) → un fichero, `~/.lmstudio/models/qwen4-test/Qwen4-35B-A3B-UD-Q4_K_XL-fused.gguf`
+  (33,75 GiB). Solo re-layout de bytes: gate y up tienen el mismo tipo en cada capa (Q4_K 0–23, Q5_K 24–39). Los 68 KV se
+  copian en crudo; se quitan `split.*` y se pone `general.alignment = 4096` (los 872 tensores, alineados a página).
+  Copia en streaming (pread/pwrite + fadvise), 113 s.
+- La capa MTP (blk.40) se deja sin fusionar: el shard codemtp-blk40-q8 sobrescribe `blk.40.ffn_{gate,up}_exps` por
+  nombre y un blk.40 fusionado se lo saltaría. Opción `--fuse-mtp` si hace falta.
+- Verificación: expertos 0/127/255 de las capas 0, 23 y 39 iguales byte a byte; sha256 del tensor entero de esas capas
+  igual al de gate|up reordenado; los 832 tensores copiados idénticos byte a byte; KV idénticos.
+- El servidor carga sin tensores sueltos: blk.0–39 ya no tienen gate/up separados (obligatorios), así que la carga
+  solo funciona por la rama fusionada.
+
+Equivalencia (`equiv_fused.py`, /completion con ids, 128 tokens greedy, n_probs 10; orig, fus, fus, orig):
+
+| prompt | ids generados | top-10 del 1.er token | logprob de los 128 tokens |
+|---|---|---|---|
+| prosa (37 tok) | iguales 128/128 | mismos ids, \|Δ\| = 0 | \|Δ\| máx = 0 |
+| código (36 tok) | iguales 128/128 | mismos ids, \|Δ\| = 0 | \|Δ\| máx = 0 |
+| prompt8k (8507 tok) | iguales 128/128 | mismos ids, \|Δ\| = 0 | \|Δ\| máx = 0 |
+
+Bit a bit idéntico (también orig contra orig y fus contra fus). Cada fila de la matmul hace el mismo producto escalar.
+
+Velocidad, ABBA con `q4-best-c32-z5` (bench_llama, 6 reps, pp 16K):
+
+| | orig | fusionado | fusionado | orig |
+|---|---:|---:|---:|---:|
+| dec corto (mediana de 6) | 27,71 | 28,11 | 27,97 | 27,93 |
+| pp 16K | 483,4 | 493,5 | 496,1 | 495,5 |
+| dec 16K (1 muestra) | 50,4 (acc 0,97) | 47,2 (0,87) | 53,3 (0,97) | 44,1 (0,80) |
+| memoria (GiB) | 27,65 | 27,64 | 27,63 | 27,64 |
+
+- Sin diferencia: dec corto +0,8 %, pp 16K +1,1 % (orig 1 frío), dentro del ruido. El dec 16K sigue a la aceptación.
+- **ACEPTADO** como formato de los pesos para compartirlos con la NPU: sin pérdida y sin coste. Siguiente paso: que
+  FLM mapee los `ffn_gate_up_exps` de este fichero (offsets alineados a 4096) en vez de su copia.
+- Disco: 31 GB libres tras escribirlo.
+
+### 24-dic 13:40–14:20 — expertos en un memfd compartible con la NPU (parche 0031, `Vulkan0_Shared`)
+Punto (4) del STATUS, lado llama.cpp. Con `GGML_VK_SHARED_EXPERTS=<manifiesto>` el dispositivo Vulkan ofrece un tipo de
+buffer extra, `Vulkan0_Shared`, para `-ot "...,ffn_(gate_up|down)_exps=Vulkan0_Shared"` (un solo `-ot`: si se repite,
+solo vale el último).
+- Un memfd por proceso (`F_SEAL_SHRINK`, crece por buffer). Cada buffer es un trozo: `UDMABUF_CREATE` → dma-buf →
+  `VK_EXT_external_memory_dma_buf` (tipo 5, HOST_VISIBLE|COHERENT|CACHED). Tensores alineados a 4096 y ≥ 8 KiB de
+  holgura legible tras cada trozo (la DMA de la NPU lee un poco más allá del final).
+- La CPU escribe por su propio `mmap` del memfd: mapear el BO importado por amdgpu da SIGBUS en la carga.
+- Tras cargar, llama publica el manifiesto (escritura atómica):
+  `{"pid", "fds": [fd], "size": [bytes], "tensors": {nombre: {fd_index, offset, type, ne, nb}}}`.
+  La NPU abre `/proc/<pid>/fd/<fd>`. 81 tensores (blk.0–39 gate_up y down, más `blk.40.ffn_down_exps` del shard MTP),
+  memfd de 20,20 GiB para 20,19 GiB de tensores.
+- `shared_check.py`: los bytes leídos por `/proc/<pid>/fd/<fd>` + offset son los del GGUF (blk.0 gate_up, blk.39 down).
+
+Memoria (`shared_mem.py`, servidor sano, mismo GGUF fusionado):
+
+| | GTT usada | Shmem | memoria usada (total − disponible) |
+|---|---:|---:|---:|
+| normal | +25,47 GiB | +0,00 | 36,14 GiB |
+| compartido | +25,48 GiB | **+20,20** | 36,25 / 35,93 GiB |
+
+- No hay copia: la memoria usada es la misma. Los expertos son ahora páginas del memfd (Shmem). El contador de GTT
+  de amdgpu sigue sumando el BO importado, pero no es memoria aparte.
+
+Equivalencia (`equiv_fused.py`, normal, compartido, compartido, normal): ids y logprobs **idénticos** en los 3 prompts
+(128/128, |Δ| = 0 en el top-10 del 1.er token y en los 128 tokens), también con el build final.
+
+Velocidad, ABBA (`queue-shared.sh`, bench_llama 6 reps, pp 16K):
+
+| | normal | compartido | compartido | normal |
+|---|---:|---:|---:|---:|
+| dec corto (mediana) | 28,36 | 27,94 | 27,90 | 28,21 |
+| pp 16K | 499,1 | 504,8 | 504,0 | 494,3 |
+| dec 16K (1 muestra) | 52,1 (0,97) | 52,2 (0,97) | 47,8 (0,87) | 44,0 (0,77) |
+| memoria (GiB) | 27,62 | 27,66 | 27,66 | 27,63 |
+
+- Decode corto −1,3 %, y más bajo en las 6 peticiones de los dos runs compartidos: es real. pp 16K +1 %.
+- Hipótesis: el memfd son páginas de 4 KiB sueltas (IOMMU en identidad), así que la tabla de páginas de la GPU no usa
+  fragmentos grandes; las asignaciones nativas de TTM sí. El código ya hace `MADV_HUGEPAGE` + `MADV_POPULATE_WRITE` en
+  cada trozo antes del udmabuf, pero aquí `shmem_enabled=never` (ShmemHugePages 0).
+- Pendiente (necesita root): `echo advise > /sys/kernel/mm/transparent_hugepage/shmem_enabled` y repetir el ABBA
+  (`STEPS=bench ./queue-shared.sh`). La ventana de root-run quedó sin respuesta.
+- Conclusión: una sola copia física de los expertos, sin pérdida. **No aceptado** como modo por defecto mientras el
+  decode baje un 1,3 %. Para el modo híbrido sí compensa: ahorra 20 GiB.
+
+### 24-dic 13:50–14:35 — pesos compartidos, paso 2: FLM lee en la NPU los expertos de llama.cpp (queue-shared-flm{,2}.sh)
+FLM ya no sube su copia de los expertos (17,5 GiB de unidades Q4_K): con `Q4M_SHARED_MANIFEST=<manifiesto>` mapea los
+memfd heredados en los fds 3.. (`Q4M_SHARED_FD_BASE`), los envuelve en un BO userptr por fd y un sub-BO por tensor, y
+el prefill lanza los expertos con los formatos GGUF del overlay (Q4_K / Q5_K / Q6_K, xclbin del kernel GGUF). Lo demás
+(Q8_0 densos, atención, router, mHC, experto compartido) sigue igual. El decode no tiene expertos en este modo: si le
+llega una pasada de 1 token falla con un mensaje claro, y `--dump` / `--serve` no hacen pasadas de 1 token.
+- Código: `qwen4_moe_shared.hpp` (nuevo), `qwen4_moe_prefill.cpp`, `qwen4_moe_decode.cpp`, cabecera del overlay
+  sincronizada; `patches/flm/qwen4-shared-experts.patch` (incluye el kernel GGUF). `install.sh` copia el xclbin desde la
+  compilación del overlay a `bin/prefill_overlay_gguf.xclbin`. Herramienta de prueba: `tools/flm_shared_launch.py`
+  (`--gguf` copia los expertos del GGUF fusionado a un memfd; `--from` comparte el memfd de un llama-server en marcha).
+- El driver fija las páginas de un BO userptr para escritura: con un mapeo `PROT_READ` falla con EFAULT. Se mapea
+  lectura-escritura (FLM no escribe).
+- Un solo xclbin vale para los dos modos: los volcados de FLM con sus propios pesos son idénticos byte a byte con el
+  xclbin de FLM y con el GGUF (q2k/q8k/q16k), y van igual de rápidos (591/520/492 frente a 607/523/506 tok/s).
+
+Prefill + volcado (tok/s, n−1 tokens, chunk 2048, 20 hilos). Por capa y pasada de 2048: gate|up 33,6 ms + down 18,5 ms
+con GGUF frente a 10,0 + 6,0 ms con las unidades Q4_K de FLM.
+
+| | q2k (1822) | q8k (8506) | q16k (16813) |
+|---|---:|---:|---:|
+| FLM, pesos propios | 591 | 520 | 492 |
+| compartidos, xclbin c89f951b (2 reps, memfd de prueba) | 394–395 | 353–358 | 358–360 |
+| compartidos, memfd real de llama-server | 381 | 359 | 359 |
+
+Memoria (memwatch cada segundo):
+
+| | MemAvailable consumido por FLM | Shmem propia de FLM | VmPin |
+|---|---:|---:|---:|
+| pesos propios | 21,9 GiB | 20,3 GiB | 0 |
+| compartidos (sin contar el memfd de 19,9–20,2 GiB) | ~4,7–7,0 GiB | 3,0 GiB | 20,2 GiB (las páginas de llama) |
+
+Con llama-server cargado (`q4-best-c32-z5-fused-shared`) y FLM haciendo prefill quedaron 20,8 GiB disponibles
+(antes, con 49 GiB al arrancar, 2–4 GiB). Volcados contra el memfd real idénticos byte a byte a los de la prueba.
+
+Calidad (primer token tras restaurar en llama.cpp UD `q4-best-hq4`, frente al prefill nativo UD; KL aprox. sobre el
+top-10 nativo):
+
+| | top-1 = nativo | KL medio | greedy igual (q2k) |
+|---|---:|---:|---:|
+| FLM pesos propios | 1/3 (q2k) | 0,45 | 14/128 |
+| compartidos, xclbin 585ecd7a | 2/3 (q2k, q16k) | 0,31 | 32/128 |
+| compartidos, xclbin c89f951b | 1/3 (q2k; q16k: el nativo es 3.º, top-3 igual) | 0,41 | 19/128 |
+
+- Mejora pequeña y ruidosa: el primer token de q8k y q16k es casi un empate en el nativo y cambia con el redondeo de
+  las escalas del kernel. Lo que queda lejos del nativo es el resto del motor de FLM (activaciones bf16/bfp16, sus Q8_0
+  densos). Para concluir hace falta una KLD sobre muchas posiciones, no 3 primeros tokens.
+- **Fallo del kernel GGUF**: el primer proceso que usa el xclbin GGUF después de un proceso con otro xclbin del overlay
+  (el de FLM, o el `run.exe` de las pruebas con otra compilación) da NaN esporádicos en las ejecuciones de expertos; el
+  siguiente proceso con el mismo xclbin sale limpio. 4 de 4 tras otro xclbin, 0 de 5 tras el mismo. Con
+  `Q4M_EXP_RERUN=1` (cada ejecución de expertos dos veces, comparadas bit a bit) se ven ejecuciones que difieren
+  (p. ej. capa 2 down Q5_K: 20.992 valores NaN en la primera y ninguno en la segunda). Apunta a estado del array que el
+  kernel nuevo lee sin inicializar (el kernel de FLM no lo sufre). En el modo híbrido la NPU solo usa el xclbin GGUF, pero
+  cualquier `flm` o prueba con otro xclbin entre medias lo dispara. La cola mete un proceso de calentamiento.
+- Pendiente: arreglar ese estado en el kernel; velocidad del kernel GGUF (−27 a −33 % de prefill); integrar en `serve.sh`
+  (abrir `/proc/<pid>/fd/<fd>` del manifiesto de llama y pasar `--preserve-fds`, `-e Q4M_SHARED_MANIFEST`,
+  `--prefill /b/prefill_overlay_gguf.xclbin`).
+- A/B 14:39–14:49 (4 rondas por variante: un proceso con el xclbin de FLM y después q8k compartido con
+  `Q4M_EXP_RERUN=1`): el kernel que desempaqueta en el sitio (c89f) falla en 4 de 4 (diferencias finitas sueltas en
+  gate|up Q4_K y down Q5_K/Q6_K, una vez en la primera ejecución de expertos del proceso; en otra, NaN que entran antes de
+  cualquier diferencia entre reejecuciones). El que no escribe en el búfer de pesos sale limpio en 4 de 4 e idéntico byte
+  a byte entre rondas. Se confirma la hipótesis del jefe: un store tardío del desempaquetado cae tras liberar el lock.
+
+### 24-dic 17:40–17:57 — NaN y ruido del kernel GGUF: causa y corrección (queue-shared-nan3.sh)
+- Causa: la compactación de memoria intenta mover las páginas del memfd. El pin del BO userptr hace fallar la migración,
+  pero la entrada de la tabla de páginas desaparece un momento. Una lectura de la NPU (SVA) en esa ventana da
+  `IO_PAGE_FAULT` (445 en el log del kernel antes del cambio) y lee basura: ruido finito y, a veces, NaN. El kernel no
+  tiene el fallo; la "dependencia del xclbin anterior" era la compactación que provoca el proceso own al liberar 21 GiB.
+- Corrección: FLM hace `mlock` del memfd (`qwen4_moe_shared.hpp`; avisa si falla o si el sysctl no está a 0) y
+  `vm.compact_unevictable_allowed = 0` (`/etc/sysctl.d/99-qwen4-npu.conf`, root). Las páginas bloqueadas son no
+  desalojables y la compactación ya no las toca. Hace falta `--ulimit memlock=-1:-1` en el contenedor.
+- Prueba: rondas de own (q8k+q16k) y después shared q8k con `Q4M_EXP_RERUN=1`.
+
+| | rondas | ejecuciones que difieren | con no finitos | IO_PAGE_FAULT | compact_stall por ronda |
+|---|---:|---:|---:|---:|---:|
+| antes (mlock no, sysctl 1; abctl/abcopy/rf*) | — | 1–340 por ronda | sí | 445 | — |
+| mlock + sysctl 0 | 6 | 0 | 0 | 0 | 0–19 |
+| igual + presión (`thpchurn 8`: fragmenta y pide THP con MADV_HUGEPAGE) | 3 | 0 | 0 | 0 | 4.687–11.160 |
+
+- Velocidad shared q8k: 264–292 tok/s sin presión (igual que antes), 242–250 con presión (la presión gasta CPU y ancho
+  de banda).
+- Pendiente: que `install.sh` / `serve.sh` comprueben el sysctl (o instalen el fichero) antes del modo híbrido.
+
+### 25-dic 00:22–02:17 — bench de tarea multiagente, iGPU sola, con y sin MTP (agentes.py, queue-agentes.sh)
+Consejo externo (Fable, 24-dic): medir el tiempo de una tarea multiagente completa antes de elegir palanca.
+`agentes.py`: 4 agentes de código con trazas fijas (llama.cpp a274a39; contexto inicial 14,5–31K tokens, 3 turnos de
+herramienta de 2–6K sobre la caché del slot, 256–448 tokens de código por turno; greedy, `ignore_eos`, sin thinking,
+1 s de herramienta entre turnos). `q4-best-hq4` con `-np 4` y 56K por slot (CTX 229376). seqN = los agentes 0..N−1 uno
+tras otro; cN = a la vez, un slot cada uno. M = con MTP, N = sin borrador. Orden M N N M, RAM < 60 °C por pasada.
+141K tokens de prefill y 5.632 generados en la tarea de 4 agentes.
+
+- **Primer intento (23:08) inválido: thrashing de la GTT.** Con 229K de contexto la iGPU pide 33,6 GiB de GTT y
+  `ttm.pages_limit` es 30,8 GiB: el driver desaloja y repone buffers, prefill a 2–20 tok/s, GPU al 7 %, el hilo principal
+  en el kernel. Con el límite actual caben ~96K tokens de contexto entre todos los slots. Subido a 40 GiB en caliente
+  (`echo 10485760 > /sys/module/ttm/parameters/pages_limit`, root; se pierde al reiniciar).
+
+| var | paso | total (s) | mismos agentes en secuencia (s) | ganancia de la concurrencia | pp agregado | dec agregado | prefill / decode (% del total, se solapan) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| M | seq4 | 443 / 449 | 446 | — | 465 | 43,1 | 68 / 29 |
+| M | c2 | 189 / 193 | 200 | +4,5 % | 458 | 20,3 | 66 / 72 |
+| M | c3 | 327 / 326 | 336 | +2,8 % | 441 | 15,5 | 73 / 84 |
+| M | c4 | 423 / 434 | 446 | +4,0 % | 434 | 14,8 | 76 / 89 |
+| N | seq4 | 582 / 581 | 581 | — | 473 | 20,8 | 51 / 47 |
+| N | c2 | 212 / 213 | 262 | +19,0 % | 470 | 16,0 | 58 / 83 |
+| N | c3 | 341 / 341 | 433 | +21,4 % | 450 | 13,9 | 68 / 89 |
+| N | c4 | 438 / 438 | 581 | +24,6 % | 451 | 14,0 | 71 / 92 |
+
+(pp / dec agregado = tokens / unión de los intervalos de prefill o decode de todas las peticiones.)
+- **La tarea está limitada por el prefill.** 141K tokens a ~450 tok/s ≈ 300–325 s de los 428–446 s, con o sin
+  concurrencia. En concurrencia los tokens de decode viajan en los lotes de prefill de 2048 de otro slot (~4,4 s cada uno):
+  el decode agregado cae de 43 a 15–20 tok/s. El prefill de la iGPU no gana nada con la concurrencia.
+- **MTP gana en todos los niveles:** −23 % en secuencia, −10 % con 2 agentes, −3 % con 3, −2 % con 4. Sin MTP la
+  concurrencia gana un 19–25 %, pero no alcanza a MTP. Aceptación del borrador 0,76–0,85.
+- Ruido: N repite al segundo (438,2 / 438,4); M ±1–3 % (el texto y la caché cambian algo entre pasadas).
+- Consecuencia: el tiempo total solo baja con más capacidad de prefill o con menos tokens de prefill. El decode por lotes
+  (consejo #2 de Fable) toca a lo sumo los ~100 s de decode no solapado de c4.
+
+### 25-dic 08:21–08:32 — KLD del traspaso NPU → llama.cpp en 129 posiciones (queue-kld.sh, kld_handoff.py)
+Acción #4 del consejo de Fable: ¿el estado que entrega la NPU está dentro del ruido del motor? Documentos q2k/q8k/q16k
+(handoff/q*/ud). Por variante, distribución top-40 del siguiente token en la posición n (1.er token tras el prompt) y en
+n+1..n+128 forzando la continuación greedy nativa (teacher forcing, 1 token por paso sobre el estado de la variante).
+KLD frente al prefill nativo de llama.cpp (q4-best-hq4, ub 2048). Volcados nuevos de FLM con mlock y
+`vm.compact_unevictable_allowed = 0`. Informe completo en logs/kld/report.md.
+
+| variante (media de 3 documentos, 387 posiciones) | KLD media | KLD mediana | KLD 1.er token (q2k / q8k / q16k) | top-1 igual |
+|---|---:|---:|---:|---:|
+| suelo: otro proceso, misma config | 0,0000 | 0,0000 | 0 / 0 / 0 | 100 % |
+| suelo: mismo prefill en trozos de 1500 (otro reparto de lotes) | 0,0165 | 0,0039 | 0,105 / 0,153 / 0,115 | 91–97 % |
+| suelo: ub 512 | 0,0187 | 0,0039 | — | — |
+| NPU, pesos de FLM (own) | 0,0438 | 0,0065 | 0,402 / 0,320 / 0,584 | 88–95 % |
+| NPU, pesos UD compartidos (shared, 2 ejecuciones) | 0,0398–0,0404 | 0,0051–0,0054 | 0,273 / 0,107 / 0,575 | 89–94 % |
+| volcados viejos (24-dic, antes del arreglo) | 0,0461 | 0,0088 | q8k: NaN en las 129 posiciones | |
+
+- **El traspaso no está en el suelo del motor:** 2,2–2,4 × el ruido de reparto de lotes / ub. La mediana casi coincide
+  (0,005 frente a 0,004): la diferencia se concentra en pocas posiciones, sobre todo en el 1.er token tras el prompt
+  (KLD 0,11–0,58 frente a 0,10–0,15). Del mismo orden que recuantizar los expertos a Q4_K (q4-flmlike: KLD 0,040 frente
+  a 0,0185 de suelo, 14-dic; otra métrica, frente a base f32 en wiki).
+- Con pesos compartidos el estado es tan bueno como con los pesos de FLM: la pérdida viene del motor de FLM (atención y
+  regla delta en bf16 en la CPU, densas en su formato), no de los expertos.
+- **El kernel GGUF ya no pierde velocidad:** shared 551–559 / 486–490 / 477–479 tok/s (2K / 8K / 16K) frente a own
+  592 / 521 / 495 (−3 a −7 %). El −27 a −33 % del 24-dic era la compactación (fallos de página y esperas), corregida
+  con mlock + sysctl. Volcados shared idénticos byte a byte entre ejecuciones, 0 NaN.
+- La KL 0,31–0,45 del 24-dic (solo el 1.er token) era sobre todo la del 1.er token, que sigue alta; el volcado viejo de
+  q8k estaba corrupto (NaN).
+- El llama.cpp actual es determinista entre procesos con la misma config (KLD 0 exacta).
+
+### 25-dic 08:40–09:40 — segunda medida independiente del traspaso NPU → llama.cpp: origen y corrección (kld2.py, statediff.py, queue-kld2{a,b,c,d}.sh)
+Método (distinto del de las 08:21): toda variante es un **estado de n−1 tokens** restaurado en el mismo servidor
+(`q4-best-hq4`, ub 2048); el último token del prompt y 256 tokens de continuación (teacher forcing) se evalúan siempre
+de 1 en 1. La única diferencia entre variantes es el estado. 6 documentos (q2k, q4k, q8k, p12k, q16k, q32k = 1,8K–30K
+tokens; código y prosa técnica), 257 posiciones cada uno, top-100. Los estados nativos se hacen con prefill hasta n−2 y
+un token solo, para que `rs_pend` = 0 como en el volcado de FLM. Informe: logs/kld2/report.md.
+
+Controles del método:
+- El mismo fichero restaurado dos veces: KLD 0 exacta (el recorrido es determinista).
+- Estado nativo sin guardar frente al mismo guardado y restaurado sin apéndice: KLD 0,0057 (q2k). Restaurar no es
+  neutro; por eso todas las variantes comparadas pasan por fichero. El método de las 08:21 mezclaba las dos cosas y
+  además el 1.er token nativo salía de un lote de prefill y el de FLM de un paso de 1 token.
+- El layout del traspaso es correcto. La mitad `pool` de idx.k parecía distinta (rel 1,73 = √3) porque con
+  `LLAMA_QSA_REP_ROTATE` el nativo solo llena la celda rep de cada grupo de 4; comparada ahí coincide.
+
+KLD frente al estado nativo ub 2048 (media [IC 95 % bootstrap], mediana, top-1 igual):
+
+| estado | docs | KLD media | mediana | top-1 igual |
+|---|---:|---:|---:|---:|
+| suelo: nativo con GGML_VK_DISABLE_F16 | 4 | 0,0138 [0,011–0,018] | 0,0018 | 94,6 % |
+| suelo: nativo en trozos de 1500 | 3 | 0,0168 [0,013–0,021] | 0,0024 | 94,7 % |
+| suelo: nativo ub 512 | 6 | 0,0191 [0,016–0,022] | 0,0023 | 94,9 % |
+| nativo sin ruta int8 (GGML_VK_DISABLE_INTEGER_DOT_PRODUCT) | 4 | 0,0290 | — | — |
+| NPU, pesos de FLM (own) | 3 | 0,0563 [0,046–0,068] | 0,0080 | 92,0 % |
+| NPU, expertos UD compartidos (sh) | 6 | 0,0356 [0,031–0,041] | 0,0041 | 93,4 % |
+| **NPU, expertos UD + tablas UD (shud, parche nuevo)** | 6 | **0,0280 [0,025–0,031]** | 0,0033 | 93,8 % |
+
+Desde la referencia más precisa (nativo sin int8; q2k, q4k, q8k, q16k): nativo ub 2048 0,024, ub 512 0,026, f32 0,025,
+**shud 0,032**, sh 0,038.
+
+Origen de la diferencia:
+1. **Tablas de entrada distintas (corregido).** FLM usa su embedding (BF16 en model.q4nx) y su tabla de n-gramas PLE
+   (Q8_0, fichero engram de 21,7 GB). El GGUF UD las lleva en IQ4_NL. Diferencia medida fila a fila: token_embd 9–13 %,
+   PLE 7–8 %. Compartir los expertos no las tocaba. En el estado: conv de la capa 0 4,1 % → 1,6 %, historia PLE
+   6,8 % → 0,14 %, K/V de la última capa 33 % → 31 % (q8k). Los nativos entre sí dan 0 % en las capas 0–1.
+2. **Aritmética de la NPU (no corregible sin otro kernel).** Cada producto de la NPU toma las activaciones en
+   `bfp16ebs8`: mantisa int8 y un exponente por bloque de 8. El prefill de llama.cpp hace lo mismo a su manera
+   (`matmul_q8_0_q8_1`, activaciones int8 por bloque de 32). Frente al nativo sin int8, en la conv de la capa 0 la NPU
+   queda a 0,7 % y el prefill de producción a 1,7 %. Son dos aproximaciones distintas de la misma clase.
+3. Menores: las escalas Q8_0 de FLM van en BF16 (≤ 0,4 % por bloque); K/V en bf16. Los pesos F32/BF16 (router, conv1d,
+   normas) son idénticos a los de UD (mismo multiconjunto de valores).
+4. El error es difuso: sobre el estado nativo, solo K/V+idx de FLM da 0,0215 y solo el estado recurrente 0,0218
+   (suelo 0,017–0,021 en esos 3 documentos); juntos 0,030. No hay una parte culpable.
+5. llama.cpp es caótico con el lote: dos prefills nativos difieren 0 % en la capa 0 y 16–27 % en el K/V de la capa 39.
+
+Solución medida: `patches/flm/qwen4-ud-tables.patch` (opt-in: `Q4M_EMBD_IQ4NL=<gguf>,<offset>` y
+`Q4M_PLE_IQ4NL=<gguf>,<offset>`; FLM lee las filas IQ4_NL del GGUF fusionado, offsets 24433700864 y 24719765504).
+KLD −21 % (0,0356 → 0,0280), velocidad igual (465–560 tok/s), y el fichero engram de 21,7 GB deja de hacer falta.
+Binario de prueba en `fastflowlm/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu_ud/bin`; el de `qwen4_moe_npu` no cambia.
+
+- **Veredicto: no equivalente bit a bit ni dentro del suelo estricto (1,5–2 × el ruido de lote), pero dentro de la
+  variación que llama.cpp ya acepta entre sus propias rutas** (quitar su int8 mueve 0,029; la NPU con tablas UD, 0,028).
+- Pendiente si se sigue: integrar el parche en `serve.sh`/`install.sh` (montar el GGUF, calcular offsets con gguf-py);
+  escalas Q8_0 exactas en FLM (ganancia estimada pequeña); medir en tarea real (agentes.py con y sin NPU) si la
+  diferencia cambia resultados.
+- No verificado: que los Q8_0 densos de FLM tengan los mismos int8 que los de UD (layout propio; las escalas sí
+  coinciden salvo el redondeo a BF16). Estados y volcados borrados por disco (15 GB libres); se regeneran con las colas.
+
+### 25-dic 10:40–12:52 — tarea multiagente: NPU + iGPU frente a la iGPU sola (agentes_hyb.py, queue-agentes-hyb.sh)
+Integración (opt-in, `MODE=hybrid`): `serve.sh` con `HYBRID_SLOTS` (slots), `HYBRID_SHARED=1` (expertos compartidos por
+memfd con `flm_shared_launch.py --from`, overlay GGUF, tablas UD con `Q4M_EMBD_IQ4NL`/`Q4M_PLE_IQ4NL`, offsets con
+`tools/gguf_offsets.py`), `HYBRID_NPU_MAX`, `NPU_BIAS`, `NPU_RATE`, `IGPU_RATE`. `hybrid_proxy.py`: reparto por carga
+(cada prompt largo va al motor que lo acabaría antes según los tokens pendientes de cada uno; la NPU en cola, de uno en
+uno) y `GET /hybrid?npu=0|1` para apagar la ruta NPU en caliente. `install.sh` aplica `qwen4-ud-tables.patch`.
+Medida: `agentes.py` (mismas trazas del 25-dic 00:22), CTX 229376, `-np 4`, MTP, RAM < 60 °C al empezar cada paso.
+B = servidor normal sin FLM. I = modo híbrido con la ruta NPU apagada (FLM cargado y parado). H = ruta NPU activa.
+
+| | B (iGPU sola) | I | H tanda 1 (bias 1,0, máx. 32768) | H tanda 2 (bias 1,3, máx. 36864) |
+|---|---:|---:|---:|---:|
+| 2 agentes (s) | 188,6 / 192,9 | 188,3 / 198,3 / 191,6 / 182,6 | 183,3 / 188,2 | 179,4 / 172,6 |
+| 4 agentes (s) | 431,7 / 430,6 | 428,2 / 438,8 / 429,7 / 419,7 | 404,3 / 404,2 | 382,6 / 388,9 |
+| prefills en la NPU (c4) | — | — | 1 (20K) | 2 (20K + 14,5K; 22,5K + 34K) |
+| fin de los prefills iniciales (c4) | 194–198 s | 194–196 s | 170–171 s | 156 / 205 s |
+
+- **Mejora medida con la tanda 2: −6 % con 2 agentes (176,0 frente a 187,1 s de I) y −9 % con 4 (385,8 frente a 424,7 s);
+  frente a B, −8 % y −11 %.** En cada tanda, toda muestra H gana a las I del mismo servidor. 28 pasos, 0 errores,
+  0 fallos de la NPU.
+- I ≈ B: compartir expertos, fijar núcleos y tener FLM cargado no cuesta tiempo medible.
+- Ritmos reales con los dos motores: NPU 292–330 tok/s (más ~2–4 s de convertir y restaurar), iGPU ~415 tok/s.
+- El reparto decide por orden de llegada: en el paso 8 la NPU recibió 22,5K + 34K en cola (200 s) y los prefills
+  iniciales acabaron más tarde que sin NPU (205 s), pero el total bajó igual porque el decode de los otros no se para
+  (suma de tiempos de decode 769 s frente a 933 s).
+- Aceptación del borrador con NPU: 0,66–0,88 frente a 0,71–0,89; el borrador MTP empieza vacío tras restaurar.
+- Memoria: mínimo 3,6 GiB disponibles con 4 slots de 56K y los dos motores; sin cortes del guardián. Es el límite.
+- La NPU solo sirve para el prefill inicial de cada agente (92K de 141K tokens): los turnos siguientes son incrementos
+  sobre la caché del slot y FLM no tiene ese estado.
+- Pendiente: reparto que mire el tiempo total (no solo el orden de llegada); estado del borrador MTP tras restaurar;
+  prefill incremental en la NPU (cargar en FLM el estado de llama.cpp); medir calidad de tarea, no solo KLD.
