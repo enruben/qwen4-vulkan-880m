@@ -89,7 +89,8 @@ LLAMA+=(--cache-ram "${CACHE_RAM:-0}")
 # Hybrid mode: llama-server with 2 slots on an inner port, the NPU prefill engine (q4m_run --serve, in the FastFlowLM
 # container) and tools/hybrid_proxy.py on $PORT, which sends a long new prompt to the NPU while the other slot decodes.
 die() { echo "error: $*" >&2; exit 1; }
-FLM_DIR="${FLM_DIR:-$HERE/fastflowlm}"
+FLM_VERSION="${FLM_VERSION:-1.0.17}"   # install.sh has the same version
+FLM_DIR="${FLM_DIR:-$HERE/fastflowlm-$FLM_VERSION}"
 Q4M_BIN="${Q4M_BIN:-$FLM_DIR/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin}"
 FLM_MODEL="${FLM_MODEL:-$MODEL_DIR/flm/models/Qwen4-35B-A3B-NPU2}"
 XCL=/opt/fastflowlm/share/flm/xclbins/Qwen4-35B-A3B-NPU2
@@ -149,7 +150,7 @@ trap 'exit 130' INT TERM
   --npu-rate "${NPU_RATE:-340}" --igpu-rate "${IGPU_RATE:-400}" -- \
   "${FLM_PRE[@]}" podman run --rm --init --name "$NAME" --network none --device /dev/accel/accel0 --ulimit memlock=-1:-1 \
     --group-add keep-groups --security-opt label=disable \
-    -v "$FLM_MODEL:/model:ro" -v "$STATE_DIR:/h" -v "$Q4M_BIN:/b:ro" "${XCL_OPT[@]}" "${FLM_OPT[@]}" localhost/flm-dev:1.0.16 \
+    -v "$FLM_MODEL:/model:ro" -v "$STATE_DIR:/h" -v "$Q4M_BIN:/b:ro" "${XCL_OPT[@]}" "${FLM_OPT[@]}" "localhost/flm-dev:$FLM_VERSION" \
     taskset -c "$FLM_CPUS" /b/q4m_run --serve /h --chunk 2048 --max-len "$NPU_MAX" \
       --npu "$XCL/decode.xclbin" --prefill "$PREFILL_XCL" /model &
 PROXY_PID=$!

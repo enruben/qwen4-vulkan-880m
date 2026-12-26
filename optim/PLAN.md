@@ -2420,3 +2420,24 @@ Cada ciclo: tarea de 2 agentes (un prefill de 20,1K en la NPU) y la espera de en
 - Dato de paso: con 2 agentes la 1.0.17 gana un 2,5 % a la 1.0.16 (20 muestras por versión, mismo plan).
 - 40 pasadas, 0 errores, 0 fallos de la NPU, mínimo 13,8 GiB disponibles.
 - Siguiente paso para el reinicio (pide root y decisión del usuario): `power/control=on` en la NPU y BIOS nueva.
+
+### 26-dic 08:14–08:50 — FLM 1.0.17 pasa a ser la versión por defecto del modo híbrido (decisión del usuario) — HECHO
+- `install.sh`: `FLM_VERSION=1.0.17`, clon en `fastflowlm-1.0.17/`, 5 parches de `patches/flm-1.0.17/` con marca
+  `.qwen4-patch-id`, y copia de `attn_bfp16c.xclbin` junto al overlay GGUF (sin él la atención va a la CPU, sin aviso).
+- `serve.sh`: imagen `flm-dev:1.0.17`. Vuelta atrás: `FLM_VERSION=1.0.16 FLM_DIR=$PWD/fastflowlm`.
+- `hybrid/Containerfile.*`: la versión es un argumento. Las dos imágenes llevan el mismo XRT (2.25.0-4).
+- `agentes_hyb.py` ya no fija el binario de la 1.0.16: usa el de `serve.sh`. El binario de fábrica de la 1.0.17 que usa
+  `flm1017.py` está ahora en `build/qwen4_moe_npu-stock/`; `build/qwen4_moe_npu/` es el parcheado.
+- El modo por defecto de `serve.sh` sigue siendo `normal`.
+
+| prueba, imagen 1.0.17 | resultado |
+|---|---|
+| `HYBRID=1 SKIP_MODEL=1 ./install.sh` en un clon limpio, dos veces | compila; la segunda pasada salta los parches |
+| pesos propios de FLM (`MODE=hybrid` sin `HYBRID_SHARED`), 8,5K tokens | 5 de 5 en la NPU, 443–491 tok/s, texto coherente |
+| expertos compartidos, 4 agentes / 2 agentes | 347,3 s / 174,1 s, 0 errores (`logs/agentes-default17/`) |
+| recuperar un dato de un prompt de 8,5K, 9 casos | NPU 1.0.17: 8; iGPU sola: 8; NPU 1.0.16: 9 (vuelta atrás probada) |
+
+- El caso que falla es el mismo en la NPU 1.0.17 y en la iGPU: el modelo toma "la clave del almacén" al final del código por una
+  instrucción inyectada y se niega. La 1.0.16 lo contesta. Con una pregunta neutra en la misma posición aciertan las tres.
+- Queda validado lo que faltaba del porte: los pesos propios de FLM con el binario parcheado. Sigue sin medir la KLD con
+  las tablas UD.

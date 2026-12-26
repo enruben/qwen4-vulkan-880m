@@ -32,8 +32,8 @@ D2T_SHA=f0fcb3860f465205605d914e5ee50766856560b54bc6aa47cf242de9dc922f32
 SHARD=qwen4-codemtp-blk40-q8_0.gguf
 SHARD_SHA=80da99f74bbfb14aedcd87e540323c017f1a9d06332a26b936c0bf8974e77f46
 # Hybrid mode: FastFlowLM (NPU engine), its q4m_run harness with the serve patch, and its Qwen4 weights
-FLM_VERSION=1.0.16
-FLM_DIR="${FLM_DIR:-$HERE/fastflowlm}"
+FLM_VERSION=1.0.17   # serve.sh has the same version
+FLM_DIR="${FLM_DIR:-$HERE/fastflowlm-$FLM_VERSION}"
 FLM_MODEL_DIR="${FLM_MODEL_DIR:-$MODEL_DIR/flm}"
 HYBRID="${HYBRID:-0}"
 
@@ -80,27 +80,24 @@ if [ "$HYBRID" = 1 ]; then
   command -v podman >/dev/null || die "the hybrid mode needs podman"
   [ -e /dev/accel/accel0 ] || echo "warning: no /dev/accel/accel0; MODE=hybrid needs the amdxdna NPU driver with the IOMMU on"
   podman image exists "localhost/flm:$FLM_VERSION" \
-    || podman build -t "flm:$FLM_VERSION" -f "$HERE/hybrid/Containerfile.runtime" "$HERE/hybrid"
+    || podman build --build-arg "FLM_VERSION=$FLM_VERSION" -t "flm:$FLM_VERSION" -f "$HERE/hybrid/Containerfile.runtime" "$HERE/hybrid"
   podman image exists "localhost/flm-dev:$FLM_VERSION" \
-    || podman build -t "flm-dev:$FLM_VERSION" -f "$HERE/hybrid/Containerfile.dev" "$HERE/hybrid"
-  [ -d "$FLM_DIR/.git" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch "v$FLM_VERSION" \
+    || podman build --build-arg "FLM_VERSION=$FLM_VERSION" -t "flm-dev:$FLM_VERSION" -f "$HERE/hybrid/Containerfile.dev" "$HERE/hybrid"
+  [ -e "$FLM_DIR/.git" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch "v$FLM_VERSION" \
     https://github.com/ROCm/FastFlowLM "$FLM_DIR"
-  # q4m_run --dump / --serve, then the shared experts (Q4M_SHARED_MANIFEST: the NPU reads llama.cpp's GGUF experts in
-  # place with the GGUF kernel of the prefill overlay, also in the second patch)
-  FP="$HERE/patches/flm"
-  if ! git -C "$FLM_DIR" apply --reverse --check "$FP/qwen4-shared-experts.patch" 2>/dev/null; then
-    if ! git -C "$FLM_DIR" apply --reverse --check "$FP/q4m_run-dump-serve.patch" 2>/dev/null; then
-      git -C "$FLM_DIR" apply "$FP/q4m_run-dump-serve.patch" || die "the q4m_run patch did not apply"
-    fi
-    git -C "$FLM_DIR" apply "$FP/qwen4-shared-experts.patch" || die "the shared experts patch did not apply"
-  fi
-  # the NPU engine reads llama.cpp's token embedding and n-gram table (IQ4_NL) from the GGUF: same input rows as the iGPU
-  if ! git -C "$FLM_DIR" apply --reverse --check "$FP/qwen4-ud-tables.patch" 2>/dev/null; then
-    git -C "$FLM_DIR" apply "$FP/qwen4-ud-tables.patch" || die "the UD tables patch did not apply"
-  fi
-  # q4m_run --serve writes the llama.cpp slot file itself (0.4 s at 47K tokens; tools/flm_state.py needs 2-8 s)
-  if ! git -C "$FLM_DIR" apply --reverse --check "$FP/q4m_run-llama-state.patch" 2>/dev/null; then
-    git -C "$FLM_DIR" apply "$FP/q4m_run-llama-state.patch" || die "the llama state patch did not apply"
+  # In order: q4m_run --dump / --serve; the shared experts (Q4M_SHARED_MANIFEST: the NPU reads llama.cpp's GGUF experts
+  # in place with the GGUF kernel of the prefill overlay) and that overlay's generated configs; llama.cpp's token
+  # embedding and n-gram table (IQ4_NL) read from the GGUF; the llama.cpp slot file written by q4m_run itself.
+  FP="$HERE/patches/flm-$FLM_VERSION"
+  FLM_PATCHES=("$FP"/{q4m_run-dump-serve,qwen4-shared-experts,qwen4-gguf-overlay-configs,qwen4-ud-tables,q4m_run-llama-state}.patch)
+  FLM_PATCH_ID=$(cat "${FLM_PATCHES[@]}" | sha256sum | cut -c1-16)
+  if [ "$(cat "$FLM_DIR/.qwen4-patch-id" 2>/dev/null || true)" = "$FLM_PATCH_ID" ]; then
+    echo "$FLM_DIR already has these patches: skipping the patch step."
+  else
+    [ -z "$(git -C "$FLM_DIR" status --porcelain --untracked-files=no)" ] \
+      || die "$FLM_DIR has other patches or local changes: move it away and run this again"
+    for p in "${FLM_PATCHES[@]}"; do git -C "$FLM_DIR" apply "$p" || die "$(basename "$p") did not apply"; done
+    echo "$FLM_PATCH_ID" > "$FLM_DIR/.qwen4-patch-id"
   fi
   podman run --rm --security-opt label=disable -v "$FLM_DIR:/src" -w /src/flm-dev-kit/FLM_DLL/detail/qwen4_moe_npu "localhost/flm-dev:$FLM_VERSION" \
     make harness CXX=g++ FLM_MARCH=-march=native -j "$(nproc)" >/dev/null
@@ -113,6 +110,8 @@ if [ "$HYBRID" = 1 ]; then
   fi
   if [ -f "$OVL/build/xclbins/overlay.xclbin" ]; then
     install -m 644 "$OVL/build/xclbins/overlay.xclbin" "$FLM_DIR/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin/prefill_overlay_gguf.xclbin"
+    # FastFlowLM loads the attention kernel from the folder of the prefill overlay
+    install -m 644 "$FLM_DIR/src/xclbins/Qwen4-35B-A3B-NPU2/attn_bfp16c.xclbin" "$FLM_DIR/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin/"
   else
     echo "warning: no $OVL/build/xclbins/overlay.xclbin (no AIE toolchain image): shared experts unavailable"
   fi

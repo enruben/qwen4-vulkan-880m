@@ -24,7 +24,6 @@ ENV = dict(
     MODEL=H("~/.lmstudio/models/qwen4-test/Qwen4-35B-A3B-UD-Q4_K_XL-fused.gguf"),
     SHARDS=os.path.join(HERE, "d2t", "d2t-64k-q4_K.gguf") + "," + H("~/.lmstudio/models/qwen4-drafts/codemtp-blk40-q8.gguf"),
     FLM_MODEL=H("~/flm-models/models/Qwen4-35B-A3B-NPU2"),
-    Q4M_BIN=os.path.join(HERE, "..", "fastflowlm", "flm-dev-kit", "FLM_DLL", "build", "qwen4_moe_npu_ud", "bin"),
     STATE_DIR=os.path.join(HERE, "handoff", "hyb"), HYBRID_MIN_GIB="45",
 )
 

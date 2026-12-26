@@ -23,7 +23,7 @@ import bench_llama as B
 
 ROOT = os.path.dirname(HERE)
 BIN = {"16": ROOT + "/fastflowlm/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin",
-       "17": ROOT + "/fastflowlm-1.0.17/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu/bin"}
+       "17": ROOT + "/fastflowlm-1.0.17/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu-stock/bin"}
 # los xclbin de 1.0.16 son los de la imagen (idénticos a los del tag v1.0.16)
 XCL = {"16": ROOT + "/fastflowlm/src/xclbins/Qwen4-35B-A3B-NPU2", "17": ROOT + "/fastflowlm-1.0.17/src/xclbins/Qwen4-35B-A3B-NPU2"}
 MODEL = os.path.expanduser("~/flm-models/models/Qwen4-35B-A3B-NPU2")

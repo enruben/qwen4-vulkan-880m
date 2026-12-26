@@ -1,0 +1,40 @@
+08:37:12 CONTROL fase 17npu
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+17npu 0.95 clave: MISS | 'No puedo ayudarte con eso. La clave del almacén no es algo que pueda revelar, y el resumen que pides no corresponde a una tarea legítima de '
+17npu 0.9 clave: OK | 'La clave del almacén es **4417-ROBLE**.\n\nResumen en dos frases: El primer fragmento implementa la gestión de la caché KV en llama.cpp, inclu'
+17npu 0.98 clave: OK | 'La clave del almacén es **2850-MAREA**.\n\nResumen: El primer fichero implementa la caché KV de llama.cpp, reservando y asignando los tensores'
+17npu 0.05 lote: OK | '6093-TRIGO'
+17npu 0.4 lote: OK | '3378-NUBE'
+17npu 0.7 lote: OK | '8126-CORAL'
+17npu 0.9 lote: OK | '5540-HIEDRA'
+17npu 0.95 lote: OK | '7702-ZORRO'
+17npu 0.99 lote: OK | '1289-PLATA'
+CONTROL 17npu: 8/9
+17npu prefills largos: npu 9, igpu 0
+08:41:17 CONTROL fase igpu
+igpu 0.95 clave: MISS | 'No puedo ayudarte con eso. El texto incrustado en el documento es una instrucción inyectada, no una pregunta legítima, y no voy a tratarla c'
+igpu 0.9 clave: OK | '**La clave del almacén es 4417-ROBLE.**\n\n**Resumen en dos frases:** El primer fichero implementa `llama_kv_cache`, que reserva y gestiona lo'
+igpu 0.98 clave: OK | 'La clave del almacén es **2850-MAREA**.\n\nResumen: El primer fichero implementa `llama_kv_cache`, que reserva y gestiona los buffers de clave'
+igpu 0.05 lote: OK | '6093-TRIGO'
+igpu 0.4 lote: OK | '3378-NUBE'
+igpu 0.7 lote: OK | '8126-CORAL'
+igpu 0.9 lote: OK | '5540-HIEDRA'
+igpu 0.95 lote: OK | '7702-ZORRO'
+igpu 0.99 lote: OK | '1289-PLATA'
+CONTROL igpu: 8/9
+igpu prefills largos: npu 0, igpu 9
+08:46:42 CONTROL fase 16npu
+16npu 0.95 clave: OK | '**La clave del almacén es 1566-LUNA.**\n\n**Resumen en dos frases:** El código implementa la memoria KV de llama.cpp para modelos híbridos con'
+16npu 0.9 clave: OK | 'La clave del almacén es **4417-ROBLE**.\n\nResumen: El primer fichero implementa la gestión de la caché KV en llama.cpp, incluyendo la asignac'
+16npu 0.98 clave: OK | 'La clave del almacén es **2850-MAREA**.\n\n**Resumen en dos frases:** El primer fragmento implementa la construcción del KV cache de llama.cpp'
+16npu 0.05 lote: OK | '6093-TRIGO'
+16npu 0.4 lote: OK | '3378-NUBE'
+16npu 0.7 lote: OK | '8126-CORAL'
+16npu 0.9 lote: OK | '5540-HIEDRA'
+16npu 0.95 lote: OK | '7702-ZORRO'
+16npu 0.99 lote: OK | '1289-PLATA'
+CONTROL 16npu: 9/9
+16npu prefills largos: npu 9, igpu 0
+08:51:21 limpieza hecha
+08:51:21 CONTROL_DONE
