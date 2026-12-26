@@ -1,0 +1,85 @@
+{
+ "v": "B",
+ "tag": "1798293669028722305",
+ "total_s": 124.33342390399957,
+ "n_prefix": 19291,
+ "share": {},
+ "errors": [],
+ "recs": [
+  {
+   "agent": 0,
+   "turn": 1,
+   "send": 0.013855085000614054,
+   "first": 58.15796515799957,
+   "end": 59.732174331998976,
+   "prompt_n": 1,
+   "cache_n": 20158,
+   "prompt_ms": 6332.571,
+   "predicted_n": 16,
+   "predicted_ms": 1570.814,
+   "sha": "b44c886b8a"
+  },
+  {
+   "agent": 1,
+   "turn": 1,
+   "send": 0.010352171999329585,
+   "first": 88.94435219300067,
+   "end": 89.98488953000015,
+   "prompt_n": 1,
+   "cache_n": 20241,
+   "prompt_ms": 141.963,
+   "predicted_n": 16,
+   "predicted_ms": 1039.529,
+   "sha": "a085136dc2"
+  },
+  {
+   "agent": 2,
+   "turn": 1,
+   "send": 0.011798076999184559,
+   "first": 123.64632377999988,
+   "end": 124.33321032200001,
+   "prompt_n": 1,
+   "cache_n": 20403,
+   "prompt_ms": 85.01,
+   "predicted_n": 16,
+   "predicted_ms": 685.587,
+   "sha": "2f89ab4f79"
+  },
+  {
+   "agent": 3,
+   "turn": 1,
+   "send": 0.008867103000739007,
+   "first": 58.425793291000446,
+   "end": 59.72440505799932,
+   "prompt_n": 20482,
+   "cache_n": 0,
+   "prompt_ms": 58288.704,
+   "predicted_n": 16,
+   "predicted_ms": 1296.983,
+   "sha": "fc6b3f719c"
+  }
+ ],
+ "ram_end": 62.0,
+ "ttft1": [
+  58.15796515799957,
+  88.94435219300067,
+  123.64632377999988,
+  58.425793291000446
+ ],
+ "cache1": [
+  20158,
+  20241,
+  20403,
+  0
+ ],
+ "pp": 20485,
+ "gen": 64,
+ "mem_avail_gib": 12.797046661376953,
+ "routes": [
+  "15:01:31 shared prefix min 0",
+  "15:01:31 slot 1: 20482 tokens, 0 cached, prefill on igpu",
+  "15:02:22 slot 3: 20159 tokens, 0 cached, prefill on npu (20158 tokens prefilled in 49.57 s (406.7 tok/s), save 151.8 ms, llama state 237.7 ms; convert + restore 1.80 s, total 51.6 s)",
+  "15:02:59 slot 0: 20242 tokens, 0 cached, prefill on npu (20241 tokens prefilled in 36.34 s (557.0 tok/s), save 93.2 ms, llama state 541.6 ms; convert + restore 0.64 s, total 37.1 s)",
+  "15:03:34 slot 2: 20404 tokens, 0 cached, prefill on npu (20403 tokens prefilled in 34.45 s (592.3 tok/s), save 103.8 ms, llama state 116.7 ms; convert + restore 0.18 s, total 34.8 s)"
+ ]
+}

@@ -143,6 +143,20 @@ LOW_MEMORY=0 ./serve.sh          # load the per-layer token table into RAM (+10.
 
 Extra arguments go to `llama-server`. The default context is 64K tokens.
 
+Several agents at once on the iGPU alone:
+
+```bash
+MODE=agents ./serve.sh                 # 4 slots of 56K behind tools/hybrid_proxy.py (no NPU), same API and port
+MODE=agents AGENT_SLOTS=2 CTX=131072 ./serve.sh
+MODE=agents SHARE_MIN=0 ./serve.sh     # without the shared prefix
+```
+
+Prompts that arrive together and start with the same tokens (the tools and system prompt of one client) get that
+prefix prefilled once: one slot prefills it, the others restore it from a slot file. Four agents with the 19K-token
+prefix of OpenCode: 374 s instead of 488 s for the task, and the last agent gets its first token after 144 s instead
+of 266 s. The KL divergence to a native prefill (0.0136) is inside the noise of the engine (0.0174 for a prefill in
+other batch sizes). It needs the agents in the same working directory: OpenCode puts the path in its tool descriptions.
+
 ## Hybrid mode
 
 ```bash

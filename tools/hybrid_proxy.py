@@ -13,6 +13,10 @@ With several long prompts at once the router balances the two engines: the promp
 between them as one group, given the prompt tokens each engine still has to prefill (class Sched).
 GET /hybrid?npu=0|1 turns the NPU route off or on while running (A/B tests), ?bias= and ?gather= set the split;
 GET /hybrid reports the state.
+Shared prefix (--share-min N, off by default): long prompts that arrive together and start with the same N or more
+tokens (agents of one client: the same tools and system prompt) get that prefix prefilled once. One slot prefills it,
+saves it as a slot file, and the other slots restore it; each request then prefills only its own tokens. The file stays
+in STATE_DIR, so a later prompt with the same prefix restores it too.
 
   hybrid_proxy.py --listen 127.0.0.1:8090 --upstream http://127.0.0.1:8091 --slots 2 --state-dir DIR -- FLM_COMMAND...
 
@@ -31,7 +35,6 @@ import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import flm_state  # noqa: E402
 
 CHAT = {"/v1/chat/completions", "/chat/completions"}
 ROUTED = CHAT | {"/completion", "/completions", "/v1/completions"}
@@ -94,6 +97,8 @@ class Npu:
         self.n = 0
 
     def start(self):
+        if not self.cmd:   # --no-npu: the engine is never ready, llama.cpp prefills everything
+            return
         self.proc = subprocess.Popen(self.cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         threading.Thread(target=self._read, daemon=True).start()
 
@@ -247,6 +252,98 @@ class Sched:
             self.npu_rate = 0.5 * self.npu_rate + 0.5 * rate
 
 
+class Share:
+    """Prefill once the prefix that several new prompts have in common (see the module docstring)."""
+
+    def __init__(self, up, sched, min_tokens):
+        self.up, self.sched, self.min = up, sched, min_tokens
+        self.cv = threading.Condition()
+        self.io = threading.Lock()   # restores of the kept file against its replacement
+        self.group, self.t_first, self.t_last = [], 0.0, 0.0
+        self.kept = None   # (prefix ids, file name) of the last shared prefix
+        self.n = 0
+
+    def drop(self):
+        with self.io:
+            self.kept = None
+
+    def apply(self, slot, ids, reuse):
+        """Tokens of ids that the slot has cached after sharing (reuse when nothing was shared)."""
+        if self.min <= 0 or len(ids) - reuse < self.min:
+            return reuse
+        with self.io:
+            k = self.kept
+            if k and len(k[0]) < len(ids) and len(k[0]) - reuse >= 1024 and lcp(k[0], ids) == len(k[0]):
+                t0 = time.monotonic()
+                self.up.json(f"/slots/{slot}?action=restore", {"filename": k[1]})
+                log(f"slot {slot}: shared prefix of {len(k[0])} tokens restored in {time.monotonic() - t0:.2f} s")
+                return len(k[0])
+        item = dict(slot=slot, ids=ids, reuse=reuse, plan=None, lead=False, done=False)
+        with self.cv:
+            now = time.monotonic()
+            if not self.group:
+                self.t_first = now
+            self.group.append(item)
+            self.t_last = now
+            while not item["done"]:
+                now = time.monotonic()
+                wait = max(self.sched.gather, 0.05) - (now - self.t_last)
+                if self.sched.incoming > 0 and now - self.t_first < 2.0:
+                    wait = max(wait, 0.02)
+                if wait <= 0:
+                    self._decide()
+                    self.cv.notify_all()
+                else:
+                    self.cv.wait(wait)
+        plan = item["plan"]
+        if plan is None:
+            return reuse
+        n = plan["n"]
+        if item["lead"]:
+            self.sched.add("igpu", n)
+            try:
+                t0 = time.monotonic()
+                self.up.json("/completion", {"prompt": ids[:n], "n_predict": 0, "id_slot": slot, "cache_prompt": True},
+                             timeout=3600)
+                t1 = time.monotonic()
+                self.up.json(f"/slots/{slot}?action=save", {"filename": plan["file"]})
+                with self.io:
+                    old, self.kept = self.kept, (ids[:n], plan["file"])
+                    if old and os.path.exists(os.path.join(plan["dir"], old[1])):
+                        os.remove(os.path.join(plan["dir"], old[1]))
+                plan["ok"] = True
+                log(f"slot {slot}: shared prefix of {n} tokens for {plan['members']} prompts, prefill {t1 - t0:.1f} s, "
+                    f"save {time.monotonic() - t1:.2f} s")
+            finally:
+                self.sched.add("igpu", -n)
+                plan["ev"].set()
+            return n
+        plan["ev"].wait()
+        if not plan["ok"]:
+            return reuse
+        with self.io:
+            self.up.json(f"/slots/{slot}?action=restore", {"filename": plan["file"]})
+        return n
+
+    def _decide(self):
+        g, self.group = self.group, []
+        while g:
+            lead = g[0]
+            same = [x for x in g if x is lead or lcp(lead["ids"], x["ids"]) >= self.min]
+            g = [x for x in g if not any(x is y for y in same)]
+            # every prompt keeps at least one token of its own to evaluate
+            n = min([lcp(lead["ids"], x["ids"]) for x in same[1:]] + [len(x["ids"]) - 1 for x in same])
+            need = [x for x in same if x["reuse"] < n]
+            if len(need) >= 2 and n >= self.min:
+                self.n += 1
+                plan = dict(n=n, ev=threading.Event(), ok=False, file=f"share{self.n}.bin", dir=self.dir, members=len(need))
+                need[0]["lead"] = True
+                for x in need:
+                    x["plan"] = plan
+            for x in same:
+                x["done"] = True
+
+
 class Slots:
     def __init__(self, n):
         self.ids = [[] for _ in range(n)]
@@ -272,8 +369,14 @@ class Slots:
             self.busy[i] = False
             self.cv.notify_all()
 
+    def forget(self, i):
+        """A client erased or restored the slot itself: its cached prompt is unknown."""
+        with self.cv:
+            if 0 <= i < len(self.ids):
+                self.ids[i] = []
 
-def make_handler(args, up, npu, slots, sched):
+
+def make_handler(args, up, npu, slots, sched, share):
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -351,6 +454,10 @@ def make_handler(args, up, npu, slots, sched):
             slot, reuse, others = slots.acquire(ids)
             route = "igpu"
             try:
+                try:
+                    reuse = share.apply(slot, ids, reuse)
+                except Exception as e:   # noqa: BLE001 - without the shared prefix the slot prefills its whole prompt
+                    log(f"slot {slot}: shared prefix failed ({e})")
                 new = len(ids) - reuse
                 left = new   # what the iGPU has to prefill
                 eligible = new >= args.npu_min and reuse * 4 <= new and len(ids) <= args.npu_max and npu.ready.is_set()
@@ -372,6 +479,7 @@ def make_handler(args, up, npu, slots, sched):
                         if " llama state " in timing:
                             conv = float(timing.rsplit(" llama state ", 1)[1].split()[0]) / 1e3
                         else:
+                            import flm_state   # numpy: only the hybrid mode with an older q4m_run needs it
                             flm_state.serialize(snap, ids, state, n_stream=args.slots)
                         up.json(f"/slots/{slot}?action=restore", {"filename": os.path.basename(state)})
                         route = (f"npu ({timing}; convert + restore {time.monotonic() - t1 + conv:.2f} s, "
@@ -402,8 +510,14 @@ def make_handler(args, up, npu, slots, sched):
                 if k in q:
                     setattr(sched, k, float(q[k][0]))
                     log(f"npu {k} {q[k][0]}")
+            if "share" in q:   # fewest common tokens worth one shared prefill; 0: off
+                share.min = int(q["share"][0])
+                log(f"shared prefix min {share.min}")
+            if "share_drop" in q:
+                share.drop()
             out = json.dumps({"npu": sched.enabled, "npu_ready": npu.ready.is_set(), "npu_pending": sched.npu,
                               "igpu_pending": sched.igpu, "bias": sched.bias, "gather": sched.gather, "job": sched.job, "long": sched.long,
+                              "share": share.min,
                               "npu_rate": round(sched.npu_rate, 1)}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -415,9 +529,12 @@ def make_handler(args, up, npu, slots, sched):
             raw = self._body()
             if urllib.parse.urlsplit(self.path).path == "/hybrid":
                 return self._hybrid()
-            if self.command == "POST" and urllib.parse.urlsplit(self.path).path in ROUTED and raw:
+            path = urllib.parse.urlsplit(self.path).path
+            if self.command == "POST" and path in ROUTED and raw:
                 self._routed(raw)
             else:
+                if self.command == "POST" and path.startswith("/slots/") and path[7:].isdigit():
+                    slots.forget(int(path[7:]))   # erase or restore by the client
                 self._forward(raw)
 
         do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = _handle
@@ -436,12 +553,16 @@ def main():
     ap.add_argument("--npu-bias", type=float, default=0.67, help="extra weight of the iGPU's prefill time per other active conversation")
     ap.add_argument("--gather", type=float, default=0.1, help="s to wait for other long prompts before the split (0: one by one)")
     ap.add_argument("--npu-job", type=float, default=5.0, help="s one handoff costs the iGPU (restore, empty MTP draft)")
+    ap.add_argument("--share-min", type=int, default=0, help="fewest common prefix tokens of prompts that arrive together "
+                    "worth one shared prefill (0: off)")
     ap.add_argument("--npu-rate", type=float, default=340, help="NPU prefill tok/s while the iGPU also works")
     ap.add_argument("--igpu-rate", type=float, default=400, help="iGPU prefill tok/s, to balance the two engines")
+    ap.add_argument("--no-npu", action="store_true", help="no NPU engine: only the slot routing and the shared prefix "
+                    "(MODE=agents ./serve.sh)")
     ap.add_argument("flm", nargs=argparse.REMAINDER, help="-- command that starts q4m_run --serve")
     args = ap.parse_args()
     cmd = args.flm[1:] if args.flm[:1] == ["--"] else args.flm
-    if not cmd:
+    if not cmd and not args.no_npu:
         ap.error("missing the NPU engine command after --")
     up = Upstream(args.upstream)
     log(f"waiting for llama-server at {args.upstream}")
@@ -451,10 +572,13 @@ def main():
     sched = Sched(args.npu_rate, args.igpu_rate, npu.turn, args.npu_bias, args.gather, args.npu_job)
     npu.start()   # after llama-server: its loading peak and the NPU engine's do not overlap
     host, port = args.listen.rsplit(":", 1)
+    share = Share(up, sched, args.share_min)
+    share.dir = args.state_dir
     srv = http.server.ThreadingHTTPServer((host, int(port)), make_handler(args, up, npu, Slots(args.slots),
-                                                                     sched))
+                                                                     sched, share))
     srv.daemon_threads = True
-    log(f"listening on http://{args.listen} ({args.slots} slots; the NPU engine is loading)")
+    log(f"listening on http://{args.listen} ({args.slots} slots; "
+        + ("no NPU engine" if not cmd else "the NPU engine is loading") + f"; shared prefix min {args.share_min})")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

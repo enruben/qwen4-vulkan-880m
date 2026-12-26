@@ -14,6 +14,7 @@ Métricas (ledger.jsonl):
   caché, t3 agujas): prefill, decode de código, aceptación por posición, TTFT incremental.
   mem_gib (drm-resident + RssAnon del servidor), flags (LOOP, REQ_FAIL, ENV_CHANGED, SHORT_OUT).
 """
+import glob
 import json, os, random, re, signal, statistics, string, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -283,7 +284,9 @@ def agent_bench(srv, cfg, res, ctx, inc_tokens=4096, edit=False):
 def ram_c():
     """Temperatura máxima de los módulos DDR5 (spd5118), en °C."""
     try:
-        return max(int(open(f"/sys/class/hwmon/hwmon{i}/temp1_input").read()) for i in (8, 9)) / 1000
+        # por nombre: los índices de hwmon cambian entre arranques (8 y 9 hasta el 26-dic, luego 10 y 11)
+        ds = [d for d in glob.glob("/sys/class/hwmon/hwmon*") if open(d + "/name").read().strip() == "spd5118"]
+        return max(int(open(d + "/temp1_input").read()) for d in ds) / 1000
     except Exception:
         return float("nan")
 

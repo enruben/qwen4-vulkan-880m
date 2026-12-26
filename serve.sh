@@ -11,6 +11,13 @@
 #   HYBRID_SLOTS=4     agents (llama-server slots); CTX is split between them.
 #   HYBRID_SHARED=1    one copy of the routed experts for both engines (MODEL must be the fused GGUF of
 #                      optim/fuse_gate_up.py) and the NPU reads llama.cpp's token and n-gram tables (IQ4_NL) from it.
+#
+# MODE=agents ./serve.sh: several agents at once on the iGPU alone, one slot each. Prompts that arrive together and
+# start with the same tokens (the tools and system prompt of one client) get that prefix prefilled once: one slot
+# prefills it and the others restore it (tools/hybrid_proxy.py --no-npu). 4 agents with a 19K-token common prefix:
+# 373 s against 492 s (optim/PLAN.md, 26-dic).
+#   AGENT_SLOTS=4      agents (llama-server slots); CTX is split between them (4 x 56K by default).
+#   SHARE_MIN=4096     fewest common prefix tokens worth one shared prefill; 0 turns it off.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LLAMA_DIR="${LLAMA_DIR:-$HERE/llama.cpp}"
@@ -22,7 +29,8 @@ MODE="${MODE:-normal}"
 case "$MODE" in
   normal) CTX="${CTX:-65536}" ;;
   hybrid) CTX="${CTX:-32768}" ;;   # split between the slots (2 x 16K); 64K does not fit unless HYBRID_SHARED=1
-  *) echo "MODE must be normal or hybrid" >&2; exit 2 ;;
+  agents) CTX="${CTX:-229376}" ;;  # split between the slots (4 x 56K)
+  *) echo "MODE must be normal, agents or hybrid" >&2; exit 2 ;;
 esac
 
 # MTP draft: CodeMTP head (patch 0012) + d2t table (patch 0002), both loaded as extra shards in one --shard option.
@@ -85,6 +93,25 @@ LLAMA=("$LLAMA_DIR/build/bin/llama-server" -m "$MODEL" --alias qwen4-35b-a3b --j
 # proxy already sends each conversation back to its slot. Measured with 4 agents: 12.1 GiB available at the lowest
 # point against 2.2 GiB, same task time. CACHE_RAM=8192 brings it back (more conversations than slots).
 LLAMA+=(--cache-ram "${CACHE_RAM:-0}")
+
+if [ "$MODE" = agents ]; then
+  SLOTS="${AGENT_SLOTS:-4}"
+  INNER_PORT="${INNER_PORT:-$((PORT + 1))}"
+  STATE_DIR="${STATE_DIR:-$HERE/.hybrid-state}"   # the shared prefix as a slot file (0.7 GB for 19K tokens); on disk
+  mkdir -p "$STATE_DIR"
+  rm -f "${STATE_DIR:?}"/share*.bin
+  PY="$HERE/.venv/bin/python"; [ -x "$PY" ] || PY=python3
+  "${LLAMA[@]}" --host 127.0.0.1 --port "$INNER_PORT" -np "$SLOTS" --slot-save-path "$STATE_DIR" "$@" &
+  LLAMA_PID=$!
+  PROXY_PID=
+  trap 'kill $PROXY_PID $LLAMA_PID 2>/dev/null; wait $PROXY_PID $LLAMA_PID 2>/dev/null' EXIT
+  trap 'exit 130' INT TERM
+  "$PY" -I "$HERE/tools/hybrid_proxy.py" --listen "$HOST:$PORT" --upstream "http://127.0.0.1:$INNER_PORT" \
+    --slots "$SLOTS" --state-dir "$STATE_DIR" --no-npu --share-min "${SHARE_MIN:-4096}" &
+  PROXY_PID=$!
+  wait $PROXY_PID
+  exit
+fi
 
 # Hybrid mode: llama-server with 2 slots on an inner port, the NPU prefill engine (q4m_run --serve, in the FastFlowLM
 # container) and tools/hybrid_proxy.py on $PORT, which sends a long new prompt to the NPU while the other slot decodes.

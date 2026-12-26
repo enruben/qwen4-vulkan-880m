@@ -2441,3 +2441,72 @@ Cada ciclo: tarea de 2 agentes (un prefill de 20,1K en la NPU) y la espera de en
   instrucción inyectada y se niega. La 1.0.16 lo contesta. Con una pregunta neutra en la misma posición aciertan las tres.
 - Queda validado lo que faltaba del porte: los pesos propios de FLM con el binario parcheado. Sigue sin medir la KLD con
   las tablas UD.
+
+### 26-dic 13:24–13:56 — prefijo compartido entre agentes (queue-agentes-prefijo.sh) — ACEPTADO en MODE=agents (−23,4 %, KLD en el suelo); híbrido: empate, apagado
+Idea tomada del motor Magnitude (los forks comparten el prefijo). Prefijo real de OpenCode 1.3.0 (10 herramientas +
+prompt de sistema, 19 291 tokens; petición capturada en `~/.cache/qwen4-prefijo/opencode-req.json`) delante del turno 1
+de cada agente. `agentes_prefijo.py`, config q4-best-c32-z5-fused, `-np 4`, iGPU sola, `--cache-ram 0`, 4 turnos, ABBA.
+B = cada slot hace su prefill; S = un prefill del prefijo en el slot 0, `/slots/0?action=save`, restore en los slots 1–3.
+
+| 4 agentes | muestra 1 | muestra 2 | media | prefill (tok) | 1.er token de cada agente (s) |
+|---|---:|---:|---:|---:|---|
+| B | 489,1 s | 494,5 s | 491,8 s | 172 K | 66 / 127 / 217 / 266 |
+| S | 371,7 s | 373,7 s | 372,7 s (**−24,2 %**) | 94,5 K | 66 / 93 / 138 / 143 |
+
+- Coste de compartir: prefill del prefijo 39 s (19 316 tok), guardar 0,1 s (0,72 GiB), restaurar ×3 0,3 s.
+- Los 4 agentes reutilizan el prefijo entero (`cache_n` 19 316). Memoria disponible al final: 14,6 (B) y 13,9 GiB (S).
+- Con carpetas de trabajo distintas el prefijo común de OpenCode baja a 126 tokens (la ruta va en la herramienta `bash`).
+- `bench_llama.ram_c()` busca ahora los spd5118 por nombre (hwmon 8/9 → 10/11 tras el reinicio de las 11:09).
+
+**15:04–15:34, modo híbrido** (`queue-agentes-prefijo-hyb.sh`, `HYB=1`): el proxy comparte (`tools/hybrid_proxy.py`, clase
+`Share`, `--share-min`, apagado por defecto; `GET /hybrid?share=4096`). NPU activa en los dos, expertos compartidos, ABBA.
+
+| 4 agentes, híbrido | muestra 1 | muestra 2 | media | prefills en la NPU | 1.er token del último agente |
+|---|---:|---:|---:|---:|---:|
+| B (share=0) | 385,8 s | 395,1 s | 390,5 s | 3 | 233 / 228 s |
+| S (share=4096) | 385,7 s | 387,7 s | 386,7 s (−1,0 %, ruido) | 0 | 144 / 144 s |
+
+- Sin compartir, la NPU hace 3 prompts enteros. Al compartir, los restos (8–17K sobre 19K cacheados) no cumplen
+  `reuse * 4 <= new` y van todos a la iGPU: la NPU queda parada. 0 fallos de la NPU y del prefijo.
+- Memoria disponible al final: 10,9 GiB (S) frente a 11,2–11,6 GiB (B).
+- El proxy olvida ahora la caché de un slot que el cliente borra o restaura (`Slots.forget`).
+
+**15:35–15:53, texto** (`prefijo_eq.py`, iGPU sola, un agente cada vez, greedy, 256 tokens, A A S S; `logs/prefijo-eq.json`):
+
+| agente | A/A iguales desde el inicio | S/S | A/S |
+|---|---:|---:|---:|
+| a0 | 368 de 1127 caracteres | 983 | 0 |
+| a1 | todo (642) | todo | 153 |
+| a2 | 224 de 670 | todo | 92 |
+| a3 | todo (782) | todo | 265 |
+
+- Restaurar el prefijo **cambia el texto**: A/S diverge siempre antes que A/A, también donde A/A es idéntico. Causa probable
+  (sin comprobar): el prefijo se calcula con otros límites de lote que el prompt entero. a0: A se niega ("I can't write
+  this code"), S escribe el código; en los demás son variantes cercanas.
+- No cumple la equivalencia greedy; se decide por KLD (abajo), como el parche 0027.
+
+**16:10–16:27, KLD** (`kld_prefijo.py`, método de kld2.py: estado de n−1 tokens por fichero, 257 posiciones de 1 en 1,
+top-100, 6 documentos de 1,8K–30K, q4-best-c32-z5-fused; `logs/kld-prefijo/walk.json`). Frente al prefill nativo ub 2048:
+
+| estado | KLD media | mediana | p99 | KLD 1.er token | top-1 igual |
+|---|---:|---:|---:|---:|---:|
+| control: nativo repetido | 0,0024 | 0,0000 | 0,049 | 0,0230 | 98,4 % |
+| suelo: nativo en trozos de 1500 | 0,0174 | 0,0018 | 0,222 | 0,1290 | 94,6 % |
+| **prefijo compartido** (60 % inicial, guardar, restaurar, resto) | **0,0136** | 0,0014 | 0,175 | 0,0764 | 95,9 % |
+
+- El camino compartido queda dentro del suelo del motor (0,0168 el 25-dic; f32 0,0138): **sin pérdida, ACEPTADO**.
+- El control no da 0 exacto en q2k (0,0065) y q4k (0,0078); en los cuatro documentos de 8K–30K sí.
+
+**16:30–17:03, `MODE=agents ../serve.sh`** (modo nuevo: iGPU sola, `-np 4`, el proxy con `--no-npu --share-min 4096`;
+`queue-agentes-prefijo-modo.sh`, `AGENTS=1`, ABBA; `logs/agentes-prefijo-modo/`):
+
+| 4 agentes, MODE=agents | muestra 1 | muestra 2 | media | prefill (tok) | 1.er token del último agente |
+|---|---:|---:|---:|---:|---:|
+| B (share=0) | 489,7 s | 486,9 s | 488,3 s | 172 K | 267 / 265 s |
+| S (share=4096) | 374,1 s | 373,5 s | 373,8 s (**−23,4 %**) | 94,4 K | 144 / 144 s |
+
+- 0 fallos del prefijo. Memoria disponible al final: 15,8 GiB (S) frente a 16,4 GiB (B).
+- **ACEPTADO en MODE=agents** (activo por defecto ahí). En `MODE=hybrid` sigue apagado (`--share-min 0`): empate.
+- Límites: el prefijo solo se comparte entre prompts que llegan juntos (o después, mientras dure el fichero); con
+  carpetas de trabajo distintas OpenCode solo comparte 126 tokens; sin medir con Pi ni con subagentes de OpenCode.
+- Se reabre en híbrido si la NPU toma un prompt entero mientras la iGPU hace el prefijo.

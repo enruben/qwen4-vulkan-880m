@@ -1,0 +1,78 @@
+13:24:45 inicio: avail 50 GiB
+13:24:54 servidor listo en 9 s; prefijo común de 19291 tokens
+13:25:06 == B (1/4), RAM [59.5, 12]
+13:29:49   a1 t1: +29950 tok (cache 0), ttft 128.4 s, fin 282.4 s, sha 5cd6d28c67
+13:30:07   a3 t1: +30305 tok (cache 0), ttft 266.7 s, fin 300.3 s, sha 9e301648aa
+13:30:28   a0 t1: +26947 tok (cache 0), ttft 67.0 s, fin 322.2 s, sha cb4b42a8f7
+13:30:38   a2 t1: +36415 tok (cache 0), ttft 217.9 s, fin 331.8 s, sha 6cf0e82297
+13:30:57   a3 t2: +4740 tok (cache 30624), ttft 12.3 s, fin 350.9 s, sha bc896ff595
+13:31:16   a1 t2: +4842 tok (cache 30205), ttft 12.4 s, fin 369.8 s, sha eb17c8f5ff
+13:31:25   a0 t2: +3413 tok (cache 27330), ttft 8.9 s, fin 378.6 s, sha c7c0ebad92
+13:31:31   a2 t2: +2488 tok (cache 36411), ttft 7.0 s, fin 384.4 s, sha eef5170df5
+13:31:51   a3 t3: +4592 tok (cache 35747), ttft 12.2 s, fin 405.1 s, sha 4492304ddf
+13:32:17   a1 t3: +3103 tok (cache 35494), ttft 8.4 s, fin 430.5 s, sha e094ce2407
+13:32:32   a2 t3: +6384 tok (cache 39218), ttft 17.2 s, fin 446.2 s, sha ba65e51f28
+13:32:40   a0 t3: +1690 tok (cache 30998), ttft 4.5 s, fin 453.7 s, sha ecf10c9877
+13:33:02   a3 t4: +4731 tok (cache 40594), ttft 12.6 s, fin 476.0 s, sha d9dda756db
+13:33:10   a1 t4: +1585 tok (cache 38916), ttft 4.7 s, fin 483.4 s, sha 7c31ee3472
+13:33:14   a2 t4: +4352 tok (cache 45985), ttft 25.8 s, fin 488.2 s, sha 2fed1393b9
+13:33:15   a0 t4: +5999 tok (cache 33135), ttft 18.7 s, fin 489.1 s, sha 5e4dddee42
+13:33:15 RESULT B: total 489.1 s, primer token de cada agente [67.0, 128.4, 217.9, 266.7] s, caché turno 1 [0, 0, 0, 0], prefill 171536 tok, generados 5632, errores 0, RAM 74 °C, 14.6 GiB disponibles
+13:34:12 == S (2/4), RAM [59.8, 57]
+13:34:52   prefijo: prefill 39.3 s (19316 tok), guardar 0.1 s (0.72 GiB), restaurar ×3 0.3 s
+13:36:56   a1 t1: +10634 tok (cache 19316), ttft 53.6 s, fin 163.4 s, sha 2cc9d12e85
+13:37:11   a3 t1: +10989 tok (cache 19316), ttft 104.1 s, fin 178.6 s, sha 04ef931f5e
+13:37:33   a0 t1: +7631 tok (cache 19316), ttft 26.5 s, fin 200.6 s, sha 7b7a68f35c
+13:37:45   a2 t1: +17099 tok (cache 19316), ttft 98.7 s, fin 211.9 s, sha 78f3e621d0
+13:38:01   a3 t2: +4740 tok (cache 30624), ttft 12.6 s, fin 228.8 s, sha b5a8ab1081
+13:38:27   a1 t2: +5078 tok (cache 29946), ttft 13.2 s, fin 254.2 s, sha 88ead9a053
+13:38:28   a0 t2: +3413 tok (cache 27330), ttft 9.0 s, fin 255.0 s, sha 5bb1baf10c
+13:38:28   a2 t2: +2488 tok (cache 36411), ttft 7.1 s, fin 255.3 s, sha 50baac6610
+13:38:56   a3 t3: +4592 tok (cache 35747), ttft 12.4 s, fin 283.9 s, sha 633610140a
+13:39:29   a1 t3: +3103 tok (cache 35471), ttft 18.1 s, fin 316.0 s, sha 1ac8f2e478
+13:39:39   a2 t3: +6384 tok (cache 39218), ttft 27.2 s, fin 326.1 s, sha 00beaac05f
+13:39:54   a3 t4: +4731 tok (cache 40594), ttft 12.7 s, fin 341.3 s, sha fad6ab630c
+13:39:58   a0 t3: +1690 tok (cache 30998), ttft 12.6 s, fin 345.6 s, sha 436a8488f6
+13:40:19   a1 t4: +1585 tok (cache 38893), ttft 4.3 s, fin 366.6 s, sha 521c0b1e2d
+13:40:20   a2 t4: +4352 tok (cache 45985), ttft 12.3 s, fin 367.0 s, sha 6f59ee632e
+13:40:24   a0 t4: +5999 tok (cache 33135), ttft 14.6 s, fin 371.7 s, sha 07f7c5f0fb
+13:40:24 RESULT S: total 371.7 s, primer token de cada agente [66.2, 93.3, 138.4, 143.8] s, caché turno 1 [19316, 19316, 19316, 19316], prefill 94508 tok, generados 5632, errores 0, RAM 73 °C, 13.9 GiB disponibles
+13:41:18 == S (3/4), RAM [60.0, 54]
+13:41:58   prefijo: prefill 38.9 s (19316 tok), guardar 0.1 s (0.72 GiB), restaurar ×3 0.3 s
+13:44:01   a1 t1: +10634 tok (cache 19316), ttft 53.4 s, fin 162.9 s, sha d18ceb514c
+13:44:15   a3 t1: +10989 tok (cache 19316), ttft 103.9 s, fin 176.9 s, sha 12d6cb8789
+13:44:32   a0 t1: +7631 tok (cache 19316), ttft 26.4 s, fin 193.7 s, sha 97440b0a9b
+13:44:54   a2 t1: +17099 tok (cache 19316), ttft 98.5 s, fin 215.7 s, sha 0aa33169d8
+13:45:06   a3 t2: +4740 tok (cache 30624), ttft 12.4 s, fin 227.2 s, sha 5557920d19
+13:45:27   a0 t2: +3413 tok (cache 27330), ttft 8.8 s, fin 248.9 s, sha ba848c15fe
+13:45:27   a1 t2: +5084 tok (cache 29946), ttft 13.0 s, fin 248.9 s, sha d126b1bf78
+13:45:46   a3 t3: +4592 tok (cache 35747), ttft 12.2 s, fin 267.4 s, sha 022bb3e8fe
+13:45:52   a2 t2: +2506 tok (cache 36411), ttft 7.3 s, fin 273.2 s, sha 1ae7ae2fce
+13:46:34   a1 t3: +3103 tok (cache 35477), ttft 13.0 s, fin 315.7 s, sha 763439c508
+13:46:47   a2 t3: +6384 tok (cache 39236), ttft 22.1 s, fin 328.3 s, sha f7ca2e83ad
+13:46:48   a3 t4: +4731 tok (cache 40594), ttft 27.9 s, fin 329.4 s, sha 6747aa07e3
+13:47:06   a0 t3: +1690 tok (cache 30998), ttft 7.4 s, fin 347.9 s, sha 560e4e5e66
+13:47:25   a1 t4: +1585 tok (cache 38899), ttft 4.5 s, fin 366.7 s, sha 2ef56af7d3
+13:47:27   a2 t4: +4352 tok (cache 46003), ttft 11.8 s, fin 368.2 s, sha e2afe255f4
+13:47:32   a0 t4: +5999 tok (cache 33135), ttft 14.3 s, fin 373.7 s, sha d1f14f8a9a
+13:47:32 RESULT S: total 373.7 s, primer token de cada agente [65.7, 92.8, 137.8, 143.2] s, caché turno 1 [19316, 19316, 19316, 19316], prefill 94532 tok, generados 5632, errores 0, RAM 74 °C, 14.0 GiB disponibles
+13:48:26 == B (4/4), RAM [60.0, 54]
+13:53:03   a1 t1: +29950 tok (cache 0), ttft 126.4 s, fin 276.4 s, sha 25bad698cc
+13:53:25   a3 t1: +30305 tok (cache 0), ttft 264.4 s, fin 298.1 s, sha aad5c0af72
+13:53:46   a0 t1: +26947 tok (cache 0), ttft 65.6 s, fin 319.8 s, sha 43114693fc
+13:54:00   a2 t1: +36415 tok (cache 0), ttft 215.7 s, fin 333.2 s, sha 917a6d3b42
+13:54:15   a3 t2: +4740 tok (cache 30624), ttft 12.3 s, fin 348.3 s, sha b5a80893d1
+13:54:31   a1 t2: +5082 tok (cache 29946), ttft 12.9 s, fin 364.4 s, sha c505c7abf7
+13:54:44   a0 t2: +3413 tok (cache 27330), ttft 8.9 s, fin 377.5 s, sha d65dfdb043
+13:54:55   a2 t2: +2500 tok (cache 36411), ttft 7.0 s, fin 388.1 s, sha 2f5480ac2c
+13:55:01   a3 t3: +4592 tok (cache 35747), ttft 12.6 s, fin 394.1 s, sha 2486ab8d37
+13:55:45   a1 t3: +3542 tok (cache 35024), ttft 9.6 s, fin 439.0 s, sha c3cfa1c4fe
+13:55:55   a2 t3: +6384 tok (cache 39230), ttft 27.5 s, fin 448.9 s, sha 791aa7fd1d
+13:56:08   a3 t4: +4731 tok (cache 40594), ttft 22.2 s, fin 461.7 s, sha da7e1e34df
+13:56:10   a0 t3: +1690 tok (cache 30998), ttft 4.5 s, fin 463.3 s, sha 122121d74a
+13:56:35   a2 t4: +4352 tok (cache 45997), ttft 12.0 s, fin 488.0 s, sha a116ded862
+13:56:41   a1 t4: +1898 tok (cache 38562), ttft 5.1 s, fin 494.3 s, sha 9fd80e1bc5
+13:56:41   a0 t4: +5999 tok (cache 33135), ttft 14.4 s, fin 494.5 s, sha af52c5a746
+13:56:41 RESULT B: total 494.5 s, primer token de cada agente [65.6, 126.4, 215.7, 264.4] s, caché turno 1 [0, 0, 0, 0], prefill 172540 tok, generados 5632, errores 0, RAM 74 °C, 14.6 GiB disponibles
+13:56:41 QUEUE_DONE agentes-prefijo
+13:56:41 limpieza hecha

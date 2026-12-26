@@ -1,0 +1,86 @@
+{
+ "v": "S",
+ "tag": "1798293669028722305",
+ "total_s": 51.1084916130003,
+ "n_prefix": 19291,
+ "share": {},
+ "errors": [],
+ "recs": [
+  {
+   "agent": 0,
+   "turn": 1,
+   "send": 0.014464092000707751,
+   "first": 50.08008572200015,
+   "end": 51.10837075600102,
+   "prompt_n": 838,
+   "cache_n": 19321,
+   "prompt_ms": 2594.724,
+   "predicted_n": 16,
+   "predicted_ms": 1027.36,
+   "sha": "b44c886b8a"
+  },
+  {
+   "agent": 1,
+   "turn": 1,
+   "send": 0.012444416001017089,
+   "first": 47.44249732800017,
+   "end": 50.966582708000715,
+   "prompt_n": 921,
+   "cache_n": 19321,
+   "prompt_ms": 5098.078,
+   "predicted_n": 16,
+   "predicted_ms": 3523.493,
+   "sha": "988599969a"
+  },
+  {
+   "agent": 2,
+   "turn": 1,
+   "send": 0.01558062700132723,
+   "first": 49.75754671800132,
+   "end": 51.10708253800112,
+   "prompt_n": 1083,
+   "cache_n": 19321,
+   "prompt_ms": 5069.181,
+   "predicted_n": 16,
+   "predicted_ms": 1349.99,
+   "sha": "548d27526f"
+  },
+  {
+   "agent": 3,
+   "turn": 1,
+   "send": 0.007374600001639919,
+   "first": 44.55969451400051,
+   "end": 50.44978742100102,
+   "prompt_n": 1161,
+   "cache_n": 19321,
+   "prompt_ms": 4968.434,
+   "predicted_n": 16,
+   "predicted_ms": 5889.212,
+   "sha": "616cc6ac18"
+  }
+ ],
+ "ram_end": 66.0,
+ "ttft1": [
+  50.08008572200015,
+  47.44249732800017,
+  49.75754671800132,
+  44.55969451400051
+ ],
+ "cache1": [
+  19321,
+  19321,
+  19321,
+  19321
+ ],
+ "pp": 4003,
+ "gen": 64,
+ "mem_avail_gib": 11.691638946533203,
+ "routes": [
+  "15:03:35 shared prefix min 4096",
+  "15:04:14 slot 0: shared prefix of 19321 tokens for 4 prompts, prefill 39.2 s, save 0.13 s",
+  "15:04:14 slot 0: 20482 tokens, 19321 cached, prefill on igpu",
+  "15:04:15 slot 3: 20242 tokens, 19321 cached, prefill on igpu",
+  "15:04:17 slot 2: 20404 tokens, 19321 cached, prefill on igpu",
+  "15:04:20 slot 1: 20159 tokens, 19321 cached, prefill on igpu"
+ ]
+}

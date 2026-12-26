@@ -1,0 +1,24 @@
+15:01:08 inicio: avail 51 GiB
+15:01:31 modo híbrido listo en 22 s; prefijo común de 19291 tokens
+15:01:31 == B (1/2), RAM [39.8, 0]
+15:02:30   a3 t1: +20482 tok (cache 0), ttft 58.4 s, fin 59.7 s, sha fc6b3f719c
+15:02:30   a0 t1: +1 tok (cache 20158), ttft 58.1 s, fin 59.7 s, sha b44c886b8a
+15:03:01   a1 t1: +1 tok (cache 20241), ttft 88.9 s, fin 90.0 s, sha a085136dc2
+15:03:35   a2 t1: +1 tok (cache 20403), ttft 123.6 s, fin 124.3 s, sha 2f89ab4f79
+15:03:35 RESULT B: total 124.3 s, primer token de cada agente [58.2, 88.9, 123.6, 58.4] s, caché turno 1 [20158, 20241, 20403, 0], prefill 20485 tok, generados 64, errores 0, RAM 62 °C, 12.8 GiB disponibles
+15:03:35    15:01:31 shared prefix min 0
+15:03:35    15:02:22 slot 3: 20159 tokens, 0 cached, prefill on npu (20158 tokens prefilled in 49.57 s (406.7 tok/s), save 151.8 ms, llama state 237.7 ms; convert + restore 1.80 s, t
+15:03:35    15:02:59 slot 0: 20242 tokens, 0 cached, prefill on npu (20241 tokens prefilled in 36.34 s (557.0 tok/s), save 93.2 ms, llama state 541.6 ms; convert + restore 0.64 s, to
+15:03:35    15:03:34 slot 2: 20404 tokens, 0 cached, prefill on npu (20403 tokens prefilled in 34.45 s (592.3 tok/s), save 103.8 ms, llama state 116.7 ms; convert + restore 0.18 s, t
+15:03:35 == S (2/2), RAM [62.0, 0]
+15:04:25   a3 t1: +1161 tok (cache 19321), ttft 44.6 s, fin 50.4 s, sha 616cc6ac18
+15:04:26   a1 t1: +921 tok (cache 19321), ttft 47.4 s, fin 51.0 s, sha 988599969a
+15:04:26   a2 t1: +1083 tok (cache 19321), ttft 49.7 s, fin 51.1 s, sha 548d27526f
+15:04:26   a0 t1: +838 tok (cache 19321), ttft 50.1 s, fin 51.1 s, sha b44c886b8a
+15:04:26 RESULT S: total 51.1 s, primer token de cada agente [50.1, 47.4, 49.8, 44.6] s, caché turno 1 [19321, 19321, 19321, 19321], prefill 4003 tok, generados 64, errores 0, RAM 66 °C, 11.7 GiB disponibles
+15:04:26    15:03:35 shared prefix min 4096
+15:04:26    15:04:14 slot 0: shared prefix of 19321 tokens for 4 prompts, prefill 39.2 s, save 0.13 s
+   fallos de la NPU: 0
+   fallos del prefijo compartido: 0
+15:04:28 QUEUE_DONE agentes-prefijo-hyb
+15:04:28 limpieza hecha

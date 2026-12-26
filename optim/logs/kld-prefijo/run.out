@@ -1,0 +1,31 @@
+16:11:27 q2k ref: 1823 tokens, prompt_n [1821, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 22 s
+16:11:48 q2k ref2: 1823 tokens, prompt_n [1821, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 22 s
+16:12:10 q2k c1500: 1823 tokens, prompt_n [1500, 321, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 22 s
+16:12:32 q2k share: 1823 tokens, prompt_n [728, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 22 s
+16:13:09 q8k ref: 8507 tokens, prompt_n [8505, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 36 s
+16:13:45 q8k ref2: 8507 tokens, prompt_n [8505, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 36 s
+16:14:22 q8k c1500: 8507 tokens, prompt_n [1500, 1500, 1500, 1500, 1500, 1005, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 37 s
+16:14:59 q8k share: 8507 tokens, prompt_n [3401, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 36 s
+16:15:54 q16k ref: 16814 tokens, prompt_n [16812, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 54 s
+16:16:48 q16k ref2: 16814 tokens, prompt_n [16812, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 54 s
+16:17:46 q16k c1500: 16814 tokens, prompt_n [1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 312, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 57 s
+16:18:41 q16k share: 16814 tokens, prompt_n [6724, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 55 s
+16:19:07 q4k ref: 4030 tokens, prompt_n [4028, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 26 s
+16:19:34 q4k ref2: 4030 tokens, prompt_n [4028, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 26 s
+16:20:01 q4k c1500: 4030 tokens, prompt_n [1500, 1500, 1028, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 27 s
+16:20:29 q4k share: 4030 tokens, prompt_n [1610, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 27 s
+16:21:13 p12k ref: 12034 tokens, prompt_n [12032, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 43 s
+16:21:57 p12k ref2: 12034 tokens, prompt_n [12032, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 43 s
+16:22:43 p12k c1500: 12034 tokens, prompt_n [1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 32, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 46 s
+16:23:27 p12k share: 12034 tokens, prompt_n [4812, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 44 s
+16:24:52 q32k ref: 30033 tokens, prompt_n [30031, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 84 s
+16:26:17 q32k ref2: 30033 tokens, prompt_n [30031, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 84 s
+16:27:47 q32k c1500: 30033 tokens, prompt_n [1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 31, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 89 s
+16:29:12 q32k share: 30033 tokens, prompt_n [12012, 1], rs_pend [0], 257 posiciones, pasos con prompt_n != 1: 0, 85 s
+| variante | docs | KLD media | mediana | p99 | KLD 1.er token (media) | top-1 igual |
+|---|---:|---:|---:|---:|---:|---:|
+| ref2 | 6 | 0.0024 | 0.0000 | 0.049 | 0.0230 | 98.4 % |
+| c1500 | 6 | 0.0174 | 0.0018 | 0.222 | 0.1290 | 94.6 % |
+| share | 6 | 0.0136 | 0.0014 | 0.175 | 0.0764 | 95.9 % |
+
+por documento (KLD media): q2k ref2 0.0065 / c1500 0.0105 / share 0.0098; q8k ref2 0.0000 / c1500 0.0145 / share 0.0111; q16k ref2 0.0000 / c1500 0.0260 / share 0.0226; q4k ref2 0.0078 / c1500 0.0140 / share 0.0137; p12k ref2 0.0000 / c1500 0.0090 / share 0.0055; q32k ref2 0.0000 / c1500 0.0306 / share 0.0191
