@@ -2149,3 +2149,295 @@ B = servidor normal sin FLM. I = modo híbrido con la ruta NPU apagada (FLM carg
   sobre la caché del slot y FLM no tiene ese estado.
 - Pendiente: reparto que mire el tiempo total (no solo el orden de llegada); estado del borrador MTP tras restaurar;
   prefill incremental en la NPU (cargar en FLM el estado de llama.cpp); medir calidad de tarea, no solo KLD.
+
+### 25-dic 13:56–14:20 — fase 0 de la palanca "prefill incremental en la NPU" (PALANCA-npu-incremental.md) — RECHAZADA sin código
+Dos medidas y un simulador antes de programar. Scripts: fase0_traspaso.py, fase0_npu.py, fase0_sim.py; logs/fase0/.
+
+1. **Coste fijo del traspaso (fase0_traspaso.py).** llama-server como el de la tarea (q4-best-hq4, `-np 4`, 56K por slot,
+   MTP), sin FLM. Volcado Q4MSNAP1 sintético (filas de handoff/q16k.snap repetidas). 4 muestras por celda, mediana / máx.:
+
+| condición del servidor | 20K | 34K | 47K | 47K hasta el 1.er token |
+|---|---:|---:|---:|---:|
+| libre | 0,62 / 0,70 s | 2,37 / 2,62 s | 2,75 / 3,05 s | 2,89 / 3,17 s |
+| otro slot en decode | 2,09 / 2,83 s | 4,68 / 5,96 s | 5,54 / 7,46 s | 5,82 / 7,74 s |
+| otro slot en decode y otro en prefill | 5,12 / 6,41 s | 7,85 / 8,27 s | 10,39 / 10,90 s | 19,54 / 19,83 s |
+
+   - Restaurar cuesta poco: 0,16–0,53 s en el servidor a 47K. El tiempo es `flm_state.serialize` (2–8 s a 47K, Python,
+     compite por la CPU con llama.cpp) y la espera a los lotes de 2048 de la iGPU: la restauración espera el lote en curso
+     (1–4,6 s) y el token siguiente pierde un lote más (7–9 s).
+   - Criterio (≤ 5 s a 47K): pasa solo con el servidor libre. Con carga, 5,5–10,4 s.
+2. **Prefill real de 47K en la NPU (fase0_npu.py).** Modo híbrido, 4 slots, `HYBRID_NPU_MAX=49152`, otro slot en decode.
+
+| tokens | NPU | ritmo medio | ritmo marginal del tramo | volcar | convertir + restaurar | memoria mínima | decode del otro slot |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20K | 58,6 s | 341 tok/s | — | 0,14 s | 0,85 s | 12,8 GiB | 22,4 trozos/s |
+| 34K | 101,5 s | 335 tok/s | 326 tok/s | 0,26 s | 1,60 s | 11,8 GiB | 19,6 |
+| 47K | 161,1 / 165,9 s | 292 / 283 tok/s | 218 tok/s | 0,37 / 0,39 s | 2,12 / 2,33 s | 11,6 / 11,5 GiB | 18,7 / 18,1 |
+
+   - `--max-len 49152` cabe (con un solo slot lleno; no medido con los 4 llenos). 0 fallos de la NPU.
+   - **Por encima de 34K la NPU hace 218 tok/s; la iGPU hace 423 tok/s en un incremento a 45K.** A 20–34K: 326 frente a ~440.
+   - Decode del otro slot: 31,5 trozos/s sin NPU, 18–22 con la NPU trabajando (×1,4–1,7 más lento).
+3. **Techo simulado (fase0_sim.py).** Modelo de eventos de agentes.py: lotes de 2048 en la iGPU, 1 paso de decode por lote,
+   cola de la NPU, convertir, restaurar y el token posterior. Ajustado a 5 pasadas de hoy (error rms 2,3 %; B/I c4 −2,6 %,
+   H c4 +3,3 / −2,6 / −0,6 %). Plan = nº de turnos de cada agente en la NPU; se prueban los 625 planes y los 24 órdenes.
+
+| 4 agentes | mejor plan | total | frente a la iGPU sola |
+|---|---|---:|---:|
+| iGPU sola | — | 418,4 s | — |
+| NPU solo inicial (hoy) | (0, 0, 1, 1) | 378,5 s | −9,5 % |
+| NPU incremental | (0, 0, 1, 1): ningún incremento en la NPU | 378,5 s | −9,5 % |
+| todos los turnos en la NPU | (4, 4, 4, 4) | 558,9 s | +33,6 % |
+
+   - Con 2 agentes igual: −6,6 % con y sin incremental. Criterio (techo ≥ −14 %; abandonar si < −11 %): **no pasa**.
+   - Caso optimista (conversión gratis, sin penalización del borrador MTP, interferencia mínima medida): el incremental
+     añade 12 s (−3,7 %) sobre el plan de hoy. En el barrido de interferencia añade 0–8 s.
+- **Veredicto: rechazada.** Un incremento de ~4,8K tokens (resultado de herramienta + respuesta generada) tarda 15–22 s en
+  la NPU más 3–10 s de traspaso, frente a ~10 s en la iGPU; y mientras la NPU trabaja, la iGPU va más lenta.
+- **Lo que el simulador señala como palanca mayor: la interferencia de la NPU sobre la iGPU.** El ajuste pide prefill de la
+  iGPU ×1,4 más lento y decode ×1,8 mientras la NPU trabaja (medido hoy: a3 22,5K a 328 tok/s con la NPU activa frente a
+  456 sin ella). Sin esa interferencia el plan de hoy daría −21 % en vez de −9,5 % (simulado, no medido). Candidatos a
+  medir: núcleos de FLM (`FLM_CPUS`, hoy los 20 hilos), ancho de banda de memoria, atención y regla delta de FLM en CPU.
+- Menores, valen también para el modo de hoy: `flm_state.serialize` en C o por filas nuevas (2–8 s → < 1 s); la petición
+  tras restaurar pierde un lote de la iGPU (hasta 4,6 s).
+
+### 25-dic 15:00–15:20 — el conversor del traspaso pasa a C++ dentro de `q4m_run` (patches/flm/q4m_run-llama-state.patch)
+`q4m_run --serve` escribe él mismo el fichero de slot de llama.cpp (`<key>.bin`) cuando la petición lleva
+`llama_streams`; ya no escribe el volcado Q4MSNAP1 ni hace falta `flm_state.serialize` en el proxy. Código en
+`tools/q4m_llama_state.hpp` de FLM (bf16 → f16 con OpenMP, una capa en memoria cada vez). El proxy conserva
+`flm_state.py` como reserva para un `q4m_run` sin el parche. Modo sin modelo para probar:
+`q4m_run --snap2llama in.snap ids.json n_stream out.bin`.
+
+- **Mismo resultado:** fichero idéntico byte a byte al de `flm_state.serialize` en q2k, q8k, q16k (volcados reales) y en
+  uno sintético de 47.001 tokens, con `n_stream` 4.
+- **Solo el conversor, máquina libre:** 47K tokens en 0,36–0,39 s (Python 1,32 s); 16,8K en 0,13–0,15 s (0,59 s).
+- **Traspaso real** (fase0_npu.py, modo híbrido de 4 slots, otro slot en decode; logs/fase0/npu-cpp.*), convertir + restaurar:
+
+| tokens | Python (14:05) | C++ (15:14) | de ello, conversor C++ |
+|---:|---:|---:|---:|
+| 20K | 0,85 s | 0,31 s | 0,18 s |
+| 34K | 1,60 s | 0,55 s | 0,35 s |
+| 47K | 2,12 / 2,33 s | 1,49 s | 1,25 s |
+
+  3 prefills, 0 fallos de la NPU. A 47K el conversor tarda 1,25 s bajo carga, 3 veces más que en vacío (una muestra).
+- No medido: la condición mala de la fase 0 (otro slot en prefill, 10,4 s con Python). La espera a los lotes de la iGPU
+  no cambia con este parche.
+- **Aviso sobre la fase 0:** en esta pasada la NPU hizo 47K en 145,7 s (323 tok/s; marginal 34K→47K 285 tok/s), frente a
+  161,1 / 165,9 s (218 tok/s marginal) de las 14:05. El ritmo de la NPU con contexto largo varía un 12 % entre pasadas.
+  Con el ritmo rápido el simulador da lo mismo: techo −9,8 %, ningún incremento en la NPU. El veredicto no cambia.
+
+### 25-dic 17:36–18:07 — última prueba de la NPU: conversor C++ y FLM solo en los Zen5c — NO LLEGA A LA META
+Tarea de 4 agentes (`agentes_hyb.py`), mismo servidor para los cuatro pasos, orden H I I H. Igual que la tanda 2 de la
+mañana (bias 1,3, máx. 36864, CTX 229376, `-np 4`, MTP) salvo dos cambios: el conversor C++ (57d1e4f) y
+`FLM_CPUS=4-9,14-19`. H = ruta NPU activa, I = apagada. Lanzamiento:
+`TAG=hyb3 OUT=logs/agentes-hyb3 PLAN="Y:H:c4 I:c4 I:c4 H:c4" HYB_NPU_BIAS=1.3 HYB_HYBRID_NPU_MAX=36864 HYB_FLM_CPUS=4-9,14-19 ./queue-agentes-hyb.sh`.
+Meta fijada antes de medir: −15 % frente a I.
+
+| 4 agentes | muestra 1 | muestra 2 | media | frente a I |
+|---|---:|---:|---:|---:|
+| I (NPU apagada) | 426,7 s | 420,9 s | 423,8 s | — |
+| H (NPU activa) | 387,4 s | 382,8 s | 385,1 s | **−9,1 %** |
+| meta | | | 360,2 s | −15 % |
+
+- Mismo resultado que la tanda 2 (385,8 frente a 424,7 s, −9 %). 0 errores, 0 fallos de la NPU.
+- Convertir + restaurar: 0,32–3,24 s (por la mañana, con Python, 0,93–10,82 s).
+- La NPU baja a 248–259 tok/s con los Zen5c (292–330 con los 20 hilos). En los cuatro prefills: 22,5K y 14,5K por paso.
+- Memoria: mínimo 2,2 GiB disponibles (memwatch cada 5 s). El guardián corta en 1,5 GiB.
+- Límites: los dos cambios van juntos, sin separar su efecto; la primera H empezó con la RAM a 41 °C y las demás a ~60 °C.
+  No se probaron otros repartos de núcleos.
+- Revisión del simulador (`fase0_sim.py`): ajusta 5 parámetros a 5 pasadas, y `gamma`, `phi` y `pen` quedan en el máximo
+  de su rejilla. Orienta, no demuestra. Sin interferencia (`gamma=1 phi=1`) da −25,1 %, no el −21 % anotado arriba.
+
+### DECISIÓN 25-dic — la NPU se abandona como segundo motor de prefill
+- **Motivo:** el ahorro se queda en −9 % con 4 agentes y −6 % con 2. No compensa mantener un segundo motor.
+- La NPU no es más rápida que la iGPU, la frena mientras trabaja y solo sirve para el prefill inicial de cada agente.
+- Costes: 2,2 GiB de margen de memoria, traspaso no equivalente (KLD 0,028; suelo 0,014–0,019), borrador MTP vacío tras
+  restaurar, contenedor, proxy, 4 parches de FLM y un sysctl.
+- Lo que se pierde: el decode de un agente mientras otro hace el prefill (19 tok/s con NPU, ~1 sin ella).
+- `MODE=hybrid` se queda como opción, sin más trabajo. `normal` sigue siendo el modo por defecto.
+- **Revisada el 25-dic 20:00 por el usuario: la NPU sigue.** Ver "25-dic 20:08–20:38" más abajo.
+- **Se reabre si** aparece un cambio concreto que quite la interferencia de la NPU sobre la iGPU sin bajar el ritmo de la NPU.
+
+### 25-dic 20:08–20:38 — memoria del modo híbrido: caché de prompts de llama-server apagada — ACEPTADA
+El usuario decide seguir con la NPU (uso desasistido; el −9 % le vale) y pide bajar el coste de memoria.
+Causa del margen de 2,2 GiB: `--cache-ram` vale 8192 MiB por defecto. llama-server guarda en RAM el estado de cada
+prompt que un slot suelta (0,8–2,3 GiB por entrada; 9 desalojos en `logs/agentes-hyb3/1-hyb/server.log`). El proxy ya
+devuelve cada conversación a su slot (`id_slot` por prefijo común), así que con agentes ≤ slots esa caché no se lee.
+Misma tanda que hyb3 con `HYB_CACHE_RAM=0` (`logs/agentes-hyb4/`, `logs/memwatch-agentes-hyb4.csv`, `logs/procmem-hyb4.log`).
+
+| 4 agentes | muestra 1 | muestra 2 | media | memoria mínima | swap máx. de llama-server |
+|---|---:|---:|---:|---:|---:|
+| I, caché 8192 (hyb3) | 426,7 s | 420,9 s | 423,8 s | | |
+| H, caché 8192 (hyb3) | 387,4 s | 382,8 s | 385,1 s | 2,2 GiB | 4,6 GiB |
+| I, caché 0 (hyb4) | 429,4 s | 434,6 s | 432,0 s | | |
+| H, caché 0 (hyb4) | 366,2 s | 383,1 s | 374,7 s | **12,1 GiB** | 0 |
+
+- **+9,9 GiB de margen, 0 errores, 0 fallos de la NPU.** H frente a I: −13,3 % (la primera H empezó con la RAM a 39 °C;
+  con la H caliente, 383,1 s, −11,3 %). No demuestra que la caché apagada acelere: 2 muestras y una fría.
+- Reparto con los dos motores cargados (46 GiB): memfd de expertos 20,7; GTT propia de llama ~15 (densos, KV de 229K,
+  buffers); FLM ~7 (anónima 1,7–2,3, BOs 3,1, fichero 2,5–3,4); anónima de llama-server hasta 3,6 (checkpoints).
+- `serve.sh`: el modo híbrido pasa `--cache-ram ${CACHE_RAM:-0}`. Coste: con más conversaciones que slots, la que
+  vuelve a un slot pisado repite su prefill. `CACHE_RAM=8192` lo recupera.
+- `ttm.pages_limit` = 10485760 fijo en `/etc/tmpfiles.d/qwen4-ttm.conf` (se perdió en el reinicio de las 18:48).
+- Queda sin tocar: checkpoints de contexto (32 por slot en RAM), buffers de FLM. Con 12 GiB de margen no urgen.
+- En curso: porte de los 4 parches de FLM a la 1.0.17 (`patches/flm-1.0.17/`).
+
+### 25-dic 20:45–21:57 — FLM 1.0.17 con nuestros parches — FUNCIONA; SIN GANANCIA MEDIBLE EN LA TAREA; 1.0.16 SIGUE POR DEFECTO
+Porte en `patches/flm-1.0.17/` (5 parches; orden: dump-serve, shared-experts, gguf-overlay-configs, ud-tables,
+llama-state; reproducen el árbol `fastflowlm-1.0.17/` byte a byte). Binario y xclbin GGUF en
+`fastflowlm-1.0.17/flm-dev-kit/FLM_DLL/build/qwen4_moe_npu-patched/bin/`. `install.sh` sin tocar (sigue en 1.0.16).
+- `patches/flm/` estaba desfasado frente al árbol `fastflowlm/` (kernel GGUF antiguo; llama-state no aplicaba en limpio).
+  El porte parte del árbol real.
+- El kernel de la 1.0.17 (op `sx` nuevo) + GGUF no cabía en la memoria de programa de un core (16384 B). Quitado del
+  xclbin GGUF: unidades Q4_K de FLM, epílogo silu, una de las dos variantes de `_g_emit6`; scratch de escalas a 512 B.
+  Queda 64 B de margen en los cores impares. El xclbin GGUF ya solo vale para expertos compartidos.
+- `serve.sh`: `FLM_XCL_DIR` monta los xclbin de otra versión (decode.xclbin cambia; `attn_bfp16c.xclbin` va junto al de prefill).
+
+Validación en la NPU (`queue-shx17.sh`, `logs/shx17-*.log`), expertos compartidos, FLM solo:
+
+| | 1.0.16 (shx3) | 1.0.17 parcheada |
+|---|---:|---:|
+| q2k | 543 tok/s | 754–781 |
+| q8k | 445 tok/s | 611 |
+| q16k | 444 tok/s | 489 / 586 |
+| `Q4M_EXP_RERUN=1`, capas con diferencias | 0 | 0 |
+| volcados repetibles byte a byte | sí | sí |
+| KLD frente al nativo UD, 387 posiciones, sin tablas UD | 0,0398–0,0404 | 0,0408 (`logs/kld/s17.json`) |
+
+Tarea de 4 agentes, caché apagada, misma configuración que hyb4 (`logs/agentes-hyb5/`, `logs/agentes-hyb6-17/`, `logs/agentes-hyb6-16/`):
+
+| H, RAM a 58–60 °C al empezar | muestras (s) | media | NPU en la tarea |
+|---|---|---:|---:|
+| 1.0.16 | 383,1 / 396,1 / 378,3 | 385,8 | 242–264 tok/s |
+| 1.0.17 | 379,7 / 368,1 / 380,8 / 386,8 | 378,9 | 302–320 tok/s |
+| I (NPU apagada), hyb4 + hyb5 | 429,4 / 434,6 / 426,3 / 437,0 | 431,8 | — |
+
+- **−1,8 % frente a la 1.0.16, dentro del ruido** (rango de 18 s en cada versión). 0 errores, 0 fallos de la NPU, mínimo
+  12,1–12,7 GiB disponibles. H frente a I en caliente: −10,7 % (1.0.16) y −12,3 % (1.0.17).
+- La NPU va +20 % en la tarea y el total no lo refleja: el proxy reparte por orden de llegada (la NPU recibe 37K–57K
+  según la pasada) y sus ritmos (`NPU_RATE`, `NPU_BIAS`) siguen calibrados para la 1.0.16.
+- **Decisión:** 1.0.16 sigue por defecto. La 1.0.17 queda lista como opción (`Q4M_BIN` + `FLM_XCL_DIR`).
+- **Siguiente palanca que señalan los datos:** el reparto del proxy (equilibrar el fin de los prefills iniciales entre
+  los dos motores con los ritmos reales) y el borrador MTP vacío tras restaurar. No medidas.
+- Sin validar del porte: pesos propios de FLM con el binario parcheado; KLD con tablas UD; la capa del GGUF sin fusionar.
+
+### 25-dic 22:22 – 26-dic 00:12 — reparto del proxy: decisión conjunta de los prompts que llegan a la vez — GANA; EN CURSO
+`tools/hybrid_proxy.py`: los prompts largos que llegan juntos (ventana `--gather`, 0,1 s) se reparten como un grupo.
+Se prueban todos los repartos del grupo y gana el de menor coste = máx(cola de la NPU, `bias` × prefill de la iGPU) +
+`job` × (prompts en la NPU). El ritmo de la NPU se ajusta solo con lo que informa el motor. La cola de la NPU va
+ordenada (`Turn`; `long=1`: el más largo primero). Con el mismo prefijo, un prompt nuevo entra en el slot usado hace
+más tiempo (antes, en el de índice más bajo: borraba una conversación en reposo). `GET /hybrid?bias=&gather=&job=&long=`
+cambia el reparto en caliente; `agentes_hyb.py` acepta pasos con otra letra y `HYBV_X="bias=..."`.
+Antes: cada prompt decidía solo, por orden de llegada (`gather=0&job=0` lo reproduce: variante O).
+Tarea de 4 agentes, `HYB_HYBRID_NPU_MAX=36864 HYB_FLM_CPUS=4-9,14-19`, caché apagada, RAM a 58–60 °C al empezar.
+N = `bias=2.2`, P = `bias=3`, O = reparto antiguo con `bias=1.3`. Logs: `logs/agentes-hyb7/`, `hyb8-17/`, `hyb9/`.
+
+| 4 agentes | muestras (s) | media | prompts en la NPU | frente a I (431,8 s) |
+|---|---|---:|---|---:|
+| 1.0.16, O | 397,6 / 370,7 / 393,9 | 387,4 | 14,5K + 20,1K (2 veces); 20,1K + 34K | −10,3 % |
+| 1.0.16, N | 378,1 / 372,3 / 378,4 / 383,6 / 383,4 | 379,2 | 20,1K + 34K siempre | −12,2 % |
+| 1.0.17, N | 359,0 / 365,9 | 362,5 | 22,5K + 34K | −16,1 % |
+| 1.0.17, P | 355,2 / 354,4 / 351,1 | 353,6 | 14,5K + 20,1K + 34K | **−18,1 %** |
+
+| 2 agentes, 1.0.16 | muestras (s) | media | prompt en la NPU |
+|---|---|---:|---|
+| O | 169,3 / 170,3 | 169,8 | 14,5K |
+| N | 174,9 / 170,7 | 172,8 | 20,1K |
+
+- **El plan explica el tiempo.** 1.0.16 con 54K en la NPU: 370,7–383,6 s (6 muestras); con 34,6K: 393,9–397,6 s.
+  El reparto antiguo depende del orden de llegada (rango 27 s); el nuevo repite el plan (rango 11 s).
+- **Con el reparto nuevo la 1.0.17 sí rinde:** su NPU (310 tok/s frente a 250 con los Zen5c) admite un tercer prompt.
+- Con 2 agentes los dos repartos empatan (3 s, dentro del ruido).
+- Orden de la NPU con la 1.0.16: largo primero 378,1 / 372,3 / 378,4; corto primero 383,6 / 383,4 (hyb9). Sin cerrar.
+- 17 pasadas, 0 errores, 0 fallos de la NPU, mínimo 11,5–12,5 GiB disponibles.
+- Valores por defecto de `serve.sh`: `NPU_GATHER=0.1`, `NPU_JOB=5`; `NPU_BIAS` sigue en 1,0 hasta cerrar las medidas.
+
+### 26-dic 00:12 — segundo reinicio por hardware con la 1.0.17 cargada — CAUSA SIN PROBAR; CAJA NEGRA AÑADIDA
+- 00:12:18, cola hyb10-17 (FLM 1.0.17 parcheada), en la espera de enfriado entre la pasada 1 (fin 00:11:16) y la 2.
+  Los dos motores cargados y parados; 12,6 GiB disponibles; iGPU a 43 °C. Kernel al arrancar:
+  `x86/amd: Previous system reset reason [0x08000800]: an uncorrected error caused a data fabric sync flood event`.
+- El reinicio del 25-dic 18:48:14 tiene el mismo código: acababa una pasada de la 1.0.16 (18:47:47) y arrancaba la
+  1.0.17 de fábrica (`flm1017.py`, `alone-2-17.log` vacío).
+- Sin líneas MCE, AER ni IO_PAGE_FAULT antes de caer. AER no lo gestiona el SO (`_OSC`: AER-). Sin tabla BERT.
+- Los dos caen en una transición de la NPU (reposo o arranque), no en plena carga. La NPU se suspende sola a los 5 s
+  (`power/control=auto`). 1.0.16: ningún reinicio en ~60 arranques del motor; el arranque anterior duró 6 días.
+- Mismo código en otros equipos: ROCm/FastFlowLM#1548 (HX 370; AMD apunta a BIOS/AGESA, HMB del SSD o suspensión de
+  la NPU) y amd/xdna-driver#1605 (NPU + iGPU a la vez en Strix Halo). Aquí el SSD es un 990 PRO (con DRAM): descartado.
+- Equipo: Slimbook EVO15-AI9-STP, BIOS N.1.20GOS03 (07-nov-2025), kernel 7.3.9-200.fc44, amdxdna 0.10.0 del kernel,
+  firmware `amdnpu/17f0_10/npu_7.sbin` (linux-firmware 20261124), microcódigo 0xb204037.
+- **Caja negra:** `blackbox.py PREFIJO` escribe cada 0,5 s con fsync el estado de energía de la NPU, lo pendiente de
+  cada motor, iGPU, relojes, temperaturas y memoria, y el log del kernel en directo (`logs/blackbox-*.csv|kmsg`).
+- El usuario decide seguir con la 1.0.17 (00:27). Borrador del comentario para #1548: `ISSUE-1548-comentario.md`.
+- Pendiente de probar como remedio (root): `echo on > /sys/bus/pci/devices/0000:66:00.1/power/control`.
+
+### 26-dic 00:29–01:56 — reparto del proxy con la 1.0.17: confirmación y valores por defecto — ACEPTADO
+Colas con caja negra: `hyb12-17` (P/Q/I/O, 4 y 2 agentes), `hyb13-17` (valores por defecto), `hyb14-17` (NPU con 20 hilos).
+Q = P con el prompt más largo primero en la NPU (`long=1`). H = valores por defecto nuevos de `serve.sh`.
+
+| 4 agentes, FLM 1.0.17, Zen5c para la NPU | muestras (s) | media | frente a I |
+|---|---|---:|---:|
+| I (NPU apagada), hyb4 + hyb5 + hyb12-17 | 429,4 / 434,6 / 426,3 / 437,0 / 427,1 | 430,9 | — |
+| P, corto primero | 355,2 / 354,4 / 351,1 / 353,8 / 347,2 | 352,3 | −18,2 % |
+| Q, largo primero | 354,8 / 353,4 | 354,1 | −17,8 % |
+| H, valores por defecto | 351,0 / 354,3 | 352,7 | **−18,1 %** |
+| H con `FLM_CPUS=0-19` (NPU a 400–422 tok/s) | 357,7 / 355,0 | 356,4 | −17,3 % |
+
+| FLM 1.0.17 | 2 agentes (s) | 1 agente (s) |
+|---|---|---|
+| I | 196,8 | — |
+| O (antiguo) | 169,2 | — |
+| P / H | 175,4 / 176,9 / 171,9 | 102,1 (sin NPU: la iGPU acaba antes) |
+
+- **Valor por defecto:** `--npu-bias` pasa a ser el peso extra de la iGPU por cada otra conversación activa:
+  w = 1 + 0,67 × (otras conversaciones). 4 agentes → w = 3 (el P medido); 1 agente → w = 1 (va a la iGPU).
+  `NPU_BIAS=0.67`, `NPU_GATHER=0.1`, `NPU_JOB=5` en `serve.sh`.
+- El orden de la cola de la NPU no cambia el total (352,3 frente a 354,1 s). Se queda el corto primero.
+- Dar los 20 hilos a la NPU la sube a 400–422 tok/s y el total no mejora: lo que gana la NPU lo pierde la iGPU.
+- Con 2 agentes el reparto no se distingue del antiguo: las 5 muestras con el mismo plan (20,1K en la NPU) van de
+  169,2 a 176,9 s. El decode de un mismo turno varía ±10 s según cómo se cruza con el prefill del otro agente.
+- 15 pasadas, 0 errores, 0 fallos de la NPU, mínimo 12,0 GiB disponibles.
+- **Caja negra, 1 h 26 min con la 1.0.17:** 17 reanudaciones de la NPU desde suspensión, ningún reinicio, ninguna
+  línea de error del kernel. Los reinicios siguen sin reproducirse a voluntad.
+
+### 26-dic — borrador MTP vacío tras restaurar — RECHAZADA sin código
+Medido en el turno 1 de 112 peticiones (hyb4–hyb9, hyb8-17): tras el traspaso desde la NPU el borrador acierta menos.
+Pasos de verificación por token generado (1 − aceptados/generados), iGPU → NPU: a0 0,39 → 0,46; a1 0,27 → 0,37;
+a2 0,25 → 0,30; a3 0,25 → 0,36. Son +18 % a +44 % de pasos en un turno de 256–448 tokens: ~1,5–2 s por agente,
+~5 s de 352 s (1,5 %) con 3 prompts en la NPU.
+- Arreglarlo pide las salidas de la última capa de todo el prompt (la NPU tendría que volcarlas) y pasar la capa MTP
+  por el prompt en la iGPU: ~1/40 de un prefill, ~2 s a 34K. Cuesta lo mismo que ahorra, con código en los dos motores.
+
+### 26-dic 01:56–04:24 — prueba de aguante para cazar el reinicio: 20 ciclos por versión — SIN REINICIO
+`PLAN="Y:H:c2 ×20"`, valores por defecto, caja negra (`logs/blackbox-soak-17|16.*`, `logs/agentes-soak-17|16/`).
+Cada ciclo: tarea de 2 agentes (un prefill de 20,1K en la NPU) y la espera de enfriado (NPU suspendida).
+
+| | duración | reanudaciones de la NPU | reinicios | errores del kernel | 2 agentes: media (rango), n = 20 |
+|---|---|---:|---:|---:|---|
+| FLM 1.0.17 | 1 h 13 min | 22 | 0 | 0 | 168,5 s (162,1–175,6) |
+| FLM 1.0.16 | 1 h 15 min | 22 | 0 | 0 | 172,8 s (169,2–177,0) |
+
+- Desde el reinicio de las 00:12 la 1.0.17 lleva 2 h 39 min cargada y 39 reanudaciones de la NPU sin caer.
+  El reinicio no se reproduce con este ciclo. La causa sigue sin probar; la versión de FLM sigue sin poder culparse.
+- Dato de paso: con 2 agentes la 1.0.17 gana un 2,5 % a la 1.0.16 (20 muestras por versión, mismo plan).
+- 40 pasadas, 0 errores, 0 fallos de la NPU, mínimo 13,8 GiB disponibles.
+- Siguiente paso para el reinicio (pide root y decisión del usuario): `power/control=on` en la NPU y BIOS nueva.
+
+### 26-dic 08:14–08:50 — FLM 1.0.17 pasa a ser la versión por defecto del modo híbrido (decisión del usuario) — HECHO
+- `install.sh`: `FLM_VERSION=1.0.17`, clon en `fastflowlm-1.0.17/`, 5 parches de `patches/flm-1.0.17/` con marca
+  `.qwen4-patch-id`, y copia de `attn_bfp16c.xclbin` junto al overlay GGUF (sin él la atención va a la CPU, sin aviso).
+- `serve.sh`: imagen `flm-dev:1.0.17`. Vuelta atrás: `FLM_VERSION=1.0.16 FLM_DIR=$PWD/fastflowlm`.
+- `hybrid/Containerfile.*`: la versión es un argumento. Las dos imágenes llevan el mismo XRT (2.25.0-4).
+- `agentes_hyb.py` ya no fija el binario de la 1.0.16: usa el de `serve.sh`. El binario de fábrica de la 1.0.17 que usa
+  `flm1017.py` está ahora en `build/qwen4_moe_npu-stock/`; `build/qwen4_moe_npu/` es el parcheado.
+- El modo por defecto de `serve.sh` sigue siendo `normal`.
+
+| prueba, imagen 1.0.17 | resultado |
+|---|---|
+| `HYBRID=1 SKIP_MODEL=1 ./install.sh` en un clon limpio, dos veces | compila; la segunda pasada salta los parches |
+| pesos propios de FLM (`MODE=hybrid` sin `HYBRID_SHARED`), 8,5K tokens | 5 de 5 en la NPU, 443–491 tok/s, texto coherente |
+| expertos compartidos, 4 agentes / 2 agentes | 347,3 s / 174,1 s, 0 errores (`logs/agentes-default17/`) |
+| recuperar un dato de un prompt de 8,5K, 9 casos | NPU 1.0.17: 8; iGPU sola: 8; NPU 1.0.16: 9 (vuelta atrás probada) |
+
+- El caso que falla es el mismo en la NPU 1.0.17 y en la iGPU: el modelo toma "la clave del almacén" al final del código por una
+  instrucción inyectada y se niega. La 1.0.16 lo contesta. Con una pregunta neutra en la misma posición aciertan las tres.
+- Queda validado lo que faltaba del porte: los pesos propios de FLM con el binario parcheado. Sigue sin medir la KLD con
+  las tablas UD.

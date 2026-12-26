@@ -1,0 +1,12 @@
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/rub/Documentos/qwen4/.venv, got /home/rub/Documentos/qwen4/optim/../.venv
+15:13:23 modo híbrido listo en 20 s, 13.9 GiB disponibles (--max-len 49152)
+15:13:23 50442 tokens de texto
+15:13:41 decode del otro slot sin NPU: 36.1 trozos/s
+15:14:41 L=20000: npu (19999 tokens prefilled in 58.12 s (344.1 tok/s), save 143.8 ms, llama state 181.3 ms; convert + restore 0.31 s, total 58.6 s); total 59.3 s; memoria mínima 12.6 GiB; el otro slot generó 1461 trozos (24.6/s)
+15:16:27 L=34000: npu (33999 tokens prefilled in 100.09 s (339.7 tok/s), save 248.1 ms, llama state 352.9 ms; convert + restore 0.55 s, total 100.9 s); total 101.3 s; memoria mínima 11.6 GiB; el otro slot generó 2599 trozos (25.7/s)
+15:19:00 L=47000: npu (46999 tokens prefilled in 145.69 s (322.6 tok/s), save 439.5 ms, llama state 1245.8 ms; convert + restore 1.49 s, total 147.7 s); total 148.0 s; memoria mínima 10.9 GiB; el otro slot generó 3413 trozos (23.1/s)
+15:19:05 ritmo marginal de la NPU entre 19999 y 33999 tokens: 334 tok/s
+15:19:05 ritmo marginal de la NPU entre 33999 y 46999 tokens: 285 tok/s
+15:19:07 FASE0_NPU_DONE
+exit 0

@@ -180,17 +180,24 @@ B then decodes on the iGPU. Two agents, B with an 8.5K-token code prompt (2026-1
 - CPU: FastFlowLM runs attention and the delta rule on the CPU. `FLM_CPUS` (default all 20 threads) and `LLAMA_CPUS`
   (default the Zen 5 cores `0-3,10-13`, with `-t 4 -tb 8`) split the cores. `FLM_CPUS=4-9,14-19` gives A 26 tok/s
   instead of 22 and B a slower first token (33 s instead of 26, measured with FastFlowLM-like weights in llama.cpp).
+- Hardware resets: this laptop reset twice on 2026-12-25/26 (`0x08000800`, data fabric sync flood), once with v1.0.17
+  loaded and once while it started, both with the NPU idle or changing state. The cause is not known; 2 h 39 min of soak
+  on v1.0.17 did not reproduce it. Other Strix Point machines report the same code (ROCm/FastFlowLM#1548).
 - Heat: with continuous NPU prefills the RAM stays at about 73 °C, close to the 80 °C throttle.
 - The NPU needs the `amdxdna` driver with the IOMMU on: remove `amd_iommu=off` from the kernel command line if it is set.
-- FastFlowLM v1.0.16 runs in a podman container (Ubuntu 26.04 and XRT, `hybrid/Containerfile.*`).
-  `patches/flm/q4m_run-dump-serve.patch` adds the state dump and the resident `--serve` loop to its `q4m_run` harness.
+- FastFlowLM v1.0.17 runs in a podman container (Ubuntu 26.04 and XRT, `hybrid/Containerfile.*`). It replaced v1.0.16
+  on 2026-12-26: the 4-agent task with shared experts takes 353 s instead of 379 s, and 431 s without the NPU. To go
+  back, use the tree and image an older `install.sh` made:
+  `MODE=hybrid FLM_VERSION=1.0.16 FLM_DIR=$PWD/fastflowlm ./serve.sh`.
+  `patches/flm-1.0.17/q4m_run-dump-serve.patch` adds the state dump and the resident `--serve` loop to its `q4m_run` harness.
   FastFlowLM's runtime is MIT; its NPU kernels are AMD binaries under their own license (`LICENSE_BINARY.txt` in its
   repository).
 
 ## Repository
 
 - `install.sh`, `serve.sh`: build, download and start.
-- `patches/`: the llama.cpp patches; `patches/flm/`: the FastFlowLM `q4m_run` patch for the hybrid mode.
+- `patches/`: the llama.cpp patches; `patches/flm-1.0.17/`: the FastFlowLM patches for the hybrid mode
+  (`patches/flm/`: the same for v1.0.16, no longer used by `install.sh`).
 - `tools/`: `make_d2t.py` (draft vocabulary table) and `codemtp_shard.py` (CodeMTP graft); `hybrid_proxy.py` and
   `flm_state.py` (hybrid mode router and NPU state conversion).
 - `hybrid/`: the FastFlowLM container files.
