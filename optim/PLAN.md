@@ -2368,3 +2368,55 @@ N = `bias=2.2`, P = `bias=3`, O = reparto antiguo con `bias=1.3`. Logs: `logs/ag
   cada motor, iGPU, relojes, temperaturas y memoria, y el log del kernel en directo (`logs/blackbox-*.csv|kmsg`).
 - El usuario decide seguir con la 1.0.17 (00:27). Borrador del comentario para #1548: `ISSUE-1548-comentario.md`.
 - Pendiente de probar como remedio (root): `echo on > /sys/bus/pci/devices/0000:66:00.1/power/control`.
+
+### 26-dic 00:29–01:56 — reparto del proxy con la 1.0.17: confirmación y valores por defecto — ACEPTADO
+Colas con caja negra: `hyb12-17` (P/Q/I/O, 4 y 2 agentes), `hyb13-17` (valores por defecto), `hyb14-17` (NPU con 20 hilos).
+Q = P con el prompt más largo primero en la NPU (`long=1`). H = valores por defecto nuevos de `serve.sh`.
+
+| 4 agentes, FLM 1.0.17, Zen5c para la NPU | muestras (s) | media | frente a I |
+|---|---|---:|---:|
+| I (NPU apagada), hyb4 + hyb5 + hyb12-17 | 429,4 / 434,6 / 426,3 / 437,0 / 427,1 | 430,9 | — |
+| P, corto primero | 355,2 / 354,4 / 351,1 / 353,8 / 347,2 | 352,3 | −18,2 % |
+| Q, largo primero | 354,8 / 353,4 | 354,1 | −17,8 % |
+| H, valores por defecto | 351,0 / 354,3 | 352,7 | **−18,1 %** |
+| H con `FLM_CPUS=0-19` (NPU a 400–422 tok/s) | 357,7 / 355,0 | 356,4 | −17,3 % |
+
+| FLM 1.0.17 | 2 agentes (s) | 1 agente (s) |
+|---|---|---|
+| I | 196,8 | — |
+| O (antiguo) | 169,2 | — |
+| P / H | 175,4 / 176,9 / 171,9 | 102,1 (sin NPU: la iGPU acaba antes) |
+
+- **Valor por defecto:** `--npu-bias` pasa a ser el peso extra de la iGPU por cada otra conversación activa:
+  w = 1 + 0,67 × (otras conversaciones). 4 agentes → w = 3 (el P medido); 1 agente → w = 1 (va a la iGPU).
+  `NPU_BIAS=0.67`, `NPU_GATHER=0.1`, `NPU_JOB=5` en `serve.sh`.
+- El orden de la cola de la NPU no cambia el total (352,3 frente a 354,1 s). Se queda el corto primero.
+- Dar los 20 hilos a la NPU la sube a 400–422 tok/s y el total no mejora: lo que gana la NPU lo pierde la iGPU.
+- Con 2 agentes el reparto no se distingue del antiguo: las 5 muestras con el mismo plan (20,1K en la NPU) van de
+  169,2 a 176,9 s. El decode de un mismo turno varía ±10 s según cómo se cruza con el prefill del otro agente.
+- 15 pasadas, 0 errores, 0 fallos de la NPU, mínimo 12,0 GiB disponibles.
+- **Caja negra, 1 h 26 min con la 1.0.17:** 17 reanudaciones de la NPU desde suspensión, ningún reinicio, ninguna
+  línea de error del kernel. Los reinicios siguen sin reproducirse a voluntad.
+
+### 26-dic — borrador MTP vacío tras restaurar — RECHAZADA sin código
+Medido en el turno 1 de 112 peticiones (hyb4–hyb9, hyb8-17): tras el traspaso desde la NPU el borrador acierta menos.
+Pasos de verificación por token generado (1 − aceptados/generados), iGPU → NPU: a0 0,39 → 0,46; a1 0,27 → 0,37;
+a2 0,25 → 0,30; a3 0,25 → 0,36. Son +18 % a +44 % de pasos en un turno de 256–448 tokens: ~1,5–2 s por agente,
+~5 s de 352 s (1,5 %) con 3 prompts en la NPU.
+- Arreglarlo pide las salidas de la última capa de todo el prompt (la NPU tendría que volcarlas) y pasar la capa MTP
+  por el prompt en la iGPU: ~1/40 de un prefill, ~2 s a 34K. Cuesta lo mismo que ahorra, con código en los dos motores.
+
+### 26-dic 01:56–04:24 — prueba de aguante para cazar el reinicio: 20 ciclos por versión — SIN REINICIO
+`PLAN="Y:H:c2 ×20"`, valores por defecto, caja negra (`logs/blackbox-soak-17|16.*`, `logs/agentes-soak-17|16/`).
+Cada ciclo: tarea de 2 agentes (un prefill de 20,1K en la NPU) y la espera de enfriado (NPU suspendida).
+
+| | duración | reanudaciones de la NPU | reinicios | errores del kernel | 2 agentes: media (rango), n = 20 |
+|---|---|---:|---:|---:|---|
+| FLM 1.0.17 | 1 h 13 min | 22 | 0 | 0 | 168,5 s (162,1–175,6) |
+| FLM 1.0.16 | 1 h 15 min | 22 | 0 | 0 | 172,8 s (169,2–177,0) |
+
+- Desde el reinicio de las 00:12 la 1.0.17 lleva 2 h 39 min cargada y 39 reanudaciones de la NPU sin caer.
+  El reinicio no se reproduce con este ciclo. La causa sigue sin probar; la versión de FLM sigue sin poder culparse.
+- Dato de paso: con 2 agentes la 1.0.17 gana un 2,5 % a la 1.0.16 (20 muestras por versión, mismo plan).
+- 40 pasadas, 0 errores, 0 fallos de la NPU, mínimo 13,8 GiB disponibles.
+- Siguiente paso para el reinicio (pide root y decisión del usuario): `power/control=on` en la NPU y BIOS nueva.

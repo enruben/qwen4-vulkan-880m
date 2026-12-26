@@ -169,9 +169,11 @@ class Sched:
 
     Long prompts that arrive together (within `gather` s of each other) are decided as one group: every split of the
     group between the two engines is tried, and the one with the lowest cost wins. Cost of a split, in seconds:
-    max(NPU queue time, bias x iGPU prefill time) + job x (prompts on the NPU). bias > 1 favours the NPU: its prefill
-    does not stop the other agents' decode. job is what one handoff costs the iGPU (restore, empty MTP draft).
-    The NPU rate follows the rates the engine reports."""
+    max(NPU queue time, w x iGPU prefill time) + job x (prompts on the NPU), with w = 1 + bias x (other active
+    conversations). The iGPU also serves every later turn and all the decode, so its time weighs more with each
+    agent that shares it; a prompt alone on an idle server goes to the engine that ends first (w = 1).
+    job is what one handoff costs the iGPU (restore, empty MTP draft). The NPU rate follows the engine's reports.
+    Measured with 4 agents (optim/PLAN.md, 26-dic): w = 3 gave the shortest task; with 2 agents w made no difference."""
 
     def __init__(self, npu_rate, igpu_rate, turn, bias=1.0, gather=0.0, job=0.0):
         self.npu_rate, self.igpu_rate, self.bias, self.gather, self.job = npu_rate, igpu_rate, bias, gather, job
@@ -214,12 +216,13 @@ class Sched:
     def _decide(self):
         g, self.group = self.group, []
         self.seq += 1
+        w = 1 + self.bias * max(x["others"] for x in g)
         best = None
         for mask in range(1 << len(g) if self.enabled else 1):
             on = [x for k, x in enumerate(g) if mask >> k & 1]
             t_npu = (self.npu + sum(x["n"] for x in on)) / self.npu_rate + len(on) if on else 0.0
             t_igpu = (self.igpu + sum(x["new"] for x in g) - sum(x["new"] for x in on)) / self.igpu_rate
-            cost = max(t_npu, t_igpu * self.bias) + self.job * len(on)
+            cost = max(t_npu, t_igpu * w) + self.job * len(on)
             if best is None or cost < best[0]:
                 best = (cost, on)
         on = best[1]
@@ -258,7 +261,7 @@ class Slots:
             self.cv.wait_for(lambda: not all(self.busy))
             free = [i for i, b in enumerate(self.busy) if not b]
             best = max(free, key=lambda i: (lcp(self.ids[i], ids), -self.used[i], -i))
-            others = any(self.busy)
+            others = sum(self.busy)   # conversations already in a slot
             self.busy[best] = True
             self.used[best] = time.monotonic()
             return best, lcp(self.ids[best], ids), others
@@ -430,7 +433,7 @@ def main():
     ap.add_argument("--state-dir", required=True, help="llama-server --slot-save-path, shared with the NPU engine")
     ap.add_argument("--npu-min", type=int, default=4096, help="fewest new prompt tokens worth an NPU prefill")
     ap.add_argument("--npu-max", type=int, default=32768, help="longest prompt for the NPU (q4m_run --max-len)")
-    ap.add_argument("--npu-bias", type=float, default=1.0, help="the NPU takes a prompt if its time is below bias x the iGPU's")
+    ap.add_argument("--npu-bias", type=float, default=0.67, help="extra weight of the iGPU's prefill time per other active conversation")
     ap.add_argument("--gather", type=float, default=0.1, help="s to wait for other long prompts before the split (0: one by one)")
     ap.add_argument("--npu-job", type=float, default=5.0, help="s one handoff costs the iGPU (restore, empty MTP draft)")
     ap.add_argument("--npu-rate", type=float, default=340, help="NPU prefill tok/s while the iGPU also works")

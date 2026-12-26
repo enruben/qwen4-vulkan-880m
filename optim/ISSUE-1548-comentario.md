@@ -44,11 +44,14 @@ stock reproducer yet, and I'm not claiming FLM is the cause.
   made with 1.0.17 loaded. Two events are too few to blame the version.
 - Lead 4 (SSD Host Memory Buffer) doesn't apply here: the 990 PRO has its own DRAM.
 
+**After the second reset** I ran the same machine for 4 more hours with a logger that writes one fsync'ed line every
+0.5 s (NPU `runtime_status` and D-state, runtime PM counters, pending work on each engine, iGPU load and power, memory
+clocks, temperatures) plus `journalctl -kf` to disk: 2 h 39 min with 1.0.17 loaded (39 NPU runtime resumes) and
+1 h 15 min with 1.0.16 (22 resumes). No reset, and no error line in the kernel log. So I can't reproduce it on demand.
+
 **What I'm doing next**
 
-- A logger now writes one fsync'ed line every 0.5 s (NPU `runtime_status` and D-state, runtime PM counters, pending
-  work on each engine, iGPU load and power, memory clocks, temperatures) plus `journalctl -kf` to disk. If it resets
-  again I'll post the last seconds.
+- The logger stays on for every run. If it resets again I'll post the last seconds.
 - Then one change at a time: `power/control=on` for the NPU first, then asking the vendor for a newer AGESA.
 
 Happy to run a debug driver or firmware, or a stock `flm serve` soak with a given model and prompt, if that helps.

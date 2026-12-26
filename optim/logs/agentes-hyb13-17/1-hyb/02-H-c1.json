@@ -1,0 +1,93 @@
+{
+ "mode": "c",
+ "n": 1,
+ "tag": "c1-1798244967207528554",
+ "total_s": 102.06212987900017,
+ "ram_start": 60.0,
+ "ram_end": 68.75,
+ "tool_s": 1.0,
+ "errors": [],
+ "agents": {
+  "0": {
+   "start": 0.013779220999822428,
+   "end": 102.05949501899977,
+   "prefill_s": 59.210318,
+   "decode_s": 39.630221999999996,
+   "gen": 1408,
+   "pp": 27730
+  }
+ },
+ "recs": [
+  {
+   "agent": 0,
+   "turn": 1,
+   "send": 0.013779220999822428,
+   "first": 29.521478448999915,
+   "end": 40.650813694000135,
+   "ram0": 60.0,
+   "ram1": 65.25,
+   "prompt_n": 14504,
+   "cache_n": 0,
+   "prompt_ms": 29387.57,
+   "predicted_n": 384,
+   "predicted_ms": 11128.32,
+   "draft_n": 395,
+   "draft_acc": 255
+  },
+  {
+   "agent": 0,
+   "turn": 2,
+   "send": 41.653431619,
+   "first": 51.13945210200018,
+   "end": 58.86085142899992,
+   "ram0": 65.25,
+   "ram1": 66.25,
+   "prompt_n": 4191,
+   "cache_n": 14887,
+   "prompt_ms": 9466.422,
+   "predicted_n": 256,
+   "predicted_ms": 7719.901,
+   "draft_n": 271,
+   "draft_acc": 165
+  },
+  {
+   "agent": 0,
+   "turn": 3,
+   "send": 59.86401234799996,
+   "first": 65.09447323699987,
+   "end": 77.3717078740001,
+   "ram0": 66.25,
+   "ram1": 67.5,
+   "prompt_n": 2233,
+   "cache_n": 19333,
+   "prompt_ms": 5206.384,
+   "predicted_n": 448,
+   "predicted_ms": 12276.121,
+   "draft_n": 454,
+   "draft_acc": 312
+  },
+  {
+   "agent": 0,
+   "turn": 4,
+   "send": 78.37503763200039,
+   "first": 93.55227655700037,
+   "end": 102.05949501899977,
+   "ram0": 67.5,
+   "ram1": 68.75,
+   "prompt_n": 6802,
+   "cache_n": 22013,
+   "prompt_ms": 15149.942,
+   "predicted_n": 320,
+   "predicted_ms": 8505.88,
+   "draft_n": 305,
+   "draft_acc": 224
+  }
+ ],
+ "routes": [
+  "01:29:27 slot 1: 14504 tokens, 6 cached, prefill on igpu",
+  "01:30:09 slot 1: 19078 tokens, 14504 cached, prefill on igpu",
+  "01:30:27 slot 1: 21566 tokens, 19078 cached, prefill on igpu",
+  "01:30:45 slot 1: 28815 tokens, 21566 cached, prefill on igpu"
+ ],
+ "mem_avail_gib": 14.681468963623047
+}
